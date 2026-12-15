@@ -1,0 +1,24 @@
+BUF := go run github.com/bufbuild/buf/cmd/buf@v1.76.0
+AGAINST ?= .git\#branch=main
+
+.PHONY: generate proto proto-lint proto-breaking generate-check
+generate: proto
+
+proto:
+	$(BUF) generate --path api --path internal/conf $(if $(OUT),--output "$(OUT)")
+
+proto-lint:
+	$(BUF) lint
+
+proto-breaking:
+	$(BUF) breaking --against "$(AGAINST)"
+
+generate-check:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(MAKE) proto OUT="$$tmp"; \
+	sh scripts/check-proto.sh "$$tmp"
+{{range $name, $command := .Targets}}
+.PHONY: {{$name}}
+{{$name}}:
+	{{$command}}
+{{end}}

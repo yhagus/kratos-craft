@@ -1,21 +1,16 @@
 package server
 
 import (
-	"net/http"
-
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
+
+	healthv1 "example.com/starter/api/health/v1"
 )
 
-func NewHTTPServer(addr string) *khttp.Server {
+func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, docsEnabled bool) *khttp.Server {
 	srv := khttp.NewServer(khttp.Address(addr))
-	srv.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", http.MethodGet)
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"status":"ok"}`))
-	})
+	healthv1.RegisterHealthServiceHTTPServer(srv, health)
+	if docsEnabled {
+		registerDocs(srv)
+	}
 	return srv
 }

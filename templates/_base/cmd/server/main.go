@@ -10,6 +10,7 @@ import (
 
 	"example.com/starter/internal/conf"
 	"example.com/starter/internal/server"
+	"example.com/starter/internal/service"
 )
 
 func main() {
@@ -34,8 +35,9 @@ func main() {
 
 func run(cfg *conf.Config, logger *slog.Logger) error {
 	logger.Debug("configuration loaded")
-	httpServer := server.NewHTTPServer(cfg.HttpAddr)
-	grpcServer := server.NewGRPCServer(cfg.GrpcAddr)
+	health := &service.HealthService{}
+	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, cfg.DocsEnabled)
+	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health)
 	app := kratos.New(
 		kratos.Name("starter"),
 		kratos.Logger(logger),

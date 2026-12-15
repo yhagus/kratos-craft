@@ -1,0 +1,11 @@
+version: v2
+modules:
+  - path: .
+    excludes: [third_party]
+  - path: third_party
+lint:
+  use: [STANDARD]
+  ignore: [internal/conf, third_party]
+breaking:
+  use: [FILE]
+  ignore: [third_party]
