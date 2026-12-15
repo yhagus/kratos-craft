@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/mail"
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/joho/godotenv"
 	"gopkg.in/yaml.v3"
@@ -52,7 +54,7 @@ func Load() (*Config, error) {
 		}
 		return defaults[key]
 	}
-	for _, key := range []string{"JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD"} {
+	for _, key := range []string{"JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD"} {
 		if _, ok := defaults[key]; ok {
 			return nil, fmt.Errorf("remove %s from configs/config.yaml and supply it via the environment", key)
 		}
@@ -70,6 +72,8 @@ func Load() (*Config, error) {
 		DbName:              lookup("DB_NAME"),
 		DbSslmode:           lookup("DB_SSLMODE"),
 		DbPassword:          lookup("DB_PASSWORD"),
+		SeedAdminEmail:      lookup("SEED_ADMIN_EMAIL"),
+		SeedAdminPassword:   lookup("SEED_ADMIN_PASSWORD"),
 	}
 	cfg.DocsEnabled = mode != "production"
 	if value := lookup("DOCS_ENABLED"); value != "" {
@@ -127,4 +131,17 @@ func placeholder(value string) bool {
 	}
 	// Reject repeated fixture values such as a string of zeros or copied hex blocks.
 	return strings.Contains((value + value)[1:2*len(value)-1], value)
+}
+
+func (cfg *Config) ValidateSeed() error {
+	email := strings.TrimSpace(cfg.SeedAdminEmail)
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address != email {
+		return errors.New("SEED_ADMIN_EMAIL must be a valid email address")
+	}
+	n := utf8.RuneCountInString(cfg.SeedAdminPassword)
+	if n < 8 || n > 128 || placeholder(cfg.SeedAdminPassword) {
+		return errors.New("SEED_ADMIN_PASSWORD requires a non-default password of 8–128 characters")
+	}
+	return nil
 }

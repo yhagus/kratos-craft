@@ -96,6 +96,10 @@ func TestDatabase(t *testing.T) {
 	run("db-migrate")
 	status("applied")
 
+	t.Setenv("SEED_ADMIN_EMAIL", " Admin@Example.Test ")
+	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
+	testSeed(t, run)
+
 	t.Run("failed grants roll back role", testRoleTransaction)
 }
 

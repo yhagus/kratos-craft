@@ -20,4 +20,6 @@ message Config {
   string db_name = 13;
   string db_sslmode = 14;
   string redis_addr = 15;
+  string seed_admin_email = 16;
+  string seed_admin_password = 17;
 }

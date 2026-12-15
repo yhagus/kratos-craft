@@ -38,6 +38,8 @@ type Config struct {
 	DbName                   string                 `protobuf:"bytes,13,opt,name=db_name,json=dbName,proto3" json:"db_name,omitempty"`
 	DbSslmode                string                 `protobuf:"bytes,14,opt,name=db_sslmode,json=dbSslmode,proto3" json:"db_sslmode,omitempty"`
 	RedisAddr                string                 `protobuf:"bytes,15,opt,name=redis_addr,json=redisAddr,proto3" json:"redis_addr,omitempty"`
+	SeedAdminEmail           string                 `protobuf:"bytes,16,opt,name=seed_admin_email,json=seedAdminEmail,proto3" json:"seed_admin_email,omitempty"`
+	SeedAdminPassword        string                 `protobuf:"bytes,17,opt,name=seed_admin_password,json=seedAdminPassword,proto3" json:"seed_admin_password,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -177,11 +179,25 @@ func (x *Config) GetRedisAddr() string {
 	return ""
 }
 
+func (x *Config) GetSeedAdminEmail() string {
+	if x != nil {
+		return x.SeedAdminEmail
+	}
+	return ""
+}
+
+func (x *Config) GetSeedAdminPassword() string {
+	if x != nil {
+		return x.SeedAdminPassword
+	}
+	return ""
+}
+
 var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xf9\x03\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xd3\x04\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -202,7 +218,9 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
 	"db_sslmode\x18\x0e \x01(\tR\tdbSslmode\x12\x1d\n" +
 	"\n" +
-	"redis_addr\x18\x0f \x01(\tR\tredisAddrB\x0fZ\rinternal/confb\x06proto3"
+	"redis_addr\x18\x0f \x01(\tR\tredisAddr\x12(\n" +
+	"\x10seed_admin_email\x18\x10 \x01(\tR\x0eseedAdminEmail\x12.\n" +
+	"\x13seed_admin_password\x18\x11 \x01(\tR\x11seedAdminPasswordB\x0fZ\rinternal/confb\x06proto3"
 
 var (
 	file_internal_conf_conf_proto_rawDescOnce sync.Once
