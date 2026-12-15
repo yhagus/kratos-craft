@@ -17,7 +17,7 @@ var Version = "0.1.0-dev"
 func NewCommand() *cobra.Command {
 	var modulePath, config string
 	answers := pflag.NewFlagSet("answers", pflag.ContinueOnError)
-	var yes, dryRun bool
+	var yes, dryRun, force bool
 	settings := options.Defaults()
 	cmd := &cobra.Command{
 		Version:      Version,
@@ -65,7 +65,11 @@ func NewCommand() *cobra.Command {
 				generate.Review(cmd.OutOrStdout(), opts, files)
 				return nil
 			}
-			if err := project.Publish(opts.Directory, files); err != nil {
+			var confirm func([]string) error
+			if interactive {
+				confirm = wizard.ConfirmOverwrite
+			}
+			if err := project.Publish(opts.Directory, files, force, confirm); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Created %s (module %s) in %s\n", opts.Name, opts.Module, opts.Directory)
@@ -88,7 +92,7 @@ func NewCommand() *cobra.Command {
 	answers.BoolVar(&settings.NoGit, "no-git", false, "Skip Git initialization")
 	answers.BoolVar(&settings.NoInstall, "no-install", false, "Skip dependency installation")
 	flags.BoolVar(&dryRun, "dry-run", false, "Show the plan without writing")
-	flags.Bool("force", false, "Allow a non-empty directory without authorizing overwrites")
+	flags.BoolVar(&force, "force", false, "Allow a non-empty directory without authorizing overwrites")
 	flags.AddFlagSet(answers)
 	return cmd
 }
