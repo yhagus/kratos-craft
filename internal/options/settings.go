@@ -20,65 +20,119 @@ func (s Settings) Summary() string {
 	return fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s\nemail verification=%t csrf=%t install=%t git=%t", s.Transport, s.DB, s.ORM, s.Pattern, s.Layout, s.DevEnv, s.CI, !s.NoEmailVerification, !s.NoCSRF, !s.NoInstall, !s.NoGit)
 }
 
-// Transports lists the selectable transports, the default first: HTTP with
-// gRPC, or HTTP alone.
-func Transports() []string {
-	return []string{"both", "http"}
+// Choice is a selectable value with the label the wizard shows for it.
+type Choice[T comparable] struct {
+	Value T
+	Label string
 }
 
-// DevEnvs lists the selectable development environments, the default first:
-// Go on the host, or the application in a Compose container. Both reload
-// with Air.
-func DevEnvs() []string {
-	return []string{"local", "docker"}
+func values[T comparable](choices []Choice[T]) []T {
+	vs := make([]T, len(choices))
+	for i, c := range choices {
+		vs[i] = c.Value
+	}
+	return vs
 }
 
-// Patterns lists the selectable application patterns, the default first:
-// Standard use cases, or CQRS with dedicated command and query handlers.
-func Patterns() []string {
-	return []string{"standard", "cqrs"}
+// TransportChoices lists the selectable transports, the default first: HTTP
+// with gRPC, or HTTP alone.
+func TransportChoices() []Choice[string] {
+	return []Choice[string]{{"both", "HTTP and gRPC"}, {"http", "HTTP only"}}
 }
 
-// Layouts lists the selectable package layouts, the default first: packages
-// grouped by layer (biz, data, service), or by feature with the domain in
-// internal/user and its data and service subpackages.
-func Layouts() []string {
-	return []string{"layer", "feature"}
+// Transports lists the values of TransportChoices.
+func Transports() []string { return values(TransportChoices()) }
+
+// DevEnvChoices lists the selectable development environments, the default
+// first: Go on the host, or the application in a Compose container. Both
+// reload with Air.
+func DevEnvChoices() []Choice[string] {
+	return []Choice[string]{{"local", "Local Go with Air"}, {"docker", "Docker Compose with Air"}}
 }
 
-// CIs lists the selectable pipeline providers, the default first: GitHub
-// Actions, GitLab CI/CD, or no pipeline.
-func CIs() []string {
-	return []string{"github", "gitlab", "none"}
+// DevEnvs lists the values of DevEnvChoices.
+func DevEnvs() []string { return values(DevEnvChoices()) }
+
+// PatternChoices lists the selectable application patterns, the default
+// first: Standard use cases, or CQRS with dedicated command and query
+// handlers.
+func PatternChoices() []Choice[string] {
+	return []Choice[string]{{"standard", "Standard use cases"}, {"cqrs", "CQRS command and query handlers"}}
 }
+
+// Patterns lists the values of PatternChoices.
+func Patterns() []string { return values(PatternChoices()) }
+
+// LayoutChoices lists the selectable package layouts, the default first:
+// packages grouped by layer (biz, data, service), or by feature with the
+// domain in internal/user and its data and service subpackages.
+func LayoutChoices() []Choice[string] {
+	return []Choice[string]{{"layer", "Layer-first (biz, data, service)"}, {"feature", "Feature-first (internal/user)"}}
+}
+
+// Layouts lists the values of LayoutChoices.
+func Layouts() []string { return values(LayoutChoices()) }
+
+// CIChoices lists the selectable pipeline providers, the default first:
+// GitHub Actions, GitLab CI/CD, or no pipeline.
+func CIChoices() []Choice[string] {
+	return []Choice[string]{{"github", "GitHub Actions"}, {"gitlab", "GitLab CI/CD"}, {"none", "No pipeline"}}
+}
+
+// CIs lists the values of CIChoices.
+func CIs() []string { return values(CIChoices()) }
 
 // CIFromRemote infers the pipeline provider from a Git remote URL: GitLab
 // for a host whose name mentions gitlab, otherwise the default, GitHub
 // Actions.
 func CIFromRemote(remote string) string {
-	var host string
-	if u, err := url.Parse(remote); err == nil && u.Host != "" {
-		host = u.Hostname()
-	} else if _, after, ok := strings.Cut(remote, "@"); ok {
-		// An scp-like address: git@host:path.
-		host, _, _ = strings.Cut(after, ":")
-	} else {
-		// A local path or another scp-like address.
-		host, _, _ = strings.Cut(remote, ":")
-	}
-	if strings.Contains(strings.ToLower(host), "gitlab") {
+	if host, _ := parseRemote(remote); strings.Contains(strings.ToLower(host), "gitlab") {
 		return "gitlab"
 	}
 	return Defaults().CI
 }
 
+// ModuleFromRemote returns the module path a Git remote URL names, host and
+// repository path without a .git suffix, or "" when the remote is a local
+// path. The result is not validated as a module path.
+func ModuleFromRemote(remote string) string {
+	_, module := parseRemote(remote)
+	return module
+}
+
+// parseRemote splits a Git remote URL into its host and the module path it
+// names. A local path yields no module path.
+func parseRemote(remote string) (host, module string) {
+	if u, err := url.Parse(remote); err == nil && u.Hostname() != "" {
+		host, module = u.Hostname(), u.Hostname()+u.Path
+	} else if _, after, ok := strings.Cut(remote, "@"); ok {
+		// An scp-like address: git@host:path.
+		host, _, _ = strings.Cut(after, ":")
+		module = strings.Replace(after, ":", "/", 1)
+	} else {
+		// A local path or another scp-like address.
+		host, _, _ = strings.Cut(remote, ":")
+	}
+	return host, strings.TrimSuffix(strings.TrimSuffix(module, "/"), ".git")
+}
+
 // Pairing is a database with the data access option that reaches it.
 type Pairing struct{ DB, ORM string }
 
-// Pairings lists the selectable persistence pairings, the default first.
-func Pairings() []Pairing {
-	return []Pairing{{DB: "postgres", ORM: "gorm"}, {DB: "mysql", ORM: "gorm"}, {DB: "postgres", ORM: "sqlc"}, {DB: "mysql", ORM: "sqlc"}, {DB: "mongodb", ORM: "mongo-driver"}}
+// PairingChoices lists the selectable persistence pairings, the default
+// first.
+func PairingChoices() []Choice[Pairing] {
+	return []Choice[Pairing]{
+		{Pairing{DB: "postgres", ORM: "gorm"}, "PostgreSQL with GORM"},
+		{Pairing{DB: "mysql", ORM: "gorm"}, "MySQL with GORM"},
+		{Pairing{DB: "postgres", ORM: "sqlc"}, "PostgreSQL with sqlc"},
+		{Pairing{DB: "mysql", ORM: "sqlc"}, "MySQL with sqlc"},
+		{Pairing{DB: "mongodb", ORM: "mongo-driver"}, "MongoDB with the official driver"},
+	}
 }
+
+// Pairings lists the values of PairingChoices.
+func Pairings() []Pairing { return values(PairingChoices()) }
 
 // SoleORM returns the data access option of db when it is db's only one, so
 // selecting the database alone completes the pairing.
