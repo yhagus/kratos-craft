@@ -17,6 +17,20 @@ Start the service with `go run ./cmd/server`. In another terminal, run
 `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
 Use Ctrl+C to stop the service. Run `go test ./...` to check the project.
 
+## API documentation and generation
+
+Open [Swagger UI](http://localhost:8000/docs) or download the
+[OpenAPI specification](http://localhost:8000/openapi.json).
+Both routes are disabled by default in production. Set `DOCS_ENABLED`
+to `true` or `false` to override the default.
+
+A fresh checkout builds with the committed bindings. After changing a
+Protobuf definition, run `make proto-lint` and `make generate`, then commit
+the updated bindings and specification. The first run downloads pinned
+tools through Go. Run `make generate-check` to detect drift without
+overwriting files. Use `make proto-breaking` to compare against the local
+`main` branch or `make proto-breaking AGAINST=../baseline` for another checkout.
+
 ## Project settings
 
 ```text

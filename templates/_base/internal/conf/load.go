@@ -66,6 +66,13 @@ func Load() (*Config, error) {
 		OutboxEncryptionKey: lookup("OUTBOX_ENCRYPTION_KEY"),
 		DbPassword:          lookup("DB_PASSWORD"),
 	}
+	cfg.DocsEnabled = mode != "production"
+	if value := lookup("DOCS_ENABLED"); value != "" {
+		cfg.DocsEnabled, err = strconv.ParseBool(value)
+		if err != nil {
+			return nil, errors.New("DOCS_ENABLED must be true or false")
+		}
+	}
 	cfg.EmailVerificationEnabled, err = strconv.ParseBool(lookup("EMAIL_VERIFICATION_ENABLED"))
 	if err != nil {
 		return nil, errors.New("EMAIL_VERIFICATION_ENABLED must be true or false")

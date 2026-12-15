@@ -14,4 +14,5 @@ message Config {
   string jwt_secret = 7;
   string outbox_encryption_key = 8;
   string db_password = 9;
+  bool docs_enabled = 10;
 }

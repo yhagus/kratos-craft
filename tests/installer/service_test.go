@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -87,12 +88,18 @@ func TestStandaloneService(t *testing.T) {
 				t.Fatal(err)
 			}
 			addr := listener.Addr().String()
+			rpc, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			grpcAddr := rpc.Addr().String()
+			rpc.Close()
 			listener.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			run := exec.CommandContext(ctx, binary)
 			run.Dir = dir
-			run.Env = []string{"APP_ENV=" + mode, "GRPC_ADDR=127.0.0.1:0"}
+			run.Env = []string{"APP_ENV=" + mode, "GRPC_ADDR=" + grpcAddr}
 			if mode == "development" {
 				if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("HTTP_ADDR="+addr+"\nGRPC_ADDR=invalid\nLOG_LEVEL=debug\n"), 0600); err != nil {
 					t.Fatal(err)
@@ -136,6 +143,41 @@ func TestStandaloneService(t *testing.T) {
 				time.Sleep(50 * time.Millisecond)
 			}
 
+			if mode == "development" {
+				source, err := filepath.Abs("testdata/client.go")
+				if err != nil {
+					t.Fatal(err)
+				}
+				client := exec.CommandContext(ctx, "go", "run", "-mod=readonly", source, grpcAddr)
+				client.Dir = dir
+				if out, err := client.CombinedOutput(); err != nil {
+					t.Fatalf("grpc: %v %s", err, out)
+				}
+			}
+			for path, marker := range map[string]string{"/docs": "swagger-ui-bundle.js", "/docs/swagger-initializer.js": "/openapi.json", "/openapi.json": `"/health"`} {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, err := io.ReadAll(res.Body)
+				res.Body.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "production" {
+					if res.StatusCode != 404 {
+						t.Errorf("production exposed %s: %d", path, res.StatusCode)
+					}
+					continue
+				}
+				if res.StatusCode != 200 || !bytes.Contains(body, []byte(marker)) || (path == "/openapi.json" && !json.Valid(body)) {
+					t.Errorf("invalid %s: %d %.300s", path, res.StatusCode, body)
+				}
+			}
 			if runtime.GOOS == "windows" {
 				return
 			}
