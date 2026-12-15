@@ -45,6 +45,13 @@ func TestMySQLProject(t *testing.T) {
 		}
 	}
 
+	checkOffline(t, dir)
+}
+
+// checkOffline vets and builds the project in dir from its shared checksums,
+// then checks that it serves liveness while its database is unreachable.
+func checkOffline(t *testing.T, dir string) {
+	t.Helper()
 	env := append(os.Environ(), "GOWORK=off", "CGO_ENABLED=0")
 	vet := exec.Command("go", "vet", "-mod=readonly", "./...")
 	vet.Dir = dir

@@ -31,6 +31,7 @@ var persistence = []struct {
 	{db: "mysql", orm: "gorm", container: "mysql:3306"},
 	{db: "postgres", orm: "sqlc", container: "postgres:5432"},
 	{db: "mysql", orm: "sqlc", container: "mysql:3306"},
+	{db: "mongodb", orm: "mongo-driver", container: "mongodb:27017"},
 }
 
 // Dependencies inside the Compose network, shared by every pairing.
