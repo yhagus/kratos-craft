@@ -77,7 +77,7 @@ func testRoles(t *testing.T, base string, conn *grpc.ClientConn, token string) {
 	if protojson.Unmarshal(b, &role) != nil || role.Name != "reviewer" || !slices.Equal(role.Permissions, []string{"roles:read"}) {
 		t.Fatalf("patch: %s", b)
 	}
-	member := testCurrentGrants(t, base, conn, token, role.Id)
+	member := testCurrentGrants(t, base, conn, token, role.Id, list[2].Id)
 	b, _ = apiHTTP(t, base, "DELETE", "roles/"+role.Id, "", token, 204, "")
 	if len(b) != 0 {
 		t.Fatal("delete returned a body")
@@ -92,21 +92,19 @@ func testRoles(t *testing.T, base string, conn *grpc.ClientConn, token string) {
 	authHTTP(t, base, "POST", "logout", "", member, 204, "")
 }
 
-func testCurrentGrants(t *testing.T, base string, conn *grpc.ClientConn, admin, roleID string) string {
+func testCurrentGrants(t *testing.T, base string, conn *grpc.ClientConn, admin, roleID, userRoleID string) string {
 	cfg, err := conf.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, err := data.Open(cfg)
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+admin)
+	users := authv1.NewUserServiceClient(conn)
+	found, err := users.ListUsers(ctx, &authv1.ListUsersRequest{Search: "other@example.test"})
+	if err != nil || len(found.Items) != 1 {
+		t.Fatalf("find role member: %v", err)
+	}
+	_, err = users.UpdateUser(ctx, &authv1.UpdateUserRequest{Id: found.Items[0].Id, EmailVerified: proto.Bool(true), RoleIds: &authv1.RoleIds{Values: []string{roleID, userRoleID}}})
 	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	// Assign two roles until user administration is available.
-	if _, err = pool.ExecContext(t.Context(), "UPDATE users SET email_verified=true WHERE email='other@example.test'"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.ExecContext(t.Context(), `INSERT INTO user_roles SELECT users.id,roles.id FROM users CROSS JOIN roles WHERE email='other@example.test' AND roles.name IN ('user','reviewer')`); err != nil {
 		t.Fatal(err)
 	}
 	auth := authv1.NewAuthServiceClient(conn)
@@ -123,7 +121,6 @@ func testCurrentGrants(t *testing.T, base string, conn *grpc.ClientConn, admin, 
 	if _, err := rpc.ListRoles(member, &v1.ListRolesRequest{}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("stale grant: %v", err)
 	}
-	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+admin)
 	if _, err := rpc.UpdateRole(ctx, &v1.UpdateRoleRequest{Id: roleID, Permissions: &v1.Permissions{Values: []string{"roles:read"}}}); err != nil {
 		t.Fatal(err)
 	}

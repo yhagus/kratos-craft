@@ -38,7 +38,7 @@ type AuthStore interface {
 	RotateRefresh(context.Context, []byte, func(*Session) error) (revokedID string, err error)
 	Credentials(context.Context, string) (User, error)
 	Profile(context.Context, string) (Profile, error)
-	CreateSession(context.Context, Session) error
+	CreateSession(context.Context, Session, User) (bool, error)
 	ActiveSession(context.Context, string, string) (bool, error)
 	RevokeSession(context.Context, string, string) (bool, error)
 	RevokeOtherSessions(context.Context, string, string) ([]string, error)
@@ -111,8 +111,12 @@ func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip str
 	if err != nil {
 		return Profile{}, Tokens{}, err
 	}
-	if err := uc.Store.CreateSession(ctx, session); err != nil {
+	created, err := uc.Store.CreateSession(ctx, session, user)
+	if err != nil {
 		return Profile{}, Tokens{}, Unavailable
+	}
+	if !created {
+		return Profile{}, Tokens{}, Failure("AUTH_INVALID_CREDENTIALS")
 	}
 	return profile, tokens, nil
 }

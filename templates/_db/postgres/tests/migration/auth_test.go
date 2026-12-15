@@ -89,6 +89,7 @@ func testAuth(t *testing.T, base, rpcAddr string, redis tc.Container) (string, [
 		t.Fatalf("RPC profile mismatch: %v", err)
 	}
 	testRoles(t, base, conn, login.AccessToken)
+	testUsers(t, base, conn, &login, sid)
 	second, err := rpc.Login(ctx, &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
 	if err != nil || second.AccessToken == login.AccessToken {
 		t.Fatalf("second login: %v", err)
