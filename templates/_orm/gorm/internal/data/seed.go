@@ -42,7 +42,7 @@ func (w seedWriter) EnsureSystemRole(r biz.Role) (string, error) {
 	return existing.ID, err
 }
 
-func (w seedWriter) ReplaceGrants(id string, permissions []string) error {
+func (w roleWriter) ReplaceGrants(id string, permissions []string) error {
 	if err := w.tx.Where("role_id = ?", id).Delete(&rolePermission{}).Error; err != nil {
 		return err
 	}

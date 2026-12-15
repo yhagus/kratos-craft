@@ -53,8 +53,9 @@ func run(cfg *conf.Config, logger *slog.Logger) error {
 		Store: store, Cache: cache, Secret: []byte(cfg.JwtSecret), RequireVerified: cfg.EmailVerificationEnabled,
 		AccessTTL: time.Duration(cfg.AccessTokenSeconds) * time.Second, RefreshTTL: time.Duration(cfg.RefreshTokenSeconds) * time.Second, AbsoluteTTL: time.Duration(cfg.SessionAbsoluteSeconds) * time.Second,
 	}}
-	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, cfg.DocsEnabled)
-	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth)
+	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
+	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, roles, cfg.DocsEnabled)
+	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth, roles)
 	app := kratos.New(
 		kratos.Name("starter"),
 		kratos.Logger(logger),

@@ -16,6 +16,9 @@ type problem struct {
 }
 
 func describe(err error) problem {
+	if errors.Is(err, biz.UnknownPermission) {
+		err = violations{"permissions": {"Unknown permission"}}
+	}
 	var fields violations
 	if errors.As(err, &fields) {
 		return problem{fields.details(), 400, "VALIDATION_FAILED", fields.Error()}

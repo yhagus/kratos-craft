@@ -12,11 +12,14 @@ import (
 
 	authv1 "example.com/starter/api/auth/v1"
 	healthv1 "example.com/starter/api/health/v1"
+	rolev1 "example.com/starter/api/role/v1"
 	"example.com/starter/internal/service"
 )
 
-func NewGRPCServer(addr string, health healthv1.HealthServiceServer, auth *service.AuthService) *grpc.Server {
+func NewGRPCServer(addr string, health healthv1.HealthServiceServer, auth *service.AuthService, roles *service.RoleService) *grpc.Server {
 	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(rpcErrors, authorize(auth.Auth), validate))
+	rolev1.RegisterRoleServiceServer(srv, roles)
+	rolev1.RegisterPermissionServiceServer(srv, &service.PermissionService{})
 	authv1.RegisterAuthServiceServer(srv, auth)
 	authv1.RegisterSessionServiceServer(srv, &service.SessionService{Auth: auth.Auth})
 	healthv1.RegisterHealthServiceServer(srv, health)

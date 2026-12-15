@@ -10,17 +10,20 @@ import (
 
 	authv1 "example.com/starter/api/auth/v1"
 	healthv1 "example.com/starter/api/health/v1"
+	rolev1 "example.com/starter/api/role/v1"
 	"example.com/starter/internal/biz"
 	"example.com/starter/internal/service"
 )
 
-func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *service.AuthService, docsEnabled bool) *khttp.Server {
+func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *service.AuthService, roles *service.RoleService, docsEnabled bool) *khttp.Server {
 	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.Failure("NOT_FOUND")) })
 	srv := khttp.NewServer(
 		khttp.Address(addr), khttp.Middleware(authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
 		khttp.RequestDecoder(decodeBody), khttp.RequestVarsDecoder(decodeVars), khttp.RequestQueryDecoder(decodeQuery),
 		khttp.NotFoundHandler(missing), khttp.MethodNotAllowedHandler(missing),
 	)
+	rolev1.RegisterRoleServiceHTTPServer(srv, roles)
+	rolev1.RegisterPermissionServiceHTTPServer(srv, &service.PermissionService{})
 	authv1.RegisterAuthServiceHTTPServer(srv, auth)
 	authv1.RegisterSessionServiceHTTPServer(srv, &service.SessionService{Auth: auth.Auth})
 	healthv1.RegisterHealthServiceHTTPServer(srv, health)
@@ -30,9 +33,9 @@ func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *s
 	return srv
 }
 
-func encodeResponse(w http.ResponseWriter, _ *http.Request, value any) error {
+func encodeResponse(w http.ResponseWriter, r *http.Request, value any) error {
 	switch value.(type) {
-	case *authv1.LogoutResponse, *authv1.RevokeOtherSessionsResponse, *authv1.RevokeMySessionResponse:
+	case *rolev1.DeleteRoleResponse, *authv1.LogoutResponse, *authv1.RevokeOtherSessionsResponse, *authv1.RevokeMySessionResponse:
 		w.WriteHeader(http.StatusNoContent)
 		_, err := w.Write(nil)
 		return err
@@ -52,6 +55,9 @@ func encodeResponse(w http.ResponseWriter, _ *http.Request, value any) error {
 		data = wrapper.Items
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if _, ok := value.(*rolev1.RoleView); ok && r.Method == http.MethodPost {
+		w.WriteHeader(http.StatusCreated)
+	}
 	_, err = w.Write(data)
 	return err
 }
