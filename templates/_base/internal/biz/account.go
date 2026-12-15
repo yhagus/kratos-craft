@@ -57,6 +57,7 @@ type AccountUseCase struct {
 	VerifyOnRegister bool
 	VerificationTTL  time.Duration
 	ResetTTL         time.Duration
+	Audit            *Auditor
 }
 
 // Register creates an unverified account with the default role and, when
@@ -116,12 +117,15 @@ func (uc AccountUseCase) VerifyEmail(ctx context.Context, token string) error {
 // ForgotPassword mails a password reset link, voiding earlier ones, when
 // email belongs to an account, and silently does nothing otherwise so callers
 // cannot probe for accounts.
-func (uc AccountUseCase) ForgotPassword(ctx context.Context, email string) error {
+func (uc AccountUseCase) ForgotPassword(ctx context.Context, email string) (err error) {
+	event := AuditEvent{Action: AuditPasswordResetRequest}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	return uc.Store.WithAccountTransaction(ctx, func(w AccountWriter) error {
 		u, found, err := w.LockUserByEmail(ctx, NormalizeEmail(email))
 		if err != nil || !found {
 			return err
 		}
+		event.TargetType, event.TargetID = TargetUser, u.ID
 		token, expiresAt, err := IssueToken(ctx, w, u.ID, PurposePasswordReset, uc.ResetTTL)
 		if err != nil {
 			return err
@@ -135,7 +139,9 @@ func (uc AccountUseCase) ForgotPassword(ctx context.Context, email string) error
 // marks the email verified, since the link proves ownership of the mailbox,
 // and revokes every session. It returns InvalidToken for unknown, used or
 // expired tokens.
-func (uc AccountUseCase) ResetPassword(ctx context.Context, token, password string) error {
+func (uc AccountUseCase) ResetPassword(ctx context.Context, token, password string) (err error) {
+	event := AuditEvent{Action: AuditPasswordReset}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	digest, err := argon2id.CreateHash(password, argon2id.DefaultParams)
 	if err != nil {
 		return err
@@ -146,6 +152,7 @@ func (uc AccountUseCase) ResetPassword(ctx context.Context, token, password stri
 		if err != nil {
 			return err
 		}
+		event.TargetType, event.TargetID = TargetUser, userID
 		// Changing the user row first serializes with a concurrent login, so
 		// the revocation below also covers a session it just created.
 		if err := w.SetPasswordDigest(ctx, userID, digest); err != nil {
@@ -155,6 +162,7 @@ func (uc AccountUseCase) ResetPassword(ctx context.Context, token, password stri
 			return err
 		}
 		revoked, err = w.RevokeSessions(ctx, userID, "")
+		event.Details = map[string]any{"revoked_sessions": len(revoked)}
 		return err
 	})
 	if err != nil {
@@ -166,7 +174,9 @@ func (uc AccountUseCase) ResetPassword(ctx context.Context, token, password stri
 // ChangePassword replaces the signed-in user's password after checking the
 // current one, revokes their other sessions and mails them a notice. It
 // returns InvalidCurrentPassword when current is wrong.
-func (uc AccountUseCase) ChangePassword(ctx context.Context, id Identity, current, next string) error {
+func (uc AccountUseCase) ChangePassword(ctx context.Context, id Identity, current, next string) (err error) {
+	event := AuditEvent{Action: AuditPasswordChange, TargetType: TargetUser, TargetID: id.Profile.ID}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	digest, err := argon2id.CreateHash(next, argon2id.DefaultParams)
 	if err != nil {
 		return err
@@ -196,6 +206,7 @@ func (uc AccountUseCase) ChangePassword(ctx context.Context, id Identity, curren
 		if err != nil {
 			return err
 		}
+		event.Details = map[string]any{"revoked_sessions": len(revoked)}
 		_, err = uc.Outbox.Record(ctx, w, NewMail(MailPasswordChanged, MailPayload{To: u.Email, Name: u.Name}, time.Time{}))
 		return err
 	})
