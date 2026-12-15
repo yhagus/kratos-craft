@@ -15,10 +15,10 @@ import (
 	"example.com/starter/internal/service"
 )
 
-func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *service.AuthService, roles *service.RoleService, docsEnabled bool) *khttp.Server {
+func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *service.AuthService, roles *service.RoleService, docsEnabled bool, guard Guard) *khttp.Server {
 	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.Failure("NOT_FOUND")) })
 	srv := khttp.NewServer(
-		khttp.Address(addr), khttp.Middleware(authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
+		khttp.Address(addr), khttp.Filter(guard.filters()...), khttp.Middleware(guard.clientAddress, guard.throttle, authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
 		khttp.RequestDecoder(decodeBody), khttp.RequestVarsDecoder(decodeVars), khttp.RequestQueryDecoder(decodeQuery),
 		khttp.NotFoundHandler(missing), khttp.MethodNotAllowedHandler(missing),
 	)

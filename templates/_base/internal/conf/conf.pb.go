@@ -46,8 +46,12 @@ type Config struct {
 	// Background processing.
 	WorkerConcurrency             int32 `protobuf:"varint,21,opt,name=worker_concurrency,json=workerConcurrency,proto3" json:"worker_concurrency,omitempty"`
 	OutboxDispatchIntervalSeconds int32 `protobuf:"varint,22,opt,name=outbox_dispatch_interval_seconds,json=outboxDispatchIntervalSeconds,proto3" json:"outbox_dispatch_interval_seconds,omitempty"`
-	unknownFields                 protoimpl.UnknownFields
-	sizeCache                     protoimpl.SizeCache
+	// Browser and abuse controls. Numbered from 40 to leave room for other settings.
+	CorsOrigins   []string  `protobuf:"bytes,40,rep,name=cors_origins,json=corsOrigins,proto3" json:"cors_origins,omitempty"`
+	TrustProxy    bool      `protobuf:"varint,41,opt,name=trust_proxy,json=trustProxy,proto3" json:"trust_proxy,omitempty"`
+	Throttle      *Throttle `protobuf:"bytes,42,opt,name=throttle,proto3" json:"throttle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Config) Reset() {
@@ -234,11 +238,163 @@ func (x *Config) GetOutboxDispatchIntervalSeconds() int32 {
 	return 0
 }
 
+func (x *Config) GetCorsOrigins() []string {
+	if x != nil {
+		return x.CorsOrigins
+	}
+	return nil
+}
+
+func (x *Config) GetTrustProxy() bool {
+	if x != nil {
+		return x.TrustProxy
+	}
+	return false
+}
+
+func (x *Config) GetThrottle() *Throttle {
+	if x != nil {
+		return x.Throttle
+	}
+	return nil
+}
+
+// Throttle holds per-client-IP request limits. Endpoint limits replace the
+// global limit for their operations.
+type Throttle struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Global        *Limit                 `protobuf:"bytes,1,opt,name=global,proto3" json:"global,omitempty"`
+	Register      *Limit                 `protobuf:"bytes,2,opt,name=register,proto3" json:"register,omitempty"`
+	Login         *Limit                 `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`
+	Mail          *Limit                 `protobuf:"bytes,4,opt,name=mail,proto3" json:"mail,omitempty"`
+	PasswordReset *Limit                 `protobuf:"bytes,5,opt,name=password_reset,json=passwordReset,proto3" json:"password_reset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Throttle) Reset() {
+	*x = Throttle{}
+	mi := &file_internal_conf_conf_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Throttle) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Throttle) ProtoMessage() {}
+
+func (x *Throttle) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_conf_conf_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Throttle.ProtoReflect.Descriptor instead.
+func (*Throttle) Descriptor() ([]byte, []int) {
+	return file_internal_conf_conf_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Throttle) GetGlobal() *Limit {
+	if x != nil {
+		return x.Global
+	}
+	return nil
+}
+
+func (x *Throttle) GetRegister() *Limit {
+	if x != nil {
+		return x.Register
+	}
+	return nil
+}
+
+func (x *Throttle) GetLogin() *Limit {
+	if x != nil {
+		return x.Login
+	}
+	return nil
+}
+
+func (x *Throttle) GetMail() *Limit {
+	if x != nil {
+		return x.Mail
+	}
+	return nil
+}
+
+func (x *Throttle) GetPasswordReset() *Limit {
+	if x != nil {
+		return x.PasswordReset
+	}
+	return nil
+}
+
+// Limit allows count requests per window.
+type Limit struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Count         int32                  `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"`
+	WindowSeconds int32                  `protobuf:"varint,2,opt,name=window_seconds,json=windowSeconds,proto3" json:"window_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Limit) Reset() {
+	*x = Limit{}
+	mi := &file_internal_conf_conf_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Limit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Limit) ProtoMessage() {}
+
+func (x *Limit) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_conf_conf_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Limit.ProtoReflect.Descriptor instead.
+func (*Limit) Descriptor() ([]byte, []int) {
+	return file_internal_conf_conf_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Limit) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *Limit) GetWindowSeconds() int32 {
+	if x != nil {
+		return x.WindowSeconds
+	}
+	return 0
+}
+
 var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xeb\x06\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xdb\a\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -266,7 +422,20 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\x15refresh_token_seconds\x18\x13 \x01(\x05R\x13refreshTokenSeconds\x128\n" +
 	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSeconds\x12-\n" +
 	"\x12worker_concurrency\x18\x15 \x01(\x05R\x11workerConcurrency\x12G\n" +
-	" outbox_dispatch_interval_seconds\x18\x16 \x01(\x05R\x1doutboxDispatchIntervalSecondsB\x0fZ\rinternal/confb\x06proto3"
+	" outbox_dispatch_interval_seconds\x18\x16 \x01(\x05R\x1doutboxDispatchIntervalSeconds\x12!\n" +
+	"\fcors_origins\x18( \x03(\tR\vcorsOrigins\x12\x1f\n" +
+	"\vtrust_proxy\x18) \x01(\bR\n" +
+	"trustProxy\x12*\n" +
+	"\bthrottle\x18* \x01(\v2\x0e.conf.ThrottleR\bthrottle\"\xd0\x01\n" +
+	"\bThrottle\x12#\n" +
+	"\x06global\x18\x01 \x01(\v2\v.conf.LimitR\x06global\x12'\n" +
+	"\bregister\x18\x02 \x01(\v2\v.conf.LimitR\bregister\x12!\n" +
+	"\x05login\x18\x03 \x01(\v2\v.conf.LimitR\x05login\x12\x1f\n" +
+	"\x04mail\x18\x04 \x01(\v2\v.conf.LimitR\x04mail\x122\n" +
+	"\x0epassword_reset\x18\x05 \x01(\v2\v.conf.LimitR\rpasswordReset\"D\n" +
+	"\x05Limit\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x05R\x05count\x12%\n" +
+	"\x0ewindow_seconds\x18\x02 \x01(\x05R\rwindowSecondsB\x0fZ\rinternal/confb\x06proto3"
 
 var (
 	file_internal_conf_conf_proto_rawDescOnce sync.Once
@@ -280,16 +449,24 @@ func file_internal_conf_conf_proto_rawDescGZIP() []byte {
 	return file_internal_conf_conf_proto_rawDescData
 }
 
-var file_internal_conf_conf_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_internal_conf_conf_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_internal_conf_conf_proto_goTypes = []any{
-	(*Config)(nil), // 0: conf.Config
+	(*Config)(nil),   // 0: conf.Config
+	(*Throttle)(nil), // 1: conf.Throttle
+	(*Limit)(nil),    // 2: conf.Limit
 }
 var file_internal_conf_conf_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: conf.Config.throttle:type_name -> conf.Throttle
+	2, // 1: conf.Throttle.global:type_name -> conf.Limit
+	2, // 2: conf.Throttle.register:type_name -> conf.Limit
+	2, // 3: conf.Throttle.login:type_name -> conf.Limit
+	2, // 4: conf.Throttle.mail:type_name -> conf.Limit
+	2, // 5: conf.Throttle.password_reset:type_name -> conf.Limit
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_internal_conf_conf_proto_init() }
@@ -303,7 +480,7 @@ func file_internal_conf_conf_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_conf_conf_proto_rawDesc), len(file_internal_conf_conf_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

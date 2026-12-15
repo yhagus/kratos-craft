@@ -29,7 +29,23 @@ func UserView(p biz.Profile) *v1.UserView {
 	return out
 }
 
+type clientIPKey struct{}
+
+// WithClientIP records the client IP the transport layer resolved for the request.
+func WithClientIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, clientIPKey{}, ip)
+}
+
+// ClientIP returns the IP recorded by WithClientIP, or the connected peer's IP.
 func ClientIP(ctx context.Context) string {
+	if ip, ok := ctx.Value(clientIPKey{}).(string); ok {
+		return ip
+	}
+	return RemoteIP(ctx)
+}
+
+// RemoteIP returns the IP of the connected peer, ignoring forwarding headers.
+func RemoteIP(ctx context.Context) string {
 	var addr string
 	if r, ok := khttp.RequestFromServerContext(ctx); ok {
 		addr = r.RemoteAddr

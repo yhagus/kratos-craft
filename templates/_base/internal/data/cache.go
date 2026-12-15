@@ -32,6 +32,17 @@ func (r *Redis) Set(ctx context.Context, key string, value []byte, ttl time.Dura
 func (r *Redis) Delete(ctx context.Context, key string) error {
 	return r.client.Del(ctx, key).Err()
 }
+
+// hitScript counts a request in a fixed window that starts with its first hit.
+var hitScript = redis.NewScript(`local hits = redis.call('INCR', KEYS[1])
+if hits == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+return hits`)
+
+// Hit records one request against key and returns the count in its current window.
+func (r *Redis) Hit(ctx context.Context, key string, window time.Duration) (int64, error) {
+	return hitScript.Run(ctx, r.client, []string{key}, window.Milliseconds()).Int64()
+}
+
 func (r *Redis) Expire(ctx context.Context, key string, ttl time.Duration) error {
 	return r.client.PExpire(ctx, key, ttl).Err()
 }
