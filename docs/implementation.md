@@ -45,3 +45,5 @@ Exercise email verification and CSRF as runtime settings. Smoke-test production 
 Offer GitHub Actions, GitLab CI/CD or no generated pipeline. Infer the provider from the remote when possible and default to GitHub Actions. Include formatting, linting, dependency security checks, tests, compilation and image builds.
 
 Version the installer and templates together. Use major releases for breaking CLI or contract changes, minor releases for compatible features and patch releases for compatible fixes and dependency updates. Record the installer version in each generated README.
+
+Release by adding the version's section to `CHANGELOG.md` and pushing tag `vX.Y.Z`. `.github/workflows/release.yml` checks the notes, runs `release-gate.yml` and the installer scenarios, builds the checksummed archives with `scripts/release.sh`, renders a project offline from the Linux archive and creates the GitHub release with that section as its notes. `tests/installer/release_test.go` builds the same archives, installs through `install.sh` from a local server, rejects a tampered archive and installs a tagged version with `go install` from a local module proxy.
