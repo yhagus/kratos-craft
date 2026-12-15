@@ -146,6 +146,18 @@ func (d *OutboxDispatcher) dispatch(ctx context.Context, now time.Time) error {
 	return nil
 }
 
+// JobRecorder measures finished background jobs.
+type JobRecorder interface {
+	// RecordJob records one run of job that ended with outcome after elapsed.
+	RecordJob(ctx context.Context, job, outcome string, elapsed time.Duration)
+}
+
+// DeliveryJob names outbox deliveries for a JobRecorder. Their outcomes are
+// the OutboxState the attempt recorded, or skipped (already finished or
+// claimed elsewhere), lost (claim expired first) and error (claim unreadable
+// or unrecorded).
+const DeliveryJob = "outbox_delivery"
+
 // OutboxWorker delivers queued events at least once, guarding against
 // concurrent claims and replays of finished events.
 type OutboxWorker struct {
@@ -153,20 +165,27 @@ type OutboxWorker struct {
 	Outbox *Outbox
 	Sender Sender
 	Logger *slog.Logger
+	Jobs   JobRecorder // Optional.
 }
 
 // Deliver claims the event, sends it and records the outcome. It returns an
 // error only when the claim could not be read or recorded; the dispatcher
 // recovers such events after ClaimLease.
 func (w *OutboxWorker) Deliver(ctx context.Context, id string) error {
-	now := time.Now().UTC()
+	started := time.Now()
+	outcome := "error"
+	if w.Jobs != nil {
+		defer func() { w.Jobs.RecordJob(ctx, DeliveryJob, outcome, time.Since(started)) }()
+	}
+	now := started.UTC()
 	claim := OutboxClaim{Token: uuid.NewString(), Now: now, Until: now.Add(ClaimLease)}
 	r, ok, err := w.Store.ClaimOutboxEvent(ctx, id, claim)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		w.Logger.Debug("outbox event skipped", "event_id", id)
+		outcome = "skipped"
+		w.Logger.DebugContext(ctx, "outbox event skipped", "event_id", id)
 		return nil
 	}
 	finish := w.attempt(ctx, r, now)
@@ -179,15 +198,17 @@ func (w *OutboxWorker) Deliver(ctx context.Context, id string) error {
 		return err
 	}
 	attrs := []any{"event_id", id, "kind", r.Kind, "attempt", r.Attempts}
+	outcome = string(finish.State)
 	switch {
 	case !held:
-		w.Logger.Warn("outbox claim lost before completion", attrs...)
+		outcome = "lost"
+		w.Logger.WarnContext(ctx, "outbox claim lost before completion", attrs...)
 	case finish.State == OutboxDelivered:
-		w.Logger.Info("outbox event delivered", attrs...)
+		w.Logger.InfoContext(ctx, "outbox event delivered", attrs...)
 	case finish.State == OutboxPending:
-		w.Logger.Warn("outbox delivery will retry", append(attrs, "reason", finish.Error, "retry_at", finish.RetryAt)...)
+		w.Logger.WarnContext(ctx, "outbox delivery will retry", append(attrs, "reason", finish.Error, "retry_at", finish.RetryAt)...)
 	default:
-		w.Logger.Warn("outbox event "+string(finish.State), append(attrs, "reason", finish.Error)...)
+		w.Logger.WarnContext(ctx, "outbox event "+string(finish.State), append(attrs, "reason", finish.Error)...)
 	}
 	return nil
 }

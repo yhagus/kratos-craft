@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -19,7 +20,11 @@ import (
 	"example.com/starter/internal/mail"
 	"example.com/starter/internal/server"
 	"example.com/starter/internal/service"
+	"example.com/starter/internal/telemetry"
 )
+
+// appName names the application in logs and traces.
+const appName = "starter"
 
 // Roles selected by the first argument: none runs both, "api" serves requests
 // only and "worker" runs background processing only.
@@ -92,18 +97,30 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 		ResetTTL:        time.Duration(cfg.PasswordResetSeconds) * time.Second}
 	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
 	guard := server.NewGuard(cfg, cache)
+	tel, err := telemetry.New(context.Background(), appName, cfg.OtlpEndpoint)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), telemetry.ShutdownTimeout)
+		defer cancel()
+		if err := tel.Shutdown(ctx); err != nil {
+			logger.Warn("telemetry flush failed", "error", err)
+		}
+	}()
+	observer := server.NewObserver(cfg, tel.Metrics)
 	services := server.Services{Health: health, Auth: auth, Roles: roles}
 	var servers []transport.Server
 	if role != roleWorker {
-		servers = append(servers, server.NewTransports(cfg, services, guard)...)
+		servers = append(servers, server.NewTransports(cfg, services, guard, observer)...)
 	}
 	if role != roleAPI {
-		worker, cleanup := newWorker(cfg, logger, store, outbox)
+		worker, cleanup := newWorker(cfg, logger, store, outbox, tel.Metrics)
 		defer cleanup()
 		servers = append(servers, worker)
 	}
 	app := kratos.New(
-		kratos.Name("starter"),
+		kratos.Name(appName),
 		kratos.Logger(logger),
 		kratos.Server(servers...),
 		kratos.StopTimeout(15*time.Second),
@@ -128,12 +145,12 @@ func newOutbox(cfg *conf.Config, logger *slog.Logger) (*biz.Outbox, error) {
 
 // newWorker wires the outbox dispatcher and queue processor. The returned
 // cleanup closes the queue client after the worker stops.
-func newWorker(cfg *conf.Config, logger *slog.Logger, store *data.Store, outbox *biz.Outbox) (*server.Worker, func()) {
+func newWorker(cfg *conf.Config, logger *slog.Logger, store *data.Store, outbox *biz.Outbox, jobs biz.JobRecorder) (*server.Worker, func()) {
 	logger = logger.With("component", "worker")
 	queue := data.NewQueue(cfg.RedisAddr)
 	sender := &mail.SMTPSender{Addr: cfg.SmtpAddr, Username: cfg.SmtpUsername, Password: cfg.SmtpPassword,
 		From: cfg.MailFrom, WebAppURL: cfg.WebAppUrl, Links: biz.TokenLinks{Store: store}}
-	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: sender, Logger: logger}
+	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: sender, Logger: logger, Jobs: jobs}
 	dispatcher := &biz.OutboxDispatcher{Store: store, Queue: queue, Logger: logger,
 		Interval: time.Duration(cfg.OutboxDispatchIntervalSeconds) * time.Second}
 	processor := data.NewQueueServer(cfg.RedisAddr, int(cfg.WorkerConcurrency), logger, deliveries.Deliver)
@@ -146,7 +163,7 @@ func newLogger(mode string, level slog.Level) *slog.Logger {
 	if mode == "production" {
 		handler = slog.NewJSONHandler(os.Stderr, opts)
 	}
-	return slog.New(handler).With("environment", mode)
+	return slog.New(telemetry.LogHandler{Handler: handler}).With("environment", mode)
 }
 
 func redact(_ []string, attr slog.Attr) slog.Attr {

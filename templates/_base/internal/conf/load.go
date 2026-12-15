@@ -55,7 +55,7 @@ func Load() (*Config, error) {
 		}
 		return defaults[key]
 	}
-	for _, key := range []string{"JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD", "SMTP_PASSWORD"} {
+	for _, key := range []string{"JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD", "SMTP_PASSWORD", "METRICS_TOKEN"} {
 		if _, ok := defaults[key]; ok {
 			return nil, fmt.Errorf("remove %s from configs/config.yaml and supply it via the environment", key)
 		}
@@ -103,6 +103,9 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	if err := loadMail(cfg, lookup); err != nil {
+		return nil, err
+	}
+	if err := loadTelemetry(cfg, lookup); err != nil {
 		return nil, err
 	}
 	addresses := loadTransport(cfg, lookup)
