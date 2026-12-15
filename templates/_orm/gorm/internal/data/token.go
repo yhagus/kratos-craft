@@ -31,6 +31,12 @@ func (w tokenWriter) ReplaceTokens(ctx context.Context, t biz.OneTimeToken) erro
 		ExpiresAt: t.ExpiresAt, CreatedAt: time.Now().UTC()}).Error
 }
 
+func (w tokenWriter) FindToken(ctx context.Context, purpose biz.TokenPurpose, digest []byte) (biz.OneTimeToken, bool, error) {
+	var r verificationToken
+	result := w.tx.WithContext(ctx).Where("digest = ? AND purpose = ?", digest, purpose).Limit(1).Find(&r)
+	return r.entity(), result.RowsAffected == 1, result.Error
+}
+
 func (w tokenWriter) TakeToken(ctx context.Context, purpose biz.TokenPurpose, digest []byte) (biz.OneTimeToken, bool, error) {
 	tx := w.tx.WithContext(ctx)
 	var r verificationToken
@@ -43,7 +49,11 @@ func (w tokenWriter) TakeToken(ctx context.Context, purpose biz.TokenPurpose, di
 	if err := tx.Where("digest = ?", digest).Delete(&verificationToken{}).Error; err != nil {
 		return biz.OneTimeToken{}, false, err
 	}
-	return biz.OneTimeToken{Digest: r.Digest, UserID: r.UserID, Purpose: r.Purpose, ExpiresAt: r.ExpiresAt}, true, nil
+	return r.entity(), true, nil
+}
+
+func (r verificationToken) entity() biz.OneTimeToken {
+	return biz.OneTimeToken{Digest: r.Digest, UserID: r.UserID, Purpose: r.Purpose, ExpiresAt: r.ExpiresAt}
 }
 
 func (s *Store) TokenActive(ctx context.Context, purpose biz.TokenPurpose, digest []byte, now time.Time) (bool, error) {

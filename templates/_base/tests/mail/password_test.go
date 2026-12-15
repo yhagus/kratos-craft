@@ -2,6 +2,7 @@ package mail_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -115,6 +116,49 @@ func TestPasswordRecovery(t *testing.T) {
 		}
 		if won != 1 || rejected != attempts-1 {
 			t.Errorf("concurrent resets = %v, want one 204 and %d 400", statuses, attempts-1)
+		}
+	})
+
+	t.Run("reset racing forgot", func(t *testing.T) {
+		// A reset and a forgot for one account both touch the account and its
+		// reset tokens. Taking them in different orders deadlocks the two.
+		const accounts, forgots = 8, 6
+		addrs := make([]string, accounts)
+		tokens := make([]string, accounts)
+		for i := range accounts {
+			addrs[i] = fmt.Sprintf("crossing%d@example.test", i)
+			call(t, "POST", auth+"/register", `{"email":"`+addrs[i]+`","password":"first-password","name":"Crossing"}`, 201, "", nil)
+			call(t, "POST", auth+"/password/forgot", `{"email":"`+addrs[i]+`"}`, 202, "", nil)
+		}
+		for i, addr := range addrs {
+			tokens[i] = s.resetToken(t, addr, 1)
+		}
+		resets := make([]int, accounts)
+		requests := make([][]int, accounts)
+		var wg sync.WaitGroup
+		for i := range accounts {
+			requests[i] = make([]int, forgots)
+			wg.Go(func() {
+				resets[i] = attempt(t.Context(), auth+"/password/reset", `{"token":"`+tokens[i]+`","password":"racing-password"}`)
+			})
+			for j := range forgots {
+				wg.Go(func() {
+					requests[i][j] = attempt(t.Context(), auth+"/password/forgot", `{"email":"`+addrs[i]+`"}`)
+				})
+			}
+		}
+		wg.Wait()
+		for i := range accounts {
+			// The reset wins or finds its token replaced by a forgot.
+			if code := resets[i]; code != http.StatusNoContent && code != http.StatusBadRequest {
+				t.Errorf("%s reset = %d, want 204 or 400", addrs[i], code)
+			}
+			for _, code := range requests[i] {
+				if code != http.StatusAccepted {
+					t.Errorf("%s forgot = %v, want all 202", addrs[i], requests[i])
+					break
+				}
+			}
 		}
 	})
 

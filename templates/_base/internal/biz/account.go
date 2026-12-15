@@ -153,8 +153,8 @@ func (uc AccountUseCase) ResetPassword(ctx context.Context, token, password stri
 			return err
 		}
 		event.TargetType, event.TargetID = TargetUser, userID
-		// Changing the user row first serializes with a concurrent login, so
-		// the revocation below also covers a session it just created.
+		// RedeemToken locked the user row, which serializes with a concurrent
+		// login, so the revocation below also covers a session it just created.
 		if err := w.SetPasswordDigest(ctx, userID, digest); err != nil {
 			return err
 		}
