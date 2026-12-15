@@ -12,8 +12,12 @@ import (
 	"github.com/yhagus/kratos-craft/templates"
 )
 
+// Source is the embedded template behind one destination file.
 type Source struct {
-	Path    string
+	Path string
+	// Dir is the file's directory in the Standard layer-first layout.
+	Dir string
+	// Package renames the package of a relocated Go file.
 	Package string
 }
 
@@ -51,13 +55,15 @@ func Resolve(s options.Settings) (Plan, error) {
 				return nil
 			}
 			name := strings.TrimSuffix(strings.TrimPrefix(source, root+"/"), ".tmpl")
-			file := Source{Path: source}
-			if move, ok := p.Relocate[path.Dir(name)]; ok {
-				if !fs.ValidPath(move.Dir) || strings.ContainsAny(move.Dir, "\\:") || !token.IsIdentifier(move.Package) {
+			file := Source{Path: source, Dir: path.Dir(name)}
+			if dir, rule := p.Relocate.Move(file.Dir); dir != file.Dir || rule != nil {
+				if !fs.ValidPath(dir) || strings.ContainsAny(dir, "\\:") || rule != nil && !validRule(*rule) {
 					return fmt.Errorf("invalid relocation of %s", name)
 				}
-				name = path.Join(move.Dir, path.Base(name))
-				file.Package = move.Package
+				name = path.Join(dir, path.Base(name))
+				if rule != nil {
+					file.Package = rule.Package
+				}
 			}
 			if prev, ok := p.Files[name]; ok {
 				return fmt.Errorf("duplicate destination %s from %s and %s", name, prev.Path, source)
@@ -70,4 +76,16 @@ func Resolve(s options.Settings) (Plan, error) {
 		}
 	}
 	return p, nil
+}
+
+func validRule(r Relocation) bool {
+	if !token.IsIdentifier(r.Package) {
+		return false
+	}
+	for from, to := range r.Rename {
+		if !token.IsIdentifier(from) || !token.IsIdentifier(to) {
+			return false
+		}
+	}
+	return true
 }

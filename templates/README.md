@@ -12,16 +12,29 @@ Selected directories under `_transport`, `_db`, `_orm`, `_persistence`, `_patter
 Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
 
-A layer may also supply a manifest.yaml. For example, a layout layer could use
+A layer may also supply a manifest.yaml. A layout layer relocates shared
+packages with rules, never file lists, as `_layout/feature` does:
 
 ```yaml
 relocate:
-  internal/biz: {dir: internal/user, package: user}
+  internal/biz: {dir: internal/user, package: user, rename: {UserRepo: Repository}}
+  internal/data: {dir: internal/user/data}
 ```
 
-Relocation moves files directly in that package, updates package declarations
-and rewrites imports. Match the original package name to its directory name
-when using implicit imports. Use explicit import aliases otherwise.
+A rule moves every file of that package, from any selected layer, and the
+packages nested in it (`internal/data/sqlcdb` goes to
+`internal/user/data/sqlcdb`, keeping its name). `package` renames the moved
+package itself and defaults to the base name of `dir`. `rename` renames its
+package-level identifiers, at their declarations and at every qualified use.
+Rendering rewrites import paths and qualifiers (`biz.UserRepo` becomes
+`user.Repository`). Where a file or its package already declares the new
+package name, as a `user` data model does, the import keeps the original name
+as its alias. Comments, documentation and configuration follow too: whole-path
+mentions of a relocated directory move (`internal/data/queries` in
+`sqlc.yaml`) and qualified identifiers take the new name. Write shared files so
+these rules suffice: refer to relocated directories by their whole relative
+path, or through a variable as `scripts/check-sqlc.sh` does, and keep the
+original package name equal to its directory name.
 
 Other manifest keys contribute to shared files. For example
 
@@ -50,6 +63,16 @@ Compose service, keyed like `environment`, for example
 service adds its address there.
 
 Conflicting contributions fail before publication. Keep manifests secret-free.
+
+## Layouts
+
+`_layout/layer` keeps the shared sources as written, with Kratos names such
+as `biz.UserRepo`, `biz.UserUsecase` and `data.NewUserRepo`. `_layout/feature`
+relocates `internal/biz` to the `internal/user` feature package, renaming those
+to `user.Repository`, `user.Usecase` and `data.NewRepository`, with `data` and
+`service` subpackages beneath it. Each layout adds its README section. A new
+package that belongs to the feature needs a rule in `_layout/feature`; a new
+file in a relocated package needs nothing.
 
 ## Transports
 

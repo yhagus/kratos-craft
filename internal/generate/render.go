@@ -8,11 +8,11 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/mod/modfile"
@@ -30,8 +30,32 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	var sources []*goSource
+	for name, source := range plan.Files {
+		if !strings.HasSuffix(name, ".go") {
+			continue
+		}
+		body, err := templates.Files.ReadFile(source.Path)
+		if err != nil {
+			return nil, err
+		}
+		g := &goSource{name: name, src: source, fset: token.NewFileSet()}
+		if g.file, err = parser.ParseFile(g.fset, name, body, parser.ParseComments); err != nil {
+			return nil, err
+		}
+		sources = append(sources, g)
+	}
+	relocate := newRelocator(plan.Relocate, sources)
+	for _, g := range sources {
+		if files[g.name], err = rewriteGo(g, opts, relocate); err != nil {
+			return nil, err
+		}
+	}
 	for name, source := range plan.Files {
 		path := source.Path
+		if strings.HasSuffix(name, ".go") {
+			continue
+		}
 		body, err := templates.Files.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -39,8 +63,6 @@ func Render(opts options.Project) (map[string][]byte, error) {
 		switch {
 		case name == "go.mod":
 			body, err = moduleFile(body, opts.Module, plan.Require)
-		case strings.HasSuffix(name, ".go"):
-			body, err = rewriteGo(name, body, opts, source.Package, plan.Relocate)
 		case strings.HasSuffix(path, ".tmpl"):
 			t, e := template.New(path).Funcs(template.FuncMap{
 				"compose": func(services map[string]map[string]any) (string, error) {
@@ -61,6 +83,9 @@ func Render(opts options.Project) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if name != "go.mod" && name != "go.sum" && len(plan.Relocate) > 0 && utf8.Valid(body) {
+			body = []byte(relocate.text(string(body), nil, nil))
+		}
 		files[name] = body
 	}
 	if _, ok := files[".env.example"]; ok {
@@ -72,21 +97,10 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	return files, nil
 }
 
-func rewriteGo(name string, body []byte, opts options.Project, pkg string, moves map[string]layer.Relocation) ([]byte, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, name, body, parser.ParseComments)
-	if err != nil {
-		return nil, err
-	}
-	if pkg != "" {
-		if strings.HasSuffix(file.Name.Name, "_test") {
-			pkg += "_test"
-		}
-		file.Name.Name = pkg
-	}
-	if name == "cmd/server/main.go" {
+func rewriteGo(g *goSource, opts options.Project, relocate *relocator) ([]byte, error) {
+	if g.name == "cmd/server/main.go" {
 		// The application name is the appName constant.
-		ast.Inspect(file, func(n ast.Node) bool {
+		ast.Inspect(g.file, func(n ast.Node) bool {
 			spec, ok := n.(*ast.ValueSpec)
 			if !ok || len(spec.Names) != 1 || spec.Names[0].Name != "appName" || len(spec.Values) != 1 {
 				return true
@@ -97,23 +111,11 @@ func rewriteGo(name string, body []byte, opts options.Project, pkg string, moves
 			return true
 		})
 	}
-	for _, spec := range file.Imports {
-		importPath, err := strconv.Unquote(spec.Path.Value)
-		if err != nil {
-			return nil, err
-		}
-		if suffix, ok := strings.CutPrefix(importPath, sourceModule+"/"); ok {
-			if move, ok := moves[suffix]; ok {
-				if spec.Name == nil && path.Base(suffix) != move.Package {
-					spec.Name = ast.NewIdent(path.Base(suffix))
-				}
-				suffix = move.Dir
-			}
-			spec.Path.Value = strconv.Quote(opts.Module + "/" + suffix)
-		}
+	if err := relocate.rewrite(g, opts.Module); err != nil {
+		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := format.Node(&buf, fset, file); err != nil {
+	if err := format.Node(&buf, g.fset, g.file); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

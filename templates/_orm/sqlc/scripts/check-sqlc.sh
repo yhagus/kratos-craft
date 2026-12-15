@@ -5,12 +5,13 @@
 set -eu
 sqlc=$1
 out=internal/data/sqlcdb
+queries=internal/data/queries
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/internal/data"
+mkdir -p "$tmp/$(dirname "$queries")"
 cp sqlc.yaml "$tmp/"
 cp -R migrations "$tmp/migrations"
-cp -R internal/data/queries "$tmp/internal/data/queries"
+cp -R "$queries" "$tmp/$queries"
 # The command is deliberately split into words, e.g. "go run module@version".
 $sqlc -f "$tmp/sqlc.yaml" generate
 {

@@ -92,6 +92,15 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 		}
 		s.DB, s.ORM = pairing.DB, pairing.ORM
 	}
+	if !answered("layout") {
+		var choices []huh.Option[string]
+		for _, value := range options.Layouts() {
+			choices = append(choices, huh.NewOption(layoutLabels[value], value))
+		}
+		if err := run(huh.NewSelect[string]().Title("Layout").Options(choices...).Value(&s.Layout)); err != nil {
+			return options.Project{}, err
+		}
+	}
 	if !answered("dev-env") {
 		var choices []huh.Option[string]
 		for _, value := range options.DevEnvs() {
@@ -147,6 +156,9 @@ var pairingLabels = map[options.Pairing]string{
 	{DB: "mysql", ORM: "sqlc"}:           "MySQL with sqlc",
 	{DB: "mongodb", ORM: "mongo-driver"}: "MongoDB with the official driver",
 }
+
+// layoutLabels describes each value of options.Layouts.
+var layoutLabels = map[string]string{"layer": "Layer-first (biz, data, service)", "feature": "Feature-first (internal/user)"}
 
 // devEnvLabels describes each value of options.DevEnvs.
 var devEnvLabels = map[string]string{"local": "Local Go with Air", "docker": "Docker Compose with Air"}

@@ -5,17 +5,54 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"reflect"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/yhagus/kratos-craft/templates"
 )
 
-type Relocation struct{ Dir, Package string }
+// Relocation moves one package of the Standard layer-first layout, with the
+// directories nested in it, to Dir.
+type Relocation struct {
+	Dir string
+	// Package names the moved package; empty keeps the base name of Dir.
+	// Nested packages keep their names.
+	Package string
+	// Rename maps package-level identifiers of the moved package to their
+	// names in the new layout, such as UserRepo to Repository.
+	Rename map[string]string
+}
+
+// Relocations maps package directories of the Standard layout to their
+// place in the selected layout.
+type Relocations map[string]Relocation
+
+// Move returns the directory dir moves to and, when dir is itself a
+// relocated package rather than nested in one, its rule. A dir outside
+// every relocation stays where it is.
+func (r Relocations) Move(dir string) (string, *Relocation) {
+	for parent := dir; parent != "."; parent = path.Dir(parent) {
+		rule, ok := r[parent]
+		if !ok {
+			continue
+		}
+		moved := rule.Dir + strings.TrimPrefix(dir, parent)
+		if parent != dir {
+			return moved, nil
+		}
+		if rule.Package == "" {
+			rule.Package = path.Base(rule.Dir)
+		}
+		return moved, &rule
+	}
+	return dir, nil
+}
 
 type Manifest struct {
-	Relocate    map[string]Relocation
+	Relocate    Relocations
 	Require     map[string]string
 	Environment map[string]string
 	// Container replaces Environment entries when the application runs as a
@@ -41,7 +78,7 @@ func (m *Manifest) include(root string) error {
 		return err
 	}
 	return errors.Join(
-		merge("relocate", &m.Relocate, next.Relocate),
+		merge("relocate", (*map[string]Relocation)(&m.Relocate), next.Relocate),
 		merge("require", &m.Require, next.Require),
 		merge("environment", &m.Environment, next.Environment),
 		merge("container", &m.Container, next.Container),
