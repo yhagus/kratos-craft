@@ -18,13 +18,14 @@ func TestMail(t *testing.T) {
 	s := setup(t)
 	worker := start(t, s.binary, "worker")
 	expires := time.Now().Add(time.Hour)
+	verifyToken, resetToken := s.issueToken(t, biz.PurposeEmailVerification), s.issueToken(t, biz.PurposePasswordReset)
 
 	t.Run("templates render text and HTML", func(t *testing.T) {
 		tests := []struct {
 			kind, token, subject, link string
 		}{
-			{biz.MailVerifyEmail, "verify-token-1", "Verify your email address", webAppURL + "/verify-email?token=verify-token-1"},
-			{biz.MailResetPassword, "reset-token-1", "Reset your password", webAppURL + "/reset-password?token=reset-token-1"},
+			{biz.MailVerifyEmail, verifyToken, "Verify your email address", webAppURL + "/verify-email?token=" + verifyToken},
+			{biz.MailResetPassword, resetToken, "Reset your password", webAppURL + "/reset-password?token=" + resetToken},
 			{biz.MailPasswordChanged, "", "Your password was changed", ""},
 		}
 		for _, tt := range tests {
@@ -62,10 +63,11 @@ func TestMail(t *testing.T) {
 		s.waitMail(t, id, 0)
 	})
 
+	retryToken, recoverToken := s.issueToken(t, biz.PurposePasswordReset), s.issueToken(t, biz.PurposeEmailVerification)
 	t.Run("transient failures back off and stop after five attempts", func(t *testing.T) {
 		s.mailpit.failRecipients(t, 451)
 		defer s.mailpit.failRecipients(t, 0)
-		id := s.recordMail(t, biz.NewMail(biz.MailResetPassword, biz.MailPayload{To: recipient, Name: "Ada", Token: "retry-token"}, expires))
+		id := s.recordMail(t, biz.NewMail(biz.MailResetPassword, biz.MailPayload{To: recipient, Name: "Ada", Token: retryToken}, expires))
 		for attempt, backoff := range []time.Duration{10, 20, 40, 80} {
 			r := s.waitRow(t, id, func(r row) bool { return r.Attempts == attempt+1 && r.State == "pending" })
 			if r.Backoff.Round(time.Second) != backoff*time.Second || r.LastError != "send_failed" || r.Erased {
@@ -82,7 +84,7 @@ func TestMail(t *testing.T) {
 
 	t.Run("delivery recovers after an SMTP outage", func(t *testing.T) {
 		s.mailpit.failRecipients(t, 451)
-		id := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: "recover-token"}, expires))
+		id := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: recoverToken}, expires))
 		s.waitRow(t, id, func(r row) bool { return r.Attempts == 1 && r.State == "pending" })
 		s.mailpit.failRecipients(t, 0)
 		s.due(t, id)
@@ -119,7 +121,7 @@ func TestMail(t *testing.T) {
 		s.waitMail(t, current, 1)
 	})
 
-	requireRedacted(t, worker.logs(), recipient, "token-1", "retry-token", "recover-token", "Lovelace")
+	requireRedacted(t, worker.logs(), recipient, verifyToken, resetToken, retryToken, recoverToken, "Lovelace")
 }
 
 func newSender(s *suite, links mail.LinkChecker) *mail.SMTPSender {

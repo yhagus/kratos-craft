@@ -37,8 +37,12 @@ func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard
 
 func encodeResponse(w http.ResponseWriter, r *http.Request, value any) error {
 	switch value.(type) {
-	case *authv1.DeleteUserResponse, *authv1.RevokeUserSessionResponse, *rolev1.DeleteRoleResponse, *authv1.LogoutResponse, *authv1.RevokeOtherSessionsResponse, *authv1.RevokeMySessionResponse:
+	case *authv1.DeleteUserResponse, *authv1.RevokeUserSessionResponse, *rolev1.DeleteRoleResponse, *authv1.LogoutResponse, *authv1.RevokeOtherSessionsResponse, *authv1.RevokeMySessionResponse, *authv1.VerifyEmailResponse:
 		w.WriteHeader(http.StatusNoContent)
+		_, err := w.Write(nil)
+		return err
+	case *authv1.ResendVerificationResponse:
+		w.WriteHeader(http.StatusAccepted)
 		_, err := w.Write(nil)
 		return err
 	}
