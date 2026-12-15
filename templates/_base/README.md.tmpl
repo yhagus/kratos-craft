@@ -13,9 +13,11 @@ key stable across restarts so pending messages remain readable.
 If you skipped dependency setup or the download failed, restore network
 access and run `go mod download` here. Keep the generated files.
 
-Start the service with `go run ./cmd/server`. In another terminal, run
+Start dependencies with `docker compose up -d --wait`, then run
+`make db-migrate`. Start the service with `go run ./cmd/server`. In another terminal, run
 `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
-Use Ctrl+C to stop the service. Run `go test ./...` to check the project.
+Use Ctrl+C to stop the service. Run `make test` (or `go test ./...`) with
+Docker running. Testcontainers starts an isolated database for the tests.
 
 ## API documentation and generation
 

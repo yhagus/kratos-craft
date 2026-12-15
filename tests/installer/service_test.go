@@ -99,7 +99,7 @@ func TestStandaloneService(t *testing.T) {
 			defer cancel()
 			run := exec.CommandContext(ctx, binary)
 			run.Dir = dir
-			run.Env = []string{"APP_ENV=" + mode, "GRPC_ADDR=" + grpcAddr}
+			run.Env = []string{"APP_ENV=" + mode, "DB_ADDR=127.0.0.1:0", "GRPC_ADDR=" + grpcAddr}
 			if mode == "development" {
 				if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("HTTP_ADDR="+addr+"\nGRPC_ADDR=invalid\nLOG_LEVEL=debug\n"), 0600); err != nil {
 					t.Fatal(err)
@@ -128,11 +128,11 @@ func TestStandaloneService(t *testing.T) {
 				res, err := http.DefaultClient.Do(req)
 				if err == nil {
 					defer res.Body.Close()
-					var health struct{ Status string }
+					var health struct{ Reason string }
 					if err := json.NewDecoder(res.Body).Decode(&health); err != nil {
 						t.Fatal(err)
 					}
-					if res.StatusCode != 200 || health.Status != "ok" {
+					if res.StatusCode != 503 || health.Reason != "SERVICE_UNAVAILABLE" {
 						t.Fatalf("health: %d %+v", res.StatusCode, health)
 					}
 					break
@@ -251,8 +251,8 @@ func drainRequest(t *testing.T, run *exec.Cmd, addr string) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	var health struct{ Status string }
-	if err := json.NewDecoder(res.Body).Decode(&health); err != nil || health.Status != "ok" {
+	var health struct{ Reason string }
+	if err := json.NewDecoder(res.Body).Decode(&health); err != nil || health.Reason != "SERVICE_UNAVAILABLE" {
 		t.Fatalf("interrupted health request: %v %v", health, err)
 	}
 }

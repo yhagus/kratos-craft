@@ -33,6 +33,10 @@ type Config struct {
 	OutboxEncryptionKey      string                 `protobuf:"bytes,8,opt,name=outbox_encryption_key,json=outboxEncryptionKey,proto3" json:"outbox_encryption_key,omitempty"`
 	DbPassword               string                 `protobuf:"bytes,9,opt,name=db_password,json=dbPassword,proto3" json:"db_password,omitempty"`
 	DocsEnabled              bool                   `protobuf:"varint,10,opt,name=docs_enabled,json=docsEnabled,proto3" json:"docs_enabled,omitempty"`
+	DbAddr                   string                 `protobuf:"bytes,11,opt,name=db_addr,json=dbAddr,proto3" json:"db_addr,omitempty"`
+	DbUser                   string                 `protobuf:"bytes,12,opt,name=db_user,json=dbUser,proto3" json:"db_user,omitempty"`
+	DbName                   string                 `protobuf:"bytes,13,opt,name=db_name,json=dbName,proto3" json:"db_name,omitempty"`
+	DbSslmode                string                 `protobuf:"bytes,14,opt,name=db_sslmode,json=dbSslmode,proto3" json:"db_sslmode,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -137,11 +141,39 @@ func (x *Config) GetDocsEnabled() bool {
 	return false
 }
 
+func (x *Config) GetDbAddr() string {
+	if x != nil {
+		return x.DbAddr
+	}
+	return ""
+}
+
+func (x *Config) GetDbUser() string {
+	if x != nil {
+		return x.DbUser
+	}
+	return ""
+}
+
+func (x *Config) GetDbName() string {
+	if x != nil {
+		return x.DbName
+	}
+	return ""
+}
+
+func (x *Config) GetDbSslmode() string {
+	if x != nil {
+		return x.DbSslmode
+	}
+	return ""
+}
+
 var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xf0\x02\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xda\x03\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -155,7 +187,12 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\vdb_password\x18\t \x01(\tR\n" +
 	"dbPassword\x12!\n" +
 	"\fdocs_enabled\x18\n" +
-	" \x01(\bR\vdocsEnabledB\x0fZ\rinternal/confb\x06proto3"
+	" \x01(\bR\vdocsEnabled\x12\x17\n" +
+	"\adb_addr\x18\v \x01(\tR\x06dbAddr\x12\x17\n" +
+	"\adb_user\x18\f \x01(\tR\x06dbUser\x12\x17\n" +
+	"\adb_name\x18\r \x01(\tR\x06dbName\x12\x1d\n" +
+	"\n" +
+	"db_sslmode\x18\x0e \x01(\tR\tdbSslmodeB\x0fZ\rinternal/confb\x06proto3"
 
 var (
 	file_internal_conf_conf_proto_rawDescOnce sync.Once

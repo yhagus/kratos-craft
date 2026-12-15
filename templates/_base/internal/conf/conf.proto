@@ -15,4 +15,8 @@ message Config {
   string outbox_encryption_key = 8;
   string db_password = 9;
   bool docs_enabled = 10;
+  string db_addr = 11;
+  string db_user = 12;
+  string db_name = 13;
+  string db_sslmode = 14;
 }
