@@ -9,3 +9,5 @@ services:
       interval: 2s
       timeout: 2s
       retries: 20
+targets:
+  db-seed: go run ./cmd/seed

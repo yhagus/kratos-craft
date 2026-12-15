@@ -14,7 +14,13 @@ If you skipped dependency setup or the download failed, restore network
 access and run `go mod download` here. Keep the generated files.
 
 Start dependencies with `docker compose up -d --wait`, then run
-`make db-migrate`. Start the service with `go run ./cmd/server`. In another terminal, run
+`make db-migrate` and `make db-seed` before accepting registrations.
+Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` before the first seed.
+This creates a verified administrator. Reruns restore the admin grants and
+verification, preserving passwords and edits to the user role. Seeding fails
+if a custom role occupies a system name or the email belongs to a non-admin.
+
+Start the service with `go run ./cmd/server`. In another terminal, run
 `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
 Use Ctrl+C to stop the service. Run `make test` (or `go test ./...`) with
 Docker running. Testcontainers starts isolated PostgreSQL and Redis containers for the tests.
