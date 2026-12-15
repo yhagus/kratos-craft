@@ -54,6 +54,9 @@ func TestStandaloneService(t *testing.T) {
 
 	const jwt = "b06192ceb489f99f9ece6d40928dd448c3586c4642b02b347ceba70b40ff9ee3"
 	credentials := []string{"JWT_SECRET=" + jwt, "OUTBOX_ENCRYPTION_KEY=fff80767a763047985c08028be3f4c7a488a049aee555e67d098934c15933163", "DB_PASSWORD=One-private-password"}
+	// Production refuses the development defaults in configs/config.yaml, so
+	// production runs replace them with deployment values.
+	deployment := []string{"DB_SSLMODE=require", "WEB_APP_URL=https://app.acme.internal", "CORS_ORIGINS=https://app.acme.internal", "SMTP_ADDR=smtp.acme.internal:587", "MAIL_FROM=Accounts <no-reply@acme.internal>"}
 	for _, tc := range []struct{ key, value string }{
 		{"APP_ENV", "private-invalid"},
 		{"JWT_SECRET", ""},
@@ -71,6 +74,12 @@ func TestStandaloneService(t *testing.T) {
 		{"THROTTLE_LIMIT", "0"},
 		{"LOG_LEVEL", "private-invalid"},
 		{"HTTP_ADDR", "private-invalid"},
+		{"DB_SSLMODE", "disable"},
+		{"WEB_APP_URL", "http://localhost:3000"},
+		{"CORS_ORIGINS", "https://app.acme.internal,http://127.0.0.1:3000"},
+		{"SMTP_ADDR", "127.0.0.1:1025"},
+		{"MAIL_FROM", "Starter <no-reply@example.test>"},
+		{"SEED_ADMIN_EMAIL", "admin@example.test"},
 	} {
 		t.Run("reject "+tc.key, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -78,6 +87,8 @@ func TestStandaloneService(t *testing.T) {
 			cmd := exec.CommandContext(ctx, binary)
 			cmd.Dir = dir
 			cmd.Env = append([]string{"APP_ENV=production", "HTTP_ADDR=127.0.0.1:0", "GRPC_ADDR=127.0.0.1:0"}, credentials...)
+			cmd.Env = append(cmd.Env, deployment...)
+			cmd.Env = append(cmd.Env, "DB_ADDR=db.acme.internal:5432")
 			cmd.Env = append(cmd.Env, tc.key+"="+tc.value)
 			out, err := cmd.CombinedOutput()
 			if err == nil || ctx.Err() != nil || !strings.Contains(string(out), tc.key) || strings.Contains(string(out), "private") || strings.Contains(string(out), jwt) {
@@ -111,6 +122,9 @@ func TestStandaloneService(t *testing.T) {
 			} else {
 				run.Env = append(run.Env, "HTTP_ADDR="+addr)
 				run.Env = append(run.Env, credentials...)
+			}
+			if mode == "production" {
+				run.Env = append(run.Env, deployment...)
 			}
 			var logs bytes.Buffer
 			run.Stderr = &logs

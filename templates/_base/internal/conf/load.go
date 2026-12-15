@@ -136,6 +136,11 @@ func Load() (*Config, error) {
 	if len(strings.TrimSpace(cfg.DbPassword)) < 8 || placeholder(cfg.DbPassword) {
 		return nil, errors.New("DB_PASSWORD requires a non-default password of at least 8 characters")
 	}
+	if mode == "production" {
+		if err := checkProduction(cfg); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
 }
 

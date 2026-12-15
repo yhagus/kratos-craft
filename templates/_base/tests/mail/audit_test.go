@@ -19,7 +19,7 @@ type auditRow = support.AuditEvent
 // lines for their outcomes and for the absence of credentials.
 func TestAudit(t *testing.T) {
 	s := setup(t)
-	t.Setenv("SEED_ADMIN_EMAIL", "admin@example.test")
+	t.Setenv("SEED_ADMIN_EMAIL", "admin@acme.internal")
 	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
 	if out, err := exec.CommandContext(t.Context(), "make", "db-seed").CombinedOutput(); err != nil {
 		t.Fatalf("seed: %v %s", err, out)
@@ -76,7 +76,7 @@ func TestAudit(t *testing.T) {
 				AccessToken, RefreshToken string
 				User                      struct{ ID string }
 			}
-			call(t, "POST", auth+"/login", `{"email":"admin@example.test","password":"test-admin-secret"}`, 200, "", &admin)
+			call(t, "POST", auth+"/login", `{"email":"admin@acme.internal","password":"test-admin-secret"}`, 200, "", &admin)
 			var role struct{ ID string }
 			do(t, "POST", base+"/roles", `{"name":"auditor-`+mode+`","permissions":["users:read"]}`, admin.AccessToken, 201, "", &role)
 			do(t, "PATCH", base+"/roles/"+role.ID, `{"permissions":["users:read","roles:read"]}`, admin.AccessToken, 200, "", nil)

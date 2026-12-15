@@ -39,8 +39,8 @@ func TestMail(t *testing.T) {
 				if len(m.To) != 1 || m.To[0].Address != recipient {
 					t.Errorf("To = %+v, want %s", m.To, recipient)
 				}
-				if m.From.Address != "no-reply@example.test" {
-					t.Errorf("From = %+v, want no-reply@example.test", m.From)
+				if m.From.Address != "no-reply@acme.internal" {
+					t.Errorf("From = %+v, want no-reply@acme.internal", m.From)
 				}
 				if !strings.Contains(m.Text, "Ada <Lovelace>") || !strings.Contains(m.HTML, "Ada &lt;Lovelace&gt;") {
 					t.Errorf("name missing or unescaped\ntext: %s\nhtml: %s", m.Text, m.HTML)
