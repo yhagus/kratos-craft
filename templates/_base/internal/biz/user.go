@@ -2,13 +2,15 @@ package biz
 
 import (
 	"context"
-	"strings"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/google/uuid"
 )
 
-const UnknownRole Failure = "UNKNOWN_ROLE"
+const (
+	UnknownRole      Failure = "UNKNOWN_ROLE"
+	CannotDeleteSelf Failure = "USER_CANNOT_DELETE_SELF"
+)
 
 type UserRepo interface {
 	Profile(context.Context, string) (Profile, error)
@@ -25,62 +27,39 @@ type UserPatch struct {
 	PasswordDigest string
 }
 
-type UserUsecase struct {
-	Repo  UserRepo
-	Auth  *AuthUseCase
-	Audit *Auditor
-}
-
-func (uc UserUsecase) Create(ctx context.Context, u User, password string, roles []string) (_ Profile, err error) {
-	event := AuditEvent{Action: AuditUserCreate, TargetType: TargetUser, Details: map[string]any{"role_ids": roles, "email_verified": u.EmailVerified}}
-	defer func() { uc.Audit.Result(ctx, event, err) }()
+// newUser prepares u for storage under a new UUIDv7 with its email
+// normalized and password hashed. Once the ID exists the result carries
+// it, even when hashing fails, so the audit trail can name the target.
+func newUser(u User, password string) (User, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
-		return Profile{}, err
+		return u, err
 	}
 	u.ID = id.String()
-	event.TargetID = u.ID
 	u.Email = NormalizeEmail(u.Email)
 	u.PasswordDigest, err = argon2id.CreateHash(password, argon2id.DefaultParams)
-	if err != nil {
-		return Profile{}, err
-	}
-	return uc.Repo.Create(ctx, u, roles)
+	return u, err
 }
 
-func (uc UserUsecase) Update(ctx context.Context, id string, patch UserPatch, password *string) (_ Profile, err error) {
-	event := AuditEvent{Action: AuditUserUpdate, TargetType: TargetUser, TargetID: id, Details: userPatchDetails(patch, password != nil)}
-	defer func() { uc.Audit.Result(ctx, event, err) }()
-	if password != nil {
-		digest, err := argon2id.CreateHash(*password, argon2id.DefaultParams)
-		if err != nil {
-			return Profile{}, err
-		}
-		patch.PasswordDigest = digest
+// hashPatchPassword stores the digest of password in patch when a new
+// password is given.
+func hashPatchPassword(patch *UserPatch, password *string) error {
+	if password == nil {
+		return nil
 	}
-	p, ids, err := uc.Repo.Update(ctx, id, patch)
-	if err != nil {
-		return Profile{}, err
-	}
-	return p, uc.denySessions(ctx, ids)
-}
-
-func (uc UserUsecase) Delete(ctx context.Context, actor, id string) (err error) {
-	event := AuditEvent{Action: AuditUserDelete, TargetType: TargetUser, TargetID: id}
-	defer func() { uc.Audit.Result(ctx, event, err) }()
-	if strings.EqualFold(actor, id) {
-		return Failure("USER_CANNOT_DELETE_SELF")
-	}
-	ids, err := uc.Repo.Delete(ctx, id)
+	digest, err := argon2id.CreateHash(*password, argon2id.DefaultParams)
 	if err != nil {
 		return err
 	}
-	return uc.denySessions(ctx, ids)
+	patch.PasswordDigest = digest
+	return nil
 }
 
-func (uc UserUsecase) denySessions(ctx context.Context, ids []string) error {
+// denySessions ends the sessions with the given IDs, as after a user's
+// password or roles change or the user is deleted.
+func denySessions(ctx context.Context, auth *AuthUseCase, ids []string) error {
 	for _, id := range ids {
-		if err := uc.Auth.Deny(ctx, id); err != nil {
+		if err := auth.Deny(ctx, id); err != nil {
 			return err
 		}
 	}

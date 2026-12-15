@@ -74,6 +74,22 @@ to `user.Repository`, `user.Usecase` and `data.NewRepository`, with `data` and
 package that belongs to the feature needs a rule in `_layout/feature`; a new
 file in a relocated package needs nothing.
 
+## Patterns
+
+`_pattern/standard` and `_pattern/cqrs` each supply the user and role
+operations: in the business package `user_usecase.go` and `role_usecase.go`
+(Standard) or `*_command.go` and `*_query.go` handlers (CQRS),
+`internal/service/user.go` and `role.go` (`UserService`, `RoleService` and
+`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`),
+`tests/migration/pattern_test.go` (`createRole`) and the README section.
+Both build on the shared `_base/internal/biz/user.go` and `role.go`, which
+keep the repository and transaction contracts and the write steps
+(`newUser`, `insertRole`, `updateRole`, `deleteRole`) so persistence
+behaves the same. Query handlers take the read-only `UserReader` and
+`RoleReader` subsets. A feature-first rename for a pattern identifier goes
+in `_layout/feature`; it must not collide with any identifier, field names
+included, in the relocated package.
+
 ## Transports
 
 `_transport/both` and `_transport/http` each supply `internal/server/transports.go`

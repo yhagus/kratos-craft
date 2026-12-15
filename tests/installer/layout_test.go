@@ -20,20 +20,22 @@ var layouts = []struct {
 	{
 		name: "layer",
 		files: map[string][]string{
-			"internal/biz/user.go":     {"package biz\n", "type UserRepo interface", "type UserUsecase struct"},
-			"internal/data/store.go":   {"package data\n"},
-			"internal/service/user.go": {"package service\n", "biz.UserUsecase"},
-			"cmd/server/main.go":       {"biz.UserUsecase{Repo: data.NewUserRepo(store)"},
+			"internal/biz/user.go":         {"package biz\n", "type UserRepo interface"},
+			"internal/biz/user_usecase.go": {"type UserUsecase struct"},
+			"internal/data/store.go":       {"package data\n"},
+			"internal/service/user.go":     {"package service\n", "biz.UserUsecase"},
+			"cmd/server/services.go":       {"biz.UserUsecase{Repo: data.NewUserRepo(store)"},
 		},
 		absent: []string{"internal/user"},
 	},
 	{
 		name: "feature",
 		files: map[string][]string{
-			"internal/user/user.go":         {"package user\n", "type Repository interface", "type Usecase struct"},
+			"internal/user/user.go":         {"package user\n", "type Repository interface"},
+			"internal/user/user_usecase.go": {"type Usecase struct"},
 			"internal/user/data/store.go":   {"package data\n"},
 			"internal/user/service/user.go": {"package service\n", "user.Usecase", `"example.org/team/ledger/v2/internal/user"`},
-			"cmd/server/main.go":            {"user.Usecase{Repo: data.NewRepository(store)"},
+			"cmd/server/services.go":        {"user.Usecase{Repo: data.NewRepository(store)"},
 			"README.md":                     {"## Layout", "`internal/user`"},
 		},
 		absent: []string{"internal/biz", "internal/data", "internal/service"},

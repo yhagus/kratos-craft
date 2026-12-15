@@ -92,6 +92,15 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 		}
 		s.DB, s.ORM = pairing.DB, pairing.ORM
 	}
+	if !answered("pattern") {
+		var choices []huh.Option[string]
+		for _, value := range options.Patterns() {
+			choices = append(choices, huh.NewOption(patternLabels[value], value))
+		}
+		if err := run(huh.NewSelect[string]().Title("Pattern").Options(choices...).Value(&s.Pattern)); err != nil {
+			return options.Project{}, err
+		}
+	}
 	if !answered("layout") {
 		var choices []huh.Option[string]
 		for _, value := range options.Layouts() {
@@ -166,6 +175,9 @@ var pairingLabels = map[options.Pairing]string{
 	{DB: "mysql", ORM: "sqlc"}:           "MySQL with sqlc",
 	{DB: "mongodb", ORM: "mongo-driver"}: "MongoDB with the official driver",
 }
+
+// patternLabels describes each value of options.Patterns.
+var patternLabels = map[string]string{"standard": "Standard use cases", "cqrs": "CQRS command and query handlers"}
 
 // layoutLabels describes each value of options.Layouts.
 var layoutLabels = map[string]string{"layer": "Layer-first (biz, data, service)", "feature": "Feature-first (internal/user)"}

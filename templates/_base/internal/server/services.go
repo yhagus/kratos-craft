@@ -8,5 +8,6 @@ import "example.com/starter/internal/service"
 type Services struct {
 	Health *service.HealthService
 	Auth   *service.AuthService
+	Users  *service.UserService
 	Roles  *service.RoleService
 }

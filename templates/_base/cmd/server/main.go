@@ -88,7 +88,8 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 		Store: store, Cache: cache, Audit: audit, Secret: []byte(cfg.JwtSecret), RequireVerified: cfg.EmailVerificationEnabled,
 		AccessTTL: time.Duration(cfg.AccessTokenSeconds) * time.Second, RefreshTTL: time.Duration(cfg.RefreshTokenSeconds) * time.Second, AbsoluteTTL: time.Duration(cfg.SessionAbsoluteSeconds) * time.Second,
 	}}
-	auth.Users = biz.UserUsecase{Repo: data.NewUserRepo(store), Auth: auth.Auth, Audit: audit}
+	users, roles := newUserServices(store, auth.Auth, audit)
+	auth.Users = users
 	outbox, err := newOutbox(cfg, logger)
 	if err != nil {
 		return err
@@ -96,7 +97,6 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 	auth.Accounts = biz.AccountUseCase{Store: store, Outbox: outbox, Auth: auth.Auth, Audit: audit, VerifyOnRegister: cfg.EmailVerificationEnabled,
 		VerificationTTL: time.Duration(cfg.EmailVerificationSeconds) * time.Second,
 		ResetTTL:        time.Duration(cfg.PasswordResetSeconds) * time.Second}
-	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store, Audit: audit}}
 	guard := server.NewGuard(cfg, cache)
 	tel, err := telemetry.New(context.Background(), appName, cfg.OtlpEndpoint)
 	if err != nil {
@@ -110,7 +110,7 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 		}
 	}()
 	observer := server.NewObserver(cfg, tel.Metrics)
-	services := server.Services{Health: health, Auth: auth, Roles: roles}
+	services := server.Services{Health: health, Auth: auth, Users: users, Roles: roles}
 	var servers []transport.Server
 	if role != roleWorker {
 		servers = append(servers, server.NewTransports(cfg, services, guard, observer)...)

@@ -1,11 +1,20 @@
 # The feature-first layout moves the shared layer-first packages, with the
 # packages nested in them, into the user feature and renames what the
-# feature name now says. Files any layer adds to these packages follow.
+# feature name now says, including the CQRS pattern's user handler groups.
+# Files any layer adds to these packages follow.
 relocate:
   internal/biz:
     dir: internal/user
     package: user
-    rename: {UserRepo: Repository, UserUsecase: Usecase}
+    rename:
+      UserRepo: Repository
+      UserUsecase: Usecase
+      UserCommands: Commands
+      UserQueries: Queries
+      UserReader: Reader
+      UserPage: Page
+      NewUserCommands: NewCommands
+      NewUserQueries: NewQueries
   internal/data:
     dir: internal/user/data
     rename: {NewUserRepo: NewRepository, userRepo: repository}
@@ -16,8 +25,8 @@ sections:
     ## Layout
 
     Packages are grouped by feature. The `internal/user` feature owns its
-    domain types, use cases and repository ports directly, such as
-    `user.User`, `user.Repository` and `user.Usecase`. Its `data` subpackage
+    domain types, operations and repository ports directly, such as
+    `user.User` and `user.Repository`. Its `data` subpackage
     implements the ports, with `data.NewRepository` for `user.Repository`,
     and its `service` subpackage maps them to the API, as in
     `service.UserService`. `internal/server` registers the services on each

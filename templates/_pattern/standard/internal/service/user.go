@@ -9,11 +9,11 @@ import (
 
 type UserService struct {
 	v1.UnimplementedUserServiceServer
-	Users biz.UserUsecase
+	Usecase biz.UserUsecase
 }
 
 func (s *UserService) CreateUser(ctx context.Context, in *v1.CreateUserRequest) (*v1.UserView, error) {
-	p, err := s.Users.Create(ctx, biz.User{Email: in.Email, Name: in.Name, EmailVerified: in.EmailVerified}, in.Password, in.RoleIds.GetValues())
+	p, err := s.Usecase.Create(ctx, biz.User{Email: in.Email, Name: in.Name, EmailVerified: in.EmailVerified}, in.Password, in.RoleIds.GetValues())
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (s *UserService) UpdateUser(ctx context.Context, in *v1.UpdateUserRequest) 
 	if in.RoleIds != nil {
 		patch.RoleIDs = &in.RoleIds.Values
 	}
-	p, err := s.Users.Update(ctx, in.Id, patch, in.Password)
+	p, err := s.Usecase.Update(ctx, in.Id, patch, in.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func (s *UserService) UpdateUser(ctx context.Context, in *v1.UpdateUserRequest) 
 }
 
 func (s *UserService) GetUser(ctx context.Context, in *v1.GetUserRequest) (*v1.UserView, error) {
-	p, err := s.Users.Repo.Profile(ctx, in.Id)
+	p, err := s.Usecase.Repo.Profile(ctx, in.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (s *UserService) GetUser(ctx context.Context, in *v1.GetUserRequest) (*v1.U
 
 func (s *UserService) ListUsers(ctx context.Context, in *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
 	page, limit := in.GetPage(), in.GetLimit()
-	items, total, err := s.Users.Repo.List(ctx, in.Search, int(page-1)*int(limit), int(limit))
+	items, total, err := s.Usecase.Repo.List(ctx, in.Search, int(page-1)*int(limit), int(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -54,14 +54,14 @@ func (s *UserService) ListUsers(ctx context.Context, in *v1.ListUsersRequest) (*
 }
 
 func (s *UserService) DeleteUser(ctx context.Context, in *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error) {
-	if err := s.Users.Delete(ctx, Current(ctx).Profile.ID, in.Id); err != nil {
+	if err := s.Usecase.Delete(ctx, Current(ctx).Profile.ID, in.Id); err != nil {
 		return nil, err
 	}
 	return &v1.DeleteUserResponse{}, nil
 }
 
 func (s *AuthService) UpdateProfile(ctx context.Context, in *v1.UpdateProfileRequest) (*v1.UserView, error) {
-	p, err := s.Users.Update(ctx, Current(ctx).Profile.ID, biz.UserPatch{Name: &in.Name}, nil)
+	p, err := s.Users.Usecase.Update(ctx, Current(ctx).Profile.ID, biz.UserPatch{Name: &in.Name}, nil)
 	if err != nil {
 		return nil, err
 	}

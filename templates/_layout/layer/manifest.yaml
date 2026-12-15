@@ -3,8 +3,8 @@ sections:
     ## Layout
 
     Packages follow the Kratos layer-first layout. `internal/biz` holds the
-    domain types, use cases and the repository ports they need, such as
-    `biz.UserRepo` and `biz.UserUsecase`. `internal/data` implements those
+    domain types, operations and the repository ports they need, such as
+    `biz.User` and `biz.UserRepo`. `internal/data` implements those
     ports; the unexported `userRepo` stays behind `data.NewUserRepo`.
     `internal/service` maps them to the API, as in `service.UserService`, and
     `internal/server` registers the services on each transport.

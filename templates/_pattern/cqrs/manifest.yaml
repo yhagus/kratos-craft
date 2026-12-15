@@ -1,0 +1,15 @@
+sections:
+  pattern: |
+    ## Pattern
+
+    Operations follow CQRS. Each state-changing operation is a command,
+    such as `biz.CreateUser`, with a dedicated handler
+    (`biz.CreateUserHandler`) that records its audit event and owns its
+    transaction. Each read is a query, such as `biz.GetUser`, whose handler
+    depends only on the read side of the repository (`biz.UserReader`,
+    `biz.RoleReader`). Handlers use the same repository and transaction
+    contracts as Standard use cases, so the persistence code is identical.
+    Services dispatch to the handler groups `biz.UserCommands`,
+    `biz.UserQueries`, `biz.RoleCommands` and `biz.RoleQueries`, built in
+    `cmd/server/services.go`. Sign-in, session and account flows stay use
+    cases in both patterns.
