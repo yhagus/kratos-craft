@@ -16,7 +16,8 @@ import (
 
 type AuthService struct {
 	v1.UnimplementedAuthServiceServer
-	Users         biz.UserUsecase
+	// Users serves profile updates through the user operations.
+	Users         *UserService
 	Accounts      biz.AccountUseCase
 	Auth          *biz.AuthUseCase
 	SecureCookies bool

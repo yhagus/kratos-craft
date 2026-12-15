@@ -28,7 +28,7 @@ func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard
 	rolev1.RegisterRoleServiceHTTPServer(srv, roles)
 	rolev1.RegisterPermissionServiceHTTPServer(srv, &service.PermissionService{})
 	authv1.RegisterAuthServiceHTTPServer(srv, auth)
-	authv1.RegisterUserServiceHTTPServer(srv, &service.UserService{Users: auth.Users})
+	authv1.RegisterUserServiceHTTPServer(srv, services.Users)
 	authv1.RegisterSessionServiceHTTPServer(srv, &service.SessionService{Auth: auth.Auth})
 	healthv1.RegisterHealthServiceHTTPServer(srv, health)
 	if docsEnabled {
