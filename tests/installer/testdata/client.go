@@ -8,7 +8,9 @@ import (
 
 	healthv1 "example.org/acme/accounts/api/health/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 func main() {
@@ -20,7 +22,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	result, err := healthv1.NewHealthServiceClient(conn).Check(ctx, &healthv1.CheckRequest{})
-	if err != nil || result.GetStatus() != "ok" {
+	if status.Code(err) != codes.Unavailable {
 		log.Fatalf("Check: %v %v", result, err)
 	}
 }

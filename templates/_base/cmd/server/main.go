@@ -9,6 +9,7 @@ import (
 	"github.com/go-kratos/kratos/v3"
 
 	"example.com/starter/internal/conf"
+	"example.com/starter/internal/data"
 	"example.com/starter/internal/server"
 	"example.com/starter/internal/service"
 )
@@ -35,7 +36,12 @@ func main() {
 
 func run(cfg *conf.Config, logger *slog.Logger) error {
 	logger.Debug("configuration loaded")
-	health := &service.HealthService{}
+	pool, err := data.Open(cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	health := &service.HealthService{Database: pool.PingContext}
 	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, cfg.DocsEnabled)
 	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health)
 	app := kratos.New(

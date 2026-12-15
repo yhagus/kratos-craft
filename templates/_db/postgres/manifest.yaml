@@ -1,0 +1,38 @@
+require:
+  github.com/jackc/pgx/v5: v5.12.0
+  github.com/pressly/goose/v3: v3.30.2
+  github.com/testcontainers/testcontainers-go/modules/postgres: v0.45.0
+environment:
+  DB_ADDR: "127.0.0.1:5432"
+  DB_USER: starter
+  DB_NAME: starter
+  DB_SSLMODE: disable
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD in .env}"
+      POSTGRES_USER: "${DB_USER:-starter}"
+      POSTGRES_DB: "${DB_NAME:-starter}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+targets:
+  db-migrate: go run ./cmd/migrate up
+  db-rollback: go run ./cmd/migrate down
+  db-status: go run ./cmd/migrate status
+sections:
+  postgres: |
+    ## PostgreSQL
+
+    Run `make db-status` to list pending and applied Goose migrations.
+    Run `make db-migrate` after pulling new migrations. Server startup never
+    changes the schema. Back up your data before `make db-rollback`, which
+    undoes the last migration and can drop tables. Run migrations from one
+    process at a time. Use `docker compose stop` and `docker compose start`
+    to retain local data. For an external database set DB_ADDR (host:port),
+    DB_NAME, DB_USER, DB_PASSWORD and DB_SSLMODE (use verify-full with a
+    trusted certificate). Check these settings if /health returns 503.

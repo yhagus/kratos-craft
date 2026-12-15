@@ -84,6 +84,8 @@ func NewCommand() *cobra.Command {
 			if opts.NoInstall {
 				fmt.Fprintln(cmd.OutOrStdout(), "  go mod download")
 			}
+			fmt.Fprintln(cmd.OutOrStdout(), "  docker compose up -d --wait")
+			fmt.Fprintln(cmd.OutOrStdout(), "  make db-migrate")
 			fmt.Fprintln(cmd.OutOrStdout(), "  go run ./cmd/server")
 			fmt.Fprintln(cmd.OutOrStdout(), "See README.md for setup and health checks.")
 			return nil

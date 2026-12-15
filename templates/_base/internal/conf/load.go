@@ -64,6 +64,10 @@ func Load() (*Config, error) {
 		LogLevel:            lookup("LOG_LEVEL"),
 		JwtSecret:           lookup("JWT_SECRET"),
 		OutboxEncryptionKey: lookup("OUTBOX_ENCRYPTION_KEY"),
+		DbAddr:              lookup("DB_ADDR"),
+		DbUser:              lookup("DB_USER"),
+		DbName:              lookup("DB_NAME"),
+		DbSslmode:           lookup("DB_SSLMODE"),
 		DbPassword:          lookup("DB_PASSWORD"),
 	}
 	cfg.DocsEnabled = mode != "production"
@@ -81,7 +85,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, errors.New("CSRF_ENABLED must be true or false")
 	}
-	for key, addr := range map[string]string{"HTTP_ADDR": cfg.HttpAddr, "GRPC_ADDR": cfg.GrpcAddr} {
+	for key, addr := range map[string]string{"DB_ADDR": cfg.DbAddr, "HTTP_ADDR": cfg.HttpAddr, "GRPC_ADDR": cfg.GrpcAddr} {
 		_, port, err := net.SplitHostPort(addr)
 		if err != nil || port == "" {
 			return nil, fmt.Errorf("%s must be a host:port address", key)

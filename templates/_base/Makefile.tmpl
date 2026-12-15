@@ -4,6 +4,10 @@ AGAINST ?= .git\#branch=main
 .PHONY: generate proto proto-lint proto-breaking generate-check
 generate: proto
 
+.PHONY: test
+test:
+	go test -count=1 ./...
+
 proto:
 	$(BUF) generate --path api --path internal/conf $(if $(OUT),--output "$(OUT)")
 

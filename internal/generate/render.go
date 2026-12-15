@@ -14,6 +14,7 @@ import (
 	"strings"
 	"text/template"
 
+	"go.yaml.in/yaml/v3"
 	"golang.org/x/mod/modfile"
 
 	"github.com/yhagus/kratos-craft/internal/layer"
@@ -41,7 +42,12 @@ func Render(opts options.Project) (map[string][]byte, error) {
 		case strings.HasSuffix(name, ".go"):
 			body, err = rewriteGo(name, body, opts, source.Package, plan.Relocate)
 		case strings.HasSuffix(path, ".tmpl"):
-			t, e := template.New(path).Option("missingkey=error").Parse(string(body))
+			t, e := template.New(path).Funcs(template.FuncMap{
+				"compose": func(services map[string]map[string]any) (string, error) {
+					b, err := yaml.Marshal(map[string]any{"services": services})
+					return string(b), err
+				},
+			}).Option("missingkey=error").Parse(string(body))
 			if e != nil {
 				return nil, e
 			}
