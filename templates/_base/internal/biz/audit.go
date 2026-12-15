@@ -154,14 +154,14 @@ func failureCode(err error) string {
 	return "INTERNAL"
 }
 
-// auditAttrs lists e's non-empty fields as log attributes. Details form a
-// group so the logger's redaction also applies to their keys.
+// auditAttrs lists e's non-empty fields as log attributes, leaving the
+// request and trace IDs to the logger, which adds them from the context.
+// Details form a group so the logger's redaction also applies to their keys.
 func auditAttrs(e AuditEvent) []slog.Attr {
 	attrs := []slog.Attr{slog.String("audit_id", e.ID), slog.String("action", string(e.Action)), slog.String("outcome", string(e.Outcome))}
 	for _, f := range []struct{ key, value string }{
 		{"reason", e.Reason}, {"actor_id", e.ActorID}, {"session_id", e.SessionID},
 		{"target_type", e.TargetType}, {"target_id", e.TargetID}, {"ip", e.IP},
-		{"request_id", e.RequestID}, {"trace_id", e.TraceID},
 	} {
 		if f.value != "" {
 			attrs = append(attrs, slog.String(f.key, f.value))
