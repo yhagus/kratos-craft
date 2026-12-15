@@ -67,10 +67,13 @@ Conflicting contributions fail before publication. Keep manifests secret-free.
 ## Layouts
 
 `_layout/layer` keeps the shared sources as written, with Kratos names such
-as `biz.UserRepo`, `biz.UserUsecase` and `data.NewUserRepo`. `_layout/feature`
-relocates `internal/biz` to the `internal/user` feature package, renaming those
-to `user.Repository`, `user.Usecase` and `data.NewRepository`, with `data` and
-`service` subpackages beneath it. Each layout adds its README section. A new
+as `biz.UserRepo` and `biz.UserUsecase`. Every business port is named
+`<Name>Repo` and every use case `<Name>Usecase` (`biz.RoleRepo`,
+`biz.AuthUsecase`), and `data.Store` implements every port. `_layout/feature`
+relocates `internal/biz` to the `internal/user` feature package, renaming the
+user ones to `user.Repository` and `user.Usecase`, with `data` and `service`
+subpackages beneath it. A type rename in the shared sources needs the matching
+rename rule in `_layout/feature`. Each layout adds its README section. A new
 package that belongs to the feature needs a rule in `_layout/feature`; a new
 file in a relocated package needs nothing.
 
@@ -144,14 +147,18 @@ multi-document changes in transactions, which retry on write conflicts:
 writing a document (`lock`) stands in for a row lock, so transaction
 callbacks must be safe to run again.
 
-sqlc keeps its SQL per database. `_orm/sqlc` holds only
-`scripts/check-sqlc.sh` and the README section; the Makefile adds the
-pinned `make sqlc` target and its generate-check step when `.ORM` is
-`sqlc`. `_persistence/postgres-sqlc` and `_persistence/mysql-sqlc` each
-supply `sqlc.yaml` (engine and type overrides), the queries in
-`internal/data/queries`, the committed bindings in `internal/data/sqlcdb`
-and the stores mapping them to the biz ports with the GORM stores'
-transaction boundaries. MySQL has no `RETURNING`, so its stores lock rows
+sqlc keeps its SQL per database. `_orm/sqlc` holds
+`scripts/check-sqlc.sh`, the README section and the stores whose Go is the
+same on every database (`internal/data/account.go`, `audit.go`,
+`token.go`); the Makefile adds the pinned `make sqlc` target and its
+generate-check step when `.ORM` is `sqlc`. `_persistence/postgres-sqlc`
+and `_persistence/mysql-sqlc` each supply `sqlc.yaml` (engine and type
+overrides), the queries in `internal/data/queries`, the committed bindings
+in `internal/data/sqlcdb`, the remaining stores mapping them to the biz
+ports with the GORM stores' transaction boundaries, and
+`internal/data/dialect.go` with the steps the shared stores call whose SQL
+differs. A shared store compiles against each pairing's bindings, so its
+queries keep one name and signature on every database. MySQL has no `RETURNING`, so its stores lock rows
 first and then change them in the same transaction, and lists travel
 through `sqlc.slice`. Another database adds `_persistence/<db>-sqlc` with
 the same paths. After editing its queries,

@@ -69,8 +69,8 @@ type AuditEvent struct {
 	Details              map[string]any
 }
 
-// AuditStore keeps audit events for investigation.
-type AuditStore interface {
+// AuditRepo keeps audit events for investigation.
+type AuditRepo interface {
 	AppendAudit(ctx context.Context, e AuditEvent) error
 }
 
@@ -79,7 +79,7 @@ const auditWriteTimeout = 5 * time.Second
 
 // Auditor logs and stores audit events. A nil *Auditor records nothing.
 type Auditor struct {
-	Store AuditStore
+	Repo AuditRepo
 	// Logger receives every event; nil means slog.Default().
 	Logger *slog.Logger
 	// Context reads the actor and request correlation of a request context.
@@ -117,13 +117,13 @@ func (a *Auditor) record(ctx context.Context, e AuditEvent) {
 		e.AuditContext = fill(e.AuditContext, a.Context(ctx))
 	}
 	logger.LogAttrs(ctx, slog.LevelInfo, "audit", auditAttrs(e)...)
-	if a.Store == nil {
+	if a.Repo == nil {
 		return
 	}
 	// Store the event even when the client has gone away.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
 	defer cancel()
-	if err := a.Store.AppendAudit(ctx, e); err != nil {
+	if err := a.Repo.AppendAudit(ctx, e); err != nil {
 		logger.ErrorContext(ctx, "audit event not stored", "audit_id", e.ID, "action", string(e.Action), "error", err)
 	}
 }

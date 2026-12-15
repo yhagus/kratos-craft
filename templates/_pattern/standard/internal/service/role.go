@@ -9,11 +9,11 @@ import (
 
 type RoleService struct {
 	v1.UnimplementedRoleServiceServer
-	Roles biz.RoleUseCase
+	Roles biz.RoleUsecase
 }
 
 func (s *RoleService) ListRoles(ctx context.Context, _ *v1.ListRolesRequest) (*v1.ListRolesResponse, error) {
-	roles, err := s.Roles.Store.Roles(ctx, "")
+	roles, err := s.Roles.Repo.Roles(ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (s *RoleService) ListRoles(ctx context.Context, _ *v1.ListRolesRequest) (*v
 }
 
 func (s *RoleService) GetRole(ctx context.Context, in *v1.GetRoleRequest) (*v1.RoleView, error) {
-	roles, err := s.Roles.Store.Roles(ctx, in.Id)
+	roles, err := s.Roles.Repo.Roles(ctx, in.Id)
 	if err != nil {
 		return nil, err
 	}

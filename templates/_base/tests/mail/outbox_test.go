@@ -11,18 +11,25 @@ import (
 	"github.com/google/uuid"
 	"github.com/moby/moby/client"
 	tc "github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
 
 	"example.com/starter/internal/biz"
 	"example.com/starter/internal/data"
 )
 
-// TestOutbox drives committed delivery requests through the API, worker and
-// combined processes against real PostgreSQL, Redis and Mailpit.
+// TestOutbox drives mail that registrations queue through the API, worker
+// and combined processes against a real database, Redis and Mailpit.
 func TestOutbox(t *testing.T) {
 	ctx := t.Context()
 	s := setup(t)
+	allowAccounts(t)
 	store, outbox, binary, redis, redisAddr := s.store, s.outbox, s.binary, s.redis, s.redisAddr
+	api := start(t, binary, "api")
+	api.waitHealthy(t)
 
+	// No request fails after queuing its mail, so the store's transaction is
+	// driven directly to prove that a failed business write takes its mail
+	// with it.
 	t.Run("rollback discards the delivery request", func(t *testing.T) {
 		var id string
 		failed := errors.New("business write failed")
@@ -42,16 +49,19 @@ func TestOutbox(t *testing.T) {
 	})
 
 	t.Run("payload is encrypted at rest", func(t *testing.T) {
-		id := s.record(t, "plain-text-reset-link")
+		id := s.register(t, api, newAddress(), "plain-text-name")
 		e, _ := s.state.OutboxEvent(t, id)
 		payload := e.Payload
-		if len(payload) == 0 || bytes.Contains(payload, []byte("plain-text-reset-link")) {
+		if len(payload) == 0 || bytes.Contains(payload, []byte("plain-text-name")) {
 			t.Fatalf("payload stored as %q, want ciphertext", payload)
 		}
 	})
 
+	// Racing claims on one event need workers that pick it at the same
+	// instant, which no process schedule produces reliably, so the claims go
+	// to the store directly.
 	t.Run("concurrent claims are exclusive", func(t *testing.T) {
-		id := s.record(t, "claim")
+		id := s.register(t, api, newAddress(), "Ada")
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		claimed := 0
@@ -75,9 +85,7 @@ func TestOutbox(t *testing.T) {
 		}
 	})
 
-	api := start(t, binary, "api")
-	pending := s.record(t, "api only")
-	api.waitHealthy(t)
+	pending := s.register(t, api, newAddress(), "Ada")
 	time.Sleep(2500 * time.Millisecond)
 	if state := s.eventState(t, pending); state != "pending" {
 		t.Fatalf("api-only process changed event state to %q", state)
@@ -90,6 +98,20 @@ func TestOutbox(t *testing.T) {
 	})
 
 	t.Run("queue outage after commit", func(t *testing.T) {
+		// The API throttles registrations in Redis, so an API process with a
+		// Redis of its own keeps accepting them while the worker's queue is
+		// down.
+		throttle, err := tc.Run(ctx, "redis:7-alpine", tc.WithExposedPorts("6379/tcp"), tc.WithWaitStrategy(wait.ForLog("Ready to accept connections")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc.CleanupContainer(t, throttle)
+		throttleAddr, err := throttle.Endpoint(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer := start(t, binary, "api", "REDIS_ADDR="+throttleAddr)
+		writer.waitHealthy(t)
 		docker, err := tc.NewDockerClientWithOpts(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -98,7 +120,7 @@ func TestOutbox(t *testing.T) {
 		if _, err := docker.ContainerPause(ctx, redis.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		id := s.record(t, "during outage")
+		id := s.register(t, writer, newAddress(), "Ada")
 		time.Sleep(3 * time.Second)
 		state := s.eventState(t, id)
 		if _, err := docker.ContainerUnpause(ctx, redis.GetContainerID(), client.ContainerUnpauseOptions{}); err != nil {
@@ -111,10 +133,12 @@ func TestOutbox(t *testing.T) {
 		s.waitMail(t, id, 1)
 	})
 
+	// A queue may hand a task out more than once; replaying the event's
+	// task directly stands in for that redelivery.
 	t.Run("duplicate claims deliver once", func(t *testing.T) {
 		queue := data.NewQueue(redisAddr)
 		defer queue.Close()
-		id := s.record(t, "duplicate")
+		id := s.register(t, api, newAddress(), "Ada")
 		var wg sync.WaitGroup
 		for range 8 {
 			wg.Go(func() {
@@ -140,7 +164,7 @@ func TestOutbox(t *testing.T) {
 
 	t.Run("worker restart resumes dispatch", func(t *testing.T) {
 		worker.kill(t)
-		id := s.record(t, "after crash")
+		id := s.register(t, api, newAddress(), "Ada")
 		time.Sleep(1500 * time.Millisecond)
 		if state := s.eventState(t, id); state != "pending" {
 			t.Fatalf("state without worker = %q, want pending", state)
@@ -155,11 +179,12 @@ func TestOutbox(t *testing.T) {
 	t.Run("combined process serves and delivers", func(t *testing.T) {
 		combined := start(t, binary, "")
 		combined.waitHealthy(t)
-		id := s.record(t, "combined")
+		addr := newAddress()
+		id := s.register(t, combined, addr, "combined-name")
 		s.waitDelivered(t, id)
 		s.waitMail(t, id, 1)
 		combined.shutdown(t)
-		if strings.Contains(combined.logs(), "combined") || strings.Contains(combined.logs(), outboxKey) {
+		if strings.Contains(combined.logs(), "combined-name") || strings.Contains(combined.logs(), addr) || strings.Contains(combined.logs(), outboxKey) {
 			t.Fatal("worker logged sensitive content")
 		}
 	})

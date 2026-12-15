@@ -20,14 +20,14 @@ var cqrsFiles = map[string]map[string][]string{
 		"internal/biz/role_command.go": {"type CreateRoleHandler struct"},
 		"internal/biz/role_query.go":   {"type ListRolesHandler struct"},
 		"internal/service/user.go":     {"Commands biz.UserCommands", "Queries  biz.UserQueries"},
-		"cmd/server/services.go":       {"repo := data.NewUserRepo(store)", "biz.NewUserCommands(repo, auth, audit)"},
+		"cmd/server/services.go":       {"biz.NewUserCommands(store, auth, audit)", "biz.NewUserQueries(store)"},
 		"README.md":                    {"## Pattern", "`biz.CreateUserHandler`"},
 	},
 	"feature": {
 		"internal/user/user_command.go": {"package user\n", "type CreateUserHandler struct", "type Commands struct"},
 		"internal/user/user_query.go":   {"type Reader interface"},
 		"internal/user/service/user.go": {"Commands user.Commands"},
-		"cmd/server/services.go":        {"repo := data.NewRepository(store)", "user.NewCommands(repo, auth, audit)"},
+		"cmd/server/services.go":        {"user.NewCommands(store, auth, audit)", "user.NewQueries(store)"},
 		"README.md":                     {"## Pattern", "`user.Commands`"},
 	},
 }
@@ -71,7 +71,7 @@ func TestCQRSPattern(t *testing.T) {
 					}
 				}
 			}
-			out, err = exec.Command("grep", "-rlE", "UserUsecase|RoleUseCase|Usecase struct", dir).CombinedOutput()
+			out, err = exec.Command("grep", "-rlE", "UserUsecase|RoleUsecase|type Usecase struct", dir).CombinedOutput()
 			if err == nil {
 				t.Errorf("Standard use cases in a CQRS project:\n%s", out)
 			}

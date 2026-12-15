@@ -7,16 +7,12 @@ import (
 	"example.com/starter/internal/data/sqlcdb"
 )
 
-type userRepo struct{ *Store }
-
-func NewUserRepo(s *Store) biz.UserRepo { return userRepo{s} }
-
-func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
-	count, err := r.q.CountUsers(ctx, sqlcdb.CountUsersParams{Search: search})
+func (s *Store) ListUsers(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
+	count, err := s.q.CountUsers(ctx, sqlcdb.CountUsersParams{Search: search})
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := r.q.ListUsers(ctx, sqlcdb.ListUsersParams{Search: search, Offset: int32(offset), Limit: int32(limit)})
+	rows, err := s.q.ListUsers(ctx, sqlcdb.ListUsersParams{Search: search, Offset: int32(offset), Limit: int32(limit)})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -24,7 +20,7 @@ func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([
 	for i, row := range rows {
 		users[i] = biz.User{ID: row.ID, Email: row.Email, Name: row.Name, EmailVerified: row.EmailVerified, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 	}
-	profiles, err := loadProfiles(ctx, r.q, users)
+	profiles, err := loadProfiles(ctx, s.q, users)
 	return profiles, count, err
 }
 
@@ -77,7 +73,7 @@ func loadProfiles(ctx context.Context, q *sqlcdb.Queries, users []biz.User) ([]b
 
 func userError(err error) error {
 	if uniqueViolation(err) {
-		return biz.Failure("USER_EMAIL_TAKEN")
+		return biz.EmailTaken
 	}
 	return notFound(err)
 }
@@ -99,9 +95,9 @@ func replaceRoles(ctx context.Context, q *sqlcdb.Queries, id string, roles []str
 	return nil
 }
 
-func (r userRepo) Create(ctx context.Context, u biz.User, roles []string) (biz.Profile, error) {
+func (s *Store) CreateUser(ctx context.Context, u biz.User, roles []string) (biz.Profile, error) {
 	var created biz.Profile
-	err := r.inTx(ctx, func(q *sqlcdb.Queries) error {
+	err := s.inTx(ctx, func(q *sqlcdb.Queries) error {
 		err := q.InsertUser(ctx, sqlcdb.InsertUserParams{ID: u.ID, Email: u.Email, Name: u.Name, PasswordDigest: u.PasswordDigest, EmailVerified: u.EmailVerified})
 		if err != nil {
 			return userError(err)
@@ -115,10 +111,10 @@ func (r userRepo) Create(ctx context.Context, u biz.User, roles []string) (biz.P
 	return created, err
 }
 
-func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {
+func (s *Store) UpdateUser(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {
 	var updated biz.Profile
 	var revoked []string
-	err := r.inTx(ctx, func(q *sqlcdb.Queries) error {
+	err := s.inTx(ctx, func(q *sqlcdb.Queries) error {
 		// MySQL reports only changed rows, so the lock tells a missing user
 		// from an unchanged one.
 		if _, err := q.LockUser(ctx, id); err != nil {
@@ -145,9 +141,9 @@ func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.P
 	return updated, revoked, err
 }
 
-func (r userRepo) Delete(ctx context.Context, id string) ([]string, error) {
+func (s *Store) DeleteUser(ctx context.Context, id string) ([]string, error) {
 	var revoked []string
-	err := r.inTx(ctx, func(q *sqlcdb.Queries) error {
+	err := s.inTx(ctx, func(q *sqlcdb.Queries) error {
 		if _, err := q.LockUser(ctx, id); err != nil {
 			return userError(err)
 		}

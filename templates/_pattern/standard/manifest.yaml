@@ -3,6 +3,6 @@ sections:
     ## Pattern
 
     Operations follow Standard use cases. `biz.UserUsecase` and
-    `biz.RoleUseCase` run each state-changing operation with its audit
+    `biz.RoleUsecase` run each state-changing operation with its audit
     event and transaction, and the services read through the repository
     ports directly. `cmd/server/services.go` builds them.

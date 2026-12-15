@@ -26,15 +26,18 @@ import (
 )
 
 const (
-	outboxKey = "6c0f3e1a9b2d4c58e7f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6"
-	webAppURL = "http://web.acme.internal"
-	recipient = "ada@example.test"
+	// accountPassword is the password of every account register creates.
+	accountPassword = "correct-horse"
+	outboxKey       = "6c0f3e1a9b2d4c58e7f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6"
+	webAppURL       = "http://web.acme.internal"
 )
 
 // suite holds real database, Redis and Mailpit instances, a migrated
 // database and a built server binary configured through the environment.
 type suite struct {
-	state     *support.State
+	state *support.State
+	// store and outbox reach storage directly, for the outbox scenarios no
+	// public request can produce.
 	store     *data.Store
 	outbox    *biz.Outbox
 	cfg       *conf.Config
@@ -103,43 +106,50 @@ func setup(t *testing.T) *suite {
 		redis: redis, redisAddr: redisAddr, mailpit: mailpit{url: apiURL}}
 }
 
-// record commits a password-changed mail addressed to recipient with name
-// as the only content that varies.
-func (s *suite) record(t *testing.T, name string) string {
+// allowAccounts seeds the user role that registration assigns and raises
+// the throttles of the mailing endpoints for processes started afterwards,
+// so scenarios that mail many accounts stay clear of them. The migration
+// suite covers the default limits.
+func allowAccounts(t *testing.T) {
 	t.Helper()
-	return s.recordMail(t, biz.NewMail(biz.MailPasswordChanged, biz.MailPayload{To: recipient, Name: name}, time.Time{}))
+	t.Setenv("SEED_ADMIN_EMAIL", "admin@acme.internal")
+	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
+	if out, err := exec.CommandContext(t.Context(), "make", "db-seed").CombinedOutput(); err != nil {
+		t.Fatalf("seed: %v %s", err, out)
+	}
+	t.Setenv("AUTH_THROTTLE_REGISTER", "1000/1m")
+	t.Setenv("AUTH_THROTTLE_MAIL", "1000/1m")
 }
 
-func (s *suite) recordMail(t *testing.T, m biz.OutboxMessage) string {
+// newAddress returns an email address no account uses yet.
+func newAddress() string { return "ada-" + uuid.NewString() + "@example.test" }
+
+// register signs up an account for addr through api and returns the outbox
+// event of its verification mail.
+func (s *suite) register(t *testing.T, api *process, addr, name string) string {
 	t.Helper()
-	var id string
-	err := s.store.WithOutboxTransaction(t.Context(), func(w biz.OutboxWriter) error {
-		var err error
-		id, err = s.outbox.Record(t.Context(), w, m)
-		return err
-	})
+	body, err := json.Marshal(map[string]string{"email": addr, "password": accountPassword, "name": name})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return id
+	call(t, "POST", api.auth()+"/register", string(body), 201, "", nil)
+	return s.state.LatestOutboxEvent(t)
 }
 
-// issueToken stores a single-use token for a new user and returns it, so the
-// worker's link check accepts mail that carries it.
-func (s *suite) issueToken(t *testing.T, purpose biz.TokenPurpose) string {
+// resend requests a new verification link for addr through api and returns
+// the outbox event of its mail.
+func (s *suite) resend(t *testing.T, api *process, addr string) string {
 	t.Helper()
-	id := uuid.NewString()
-	s.state.InsertUser(t, support.User{ID: id, Email: id + "@example.test", Name: "Holder", PasswordDigest: "unused"})
-	var token string
-	err := s.store.WithAccountTransaction(t.Context(), func(w biz.AccountWriter) error {
-		var err error
-		token, _, err = biz.IssueToken(t.Context(), w, id, purpose, time.Hour)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	call(t, "POST", api.auth()+"/email/resend", `{"email":"`+addr+`"}`, 202, "", nil)
+	return s.state.LatestOutboxEvent(t)
+}
+
+// forgot requests a password reset link for addr through api and returns
+// the outbox event of its mail.
+func (s *suite) forgot(t *testing.T, api *process, addr string) string {
+	t.Helper()
+	call(t, "POST", api.auth()+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
+	return s.state.LatestOutboxEvent(t)
 }
 
 // eventState returns the event's delivery state, empty when it is absent.
@@ -399,7 +409,9 @@ type process struct {
 	done chan struct{}
 }
 
-func start(t *testing.T, binary, mode string) *process {
+// start runs the server in mode, empty for the combined process, with the
+// suite environment plus env.
+func start(t *testing.T, binary, mode string, env ...string) *process {
 	t.Helper()
 	var args []string
 	if mode != "" {
@@ -409,6 +421,7 @@ func start(t *testing.T, binary, mode string) *process {
 	p.cmd = exec.Command(binary, args...)
 	p.addr = freeAddr(t)
 	p.cmd.Env = append(p.cmd.Environ(), "HTTP_ADDR="+p.addr, "GRPC_ADDR="+freeAddr(t))
+	p.cmd.Env = append(p.cmd.Env, env...)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -428,6 +441,9 @@ func start(t *testing.T, binary, mode string) *process {
 }
 
 func (p *process) logs() string { return p.out.String() }
+
+// auth is the base URL of the process's authentication API.
+func (p *process) auth() string { return "http://" + p.addr + "/api/v1/auth" }
 
 func (p *process) waitHealthy(t *testing.T) {
 	t.Helper()

@@ -83,9 +83,9 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 	if err != nil {
 		return err
 	}
-	audit := &biz.Auditor{Store: store, Logger: logger, Context: service.AuditContext}
-	auth := &service.AuthService{SecureCookies: cfg.AppEnv == "production", Auth: &biz.AuthUseCase{
-		Store: store, Cache: cache, Audit: audit, Secret: []byte(cfg.JwtSecret), RequireVerified: cfg.EmailVerificationEnabled,
+	audit := &biz.Auditor{Repo: store, Logger: logger, Context: service.AuditContext}
+	auth := &service.AuthService{SecureCookies: cfg.AppEnv == "production", Auth: &biz.AuthUsecase{
+		Repo: store, Cache: cache, Audit: audit, Secret: []byte(cfg.JwtSecret), RequireVerified: cfg.EmailVerificationEnabled,
 		AccessTTL: time.Duration(cfg.AccessTokenSeconds) * time.Second, RefreshTTL: time.Duration(cfg.RefreshTokenSeconds) * time.Second, AbsoluteTTL: time.Duration(cfg.SessionAbsoluteSeconds) * time.Second,
 	}}
 	users, roles := newUserServices(store, auth.Auth, audit)
@@ -94,7 +94,7 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 	if err != nil {
 		return err
 	}
-	auth.Accounts = biz.AccountUseCase{Store: store, Outbox: outbox, Auth: auth.Auth, Audit: audit, VerifyOnRegister: cfg.EmailVerificationEnabled,
+	auth.Accounts = biz.AccountUsecase{Repo: store, Outbox: outbox, Auth: auth.Auth, Audit: audit, VerifyOnRegister: cfg.EmailVerificationEnabled,
 		VerificationTTL: time.Duration(cfg.EmailVerificationSeconds) * time.Second,
 		ResetTTL:        time.Duration(cfg.PasswordResetSeconds) * time.Second}
 	guard := server.NewGuard(cfg, cache)
@@ -151,8 +151,8 @@ func newWorker(cfg *conf.Config, logger *slog.Logger, store *data.Store, outbox 
 	queue := data.NewQueue(cfg.RedisAddr)
 	sender := &mail.SMTPSender{Addr: cfg.SmtpAddr, Username: cfg.SmtpUsername, Password: cfg.SmtpPassword,
 		From: cfg.MailFrom, WebAppURL: cfg.WebAppUrl, Links: biz.TokenLinks{Store: store}}
-	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: sender, Logger: logger, Jobs: jobs}
-	dispatcher := &biz.OutboxDispatcher{Store: store, Queue: queue, Logger: logger,
+	deliveries := &biz.OutboxWorker{Repo: store, Outbox: outbox, Sender: sender, Logger: logger, Jobs: jobs}
+	dispatcher := &biz.OutboxDispatcher{Repo: store, Queue: queue, Logger: logger,
 		Interval: time.Duration(cfg.OutboxDispatchIntervalSeconds) * time.Second}
 	processor := data.NewQueueServer(cfg.RedisAddr, int(cfg.WorkerConcurrency), logger, deliveries.Deliver)
 	return server.NewWorker(dispatcher, processor), func() { queue.Close() }

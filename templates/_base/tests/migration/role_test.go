@@ -165,7 +165,7 @@ func testMissingPolicy(t *testing.T, cfg *conf.Config, token string) {
 	defer cache.Close()
 	services := server.Services{
 		Health: &service.HealthService{},
-		Auth:   &service.AuthService{Auth: &biz.AuthUseCase{Store: store, Cache: cache, Secret: []byte(cfg.JwtSecret)}},
+		Auth:   &service.AuthService{Auth: &biz.AuthUsecase{Repo: store, Cache: cache, Secret: []byte(cfg.JwtSecret)}},
 		Users:  &service.UserService{},
 		Roles:  &service.RoleService{},
 	}

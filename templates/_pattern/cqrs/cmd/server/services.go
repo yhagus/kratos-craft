@@ -9,9 +9,8 @@ import (
 // newUserServices builds the user and role services on CQRS command and
 // query handlers sharing one repository and store. Ending sessions goes
 // through auth.
-func newUserServices(store *data.Store, auth *biz.AuthUseCase, audit *biz.Auditor) (*service.UserService, *service.RoleService) {
-	repo := data.NewUserRepo(store)
-	users := &service.UserService{Commands: biz.NewUserCommands(repo, auth, audit), Queries: biz.NewUserQueries(repo)}
+func newUserServices(store *data.Store, auth *biz.AuthUsecase, audit *biz.Auditor) (*service.UserService, *service.RoleService) {
+	users := &service.UserService{Commands: biz.NewUserCommands(store, auth, audit), Queries: biz.NewUserQueries(store)}
 	roles := &service.RoleService{Commands: biz.NewRoleCommands(store, audit), Queries: biz.NewRoleQueries(store)}
 	return users, roles
 }

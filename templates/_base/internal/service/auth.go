@@ -18,8 +18,8 @@ type AuthService struct {
 	v1.UnimplementedAuthServiceServer
 	// Users serves profile updates through the user operations.
 	Users         *UserService
-	Accounts      biz.AccountUseCase
-	Auth          *biz.AuthUseCase
+	Accounts      biz.AccountUsecase
+	Auth          *biz.AuthUsecase
 	SecureCookies bool
 }
 

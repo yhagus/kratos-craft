@@ -99,7 +99,7 @@ func (g Guard) throttle(next middleware.Handler) middleware.Handler {
 		case err != nil:
 			slog.WarnContext(ctx, "global throttle unavailable", "error", err)
 		case hits > int64(limit.GetCount()):
-			return nil, biz.Failure("RATE_LIMITED")
+			return nil, biz.RateLimited
 		}
 		return next(ctx, req)
 	}
@@ -173,7 +173,7 @@ func (g Guard) csrf() khttp.FilterFunc {
 		_ = protection.AddTrustedOrigin(origin)
 	}
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		encodeError(w, r, biz.Failure("AUTH_FORBIDDEN"))
+		encodeError(w, r, biz.Forbidden)
 	}))
 	return protection.Handler
 }

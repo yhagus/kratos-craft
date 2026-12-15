@@ -3,7 +3,9 @@ package observability_test
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +25,6 @@ import (
 	tracev1 "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
-	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
 	"example.com/starter/tests/support"
 )
@@ -40,7 +41,8 @@ const (
 // built server and checks what an operator sees: correlated logs, exported
 // traces and the restricted metrics endpoint.
 func TestObservability(t *testing.T) {
-	binary, record := setup(t)
+	s := setup(t)
+	binary := s.binary
 
 	t.Run("exported signals", func(t *testing.T) {
 		collector := newCollector(t)
@@ -65,7 +67,7 @@ func TestObservability(t *testing.T) {
 				t.Errorf("gRPC x-request-id = %q, want %q", got, "req-rpc-1")
 			}
 		}
-		event := record(t)
+		event := s.register(t, p)
 		waitFor(t, "delivery attempt", func() bool {
 			return strings.Contains(p.scrape(t, "Bearer "+metricsToken), `jobs_total{job="outbox_delivery"`)
 		})
@@ -186,11 +188,58 @@ func TestObservability(t *testing.T) {
 			t.Errorf("shutdown took %s with an unreachable collector", elapsed)
 		}
 	})
+
+	// Must run last: it stops the database.
+	t.Run("internal errors are logged, not returned", func(t *testing.T) {
+		p := start(t, binary)
+		// Without its database the server cannot register anyone, a failure
+		// no client can act on, so only the logs may explain it.
+		if err := s.db.Container.Stop(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+		status, body := p.post(t, "/api/v1/auth/register", `{"email":"late@example.test","password":"correct-horse","name":"Late"}`,
+			"X-Request-ID", "req-broken-1")
+		var got map[string]any
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatalf("register body %s: %v", body, err)
+		}
+		want := map[string]any{"statusCode": float64(500), "errorCode": "INTERNAL_ERROR", "message": "Internal server error"}
+		if status != http.StatusInternalServerError || !maps.Equal(got, want) {
+			t.Errorf("register without a database = %d %v, want 500 %v", status, got, want)
+		}
+		var logged []string
+		for line := range strings.Lines(p.shutdown(t)) {
+			if strings.Contains(line, `msg="internal error"`) {
+				logged = append(logged, line)
+			}
+		}
+		if len(logged) != 1 || !strings.Contains(logged[0], "request_id=req-broken-1") || !strings.Contains(logged[0], "error=") {
+			t.Errorf("internal error log lines = %q, want one with the request ID and the cause", logged)
+		}
+	})
 }
 
-// setup starts the database and Redis, migrates, builds the server and returns
-// it with a function that commits one outbox mail and returns its event ID.
-func setup(t *testing.T) (binary string, record func(*testing.T) string) {
+// suite is a migrated and seeded database, Redis and the built server.
+type suite struct {
+	binary string
+	db     support.Database
+	state  *support.State
+}
+
+// register signs an account up through p and returns the outbox event of
+// its verification mail.
+func (s *suite) register(t *testing.T, p *process) string {
+	t.Helper()
+	status, body := p.post(t, "/api/v1/auth/register", `{"email":"ada@example.test","password":"correct-horse","name":"Ada"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("register = %d %s, want 201", status, body)
+	}
+	return s.state.LatestOutboxEvent(t)
+}
+
+// setup starts the database and Redis, migrates and seeds, and builds the
+// server.
+func setup(t *testing.T) *suite {
 	t.Helper()
 	ctx := t.Context()
 	db := support.StartDatabase(t)
@@ -217,7 +266,13 @@ func setup(t *testing.T) (binary string, record func(*testing.T) string) {
 	if out, err := exec.CommandContext(ctx, "make", "db-migrate").CombinedOutput(); err != nil {
 		t.Fatalf("migrate: %v %s", err, out)
 	}
-	binary = filepath.Join(t.TempDir(), "server.exe")
+	// Seeding creates the user role that registration assigns.
+	seed := exec.CommandContext(ctx, "make", "db-seed")
+	seed.Env = append(seed.Environ(), "SEED_ADMIN_EMAIL=admin@acme.internal", "SEED_ADMIN_PASSWORD=test-admin-secret")
+	if out, err := seed.CombinedOutput(); err != nil {
+		t.Fatalf("seed: %v %s", err, out)
+	}
+	binary := filepath.Join(t.TempDir(), "server.exe")
 	if out, err := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -225,26 +280,7 @@ func setup(t *testing.T) (binary string, record func(*testing.T) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := support.OpenStore(t, cfg)
-	key, _ := hex.DecodeString(outboxKey)
-	outbox, err := biz.NewOutbox(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return binary, func(t *testing.T) string {
-		t.Helper()
-		var id string
-		m := biz.NewMail(biz.MailPasswordChanged, biz.MailPayload{To: "ada@example.test", Name: "Ada"}, time.Time{})
-		err := store.WithOutboxTransaction(t.Context(), func(w biz.OutboxWriter) error {
-			var err error
-			id, err = outbox.Record(t.Context(), w, m)
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
+	return &suite{binary: binary, db: db, state: support.OpenState(t, cfg)}
 }
 
 // collector is an OTLP/HTTP trace receiver.
@@ -388,6 +424,30 @@ func (p *process) get(t *testing.T, path string, headers ...string) *http.Respon
 	_, _ = io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 	return res
+}
+
+// post sends a JSON POST with the header name/value pairs and returns the
+// status and body.
+func (p *process) post(t *testing.T, path, body string, headers ...string) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+p.addr+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, data
 }
 
 func (p *process) metricsRequest(t *testing.T, authorization, forwarded string) (int, string) {

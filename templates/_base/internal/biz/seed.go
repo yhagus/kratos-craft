@@ -25,7 +25,7 @@ func Permissions() []string {
 	}
 }
 
-type SeedStore interface {
+type SeedRepo interface {
 	WithSeedTransaction(context.Context, func(SeedWriter) error) error
 }
 
@@ -35,7 +35,7 @@ type SeedWriter interface {
 	EnsureAdministrator(User, string) error
 }
 
-func Seed(ctx context.Context, store SeedStore, email, password string) error {
+func Seed(ctx context.Context, repo SeedRepo, email, password string) error {
 	digest, err := argon2id.CreateHash(password, argon2id.DefaultParams)
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ func Seed(ctx context.Context, store SeedStore, email, password string) error {
 		return err
 	}
 	admin := User{ID: id.String(), Email: NormalizeEmail(email), Name: "Administrator", PasswordDigest: digest, EmailVerified: true}
-	return store.WithSeedTransaction(ctx, func(tx SeedWriter) error {
+	return repo.WithSeedTransaction(ctx, func(tx SeedWriter) error {
 		for _, name := range []string{"user", "admin"} {
 			roleID, err := uuid.NewV7()
 			if err != nil {

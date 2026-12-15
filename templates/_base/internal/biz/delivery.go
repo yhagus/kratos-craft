@@ -53,9 +53,9 @@ type OutboxFinish struct {
 	At    time.Time
 }
 
-// OutboxStore persists outbox delivery state. Implementations must make
+// OutboxRepo persists outbox delivery state. Implementations must make
 // TakeDueOutboxEvents and ClaimOutboxEvent safe across processes.
-type OutboxStore interface {
+type OutboxRepo interface {
 	// TakeDueOutboxEvents marks up to limit events queued and returns their IDs:
 	// pending events due by now, and queued or claimed events idle since stale.
 	TakeDueOutboxEvents(ctx context.Context, now, stale time.Time, limit int) ([]string, error)
@@ -95,7 +95,7 @@ type Sender interface {
 // OutboxDispatcher hands due events to the queue and recovers events whose
 // handoff or worker was lost.
 type OutboxDispatcher struct {
-	Store    OutboxStore
+	Repo     OutboxRepo
 	Queue    Queue
 	Interval time.Duration
 	Logger   *slog.Logger
@@ -112,7 +112,7 @@ func (d *OutboxDispatcher) Run(ctx context.Context) error {
 			d.Logger.Warn("outbox dispatch failed", "error", err)
 		}
 		if now.Sub(purged) >= purgeInterval {
-			if err := d.Store.PurgeOutboxEvents(ctx, now.Add(-OutboxRetention)); err != nil && ctx.Err() == nil {
+			if err := d.Repo.PurgeOutboxEvents(ctx, now.Add(-OutboxRetention)); err != nil && ctx.Err() == nil {
 				d.Logger.Warn("outbox purge failed", "error", err)
 			} else {
 				purged = now
@@ -127,7 +127,7 @@ func (d *OutboxDispatcher) Run(ctx context.Context) error {
 }
 
 func (d *OutboxDispatcher) dispatch(ctx context.Context, now time.Time) error {
-	ids, err := d.Store.TakeDueOutboxEvents(ctx, now, now.Add(-ClaimLease), dispatchBatch)
+	ids, err := d.Repo.TakeDueOutboxEvents(ctx, now, now.Add(-ClaimLease), dispatchBatch)
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func (d *OutboxDispatcher) dispatch(ctx context.Context, now time.Time) error {
 			// cannot strand them as queued until the lease runs out.
 			release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
-			if rerr := d.Store.ReleaseOutboxEvents(release, ids[i:]); rerr != nil {
+			if rerr := d.Repo.ReleaseOutboxEvents(release, ids[i:]); rerr != nil {
 				return errors.Join(err, rerr)
 			}
 			return err
@@ -161,7 +161,7 @@ const DeliveryJob = "outbox_delivery"
 // OutboxWorker delivers queued events at least once, guarding against
 // concurrent claims and replays of finished events.
 type OutboxWorker struct {
-	Store  OutboxStore
+	Repo   OutboxRepo
 	Outbox *Outbox
 	Sender Sender
 	Logger *slog.Logger
@@ -179,7 +179,7 @@ func (w *OutboxWorker) Deliver(ctx context.Context, id string) error {
 	}
 	now := started.UTC()
 	claim := OutboxClaim{Token: uuid.NewString(), Now: now, Until: now.Add(ClaimLease)}
-	r, ok, err := w.Store.ClaimOutboxEvent(ctx, id, claim)
+	r, ok, err := w.Repo.ClaimOutboxEvent(ctx, id, claim)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func (w *OutboxWorker) Deliver(ctx context.Context, id string) error {
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	finish.At = time.Now().UTC()
-	held, err := w.Store.FinishOutboxEvent(record, id, claim.Token, finish)
+	held, err := w.Repo.FinishOutboxEvent(record, id, claim.Token, finish)
 	if err != nil {
 		return err
 	}

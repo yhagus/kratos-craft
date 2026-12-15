@@ -256,6 +256,17 @@ func (s *State) OutboxEvent(t *testing.T, id string) (OutboxEvent, bool) {
 	return e, true
 }
 
+// LatestOutboxEvent returns the ID of the outbox event recorded last. IDs
+// are UUIDv7, so they sort in recording order.
+func (s *State) LatestOutboxEvent(t *testing.T) string {
+	t.Helper()
+	var id string
+	if err := s.db.QueryRowContext(t.Context(), "SELECT id FROM outbox_events ORDER BY id DESC LIMIT 1").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 // MakeOutboxDue makes a pending retry due now instead of after its backoff.
 func (s *State) MakeOutboxDue(t *testing.T, id string) {
 	t.Helper()

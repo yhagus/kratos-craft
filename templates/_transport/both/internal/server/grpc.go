@@ -13,6 +13,7 @@ import (
 	authv1 "example.com/starter/api/auth/v1"
 	healthv1 "example.com/starter/api/health/v1"
 	rolev1 "example.com/starter/api/role/v1"
+	"example.com/starter/internal/biz"
 	"example.com/starter/internal/service"
 )
 
@@ -35,13 +36,13 @@ func rpcErrors(next middleware.Handler) middleware.Handler {
 		if err == nil {
 			return result, nil
 		}
-		p := describe(err)
+		p := respond(ctx, err)
 		code := map[int]codes.Code{
 			400: codes.InvalidArgument, 401: codes.Unauthenticated, 403: codes.PermissionDenied,
 			404: codes.NotFound, 409: codes.FailedPrecondition, 429: codes.ResourceExhausted,
 			500: codes.Internal, 503: codes.Unavailable,
 		}[p.Status]
-		if p.Code == "USER_EMAIL_TAKEN" || p.Code == "ROLE_NAME_TAKEN" {
+		if p.Code == string(biz.EmailTaken) || p.Code == string(biz.RoleNameTaken) {
 			code = codes.AlreadyExists
 		}
 		s := status.New(code, p.Message)

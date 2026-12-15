@@ -43,11 +43,7 @@ func (row user) entity() biz.User {
 // withoutDigest leaves the password digest out of read users.
 var withoutDigest = bson.D{{Key: "passwordDigest", Value: 0}}
 
-type userRepo struct{ *Store }
-
-func NewUserRepo(s *Store) biz.UserRepo { return userRepo{s} }
-
-func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
+func (s *Store) ListUsers(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
 	filter := bson.D{}
 	if search != "" {
 		pattern := bson.Regex{Pattern: regexp.QuoteMeta(search), Options: "i"}
@@ -55,7 +51,7 @@ func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([
 			bson.D{{Key: "email", Value: pattern}}, bson.D{{Key: "name", Value: pattern}},
 		}}}
 	}
-	users := r.collection(usersCollection)
+	users := s.collection(usersCollection)
 	count, err := users.CountDocuments(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -69,7 +65,7 @@ func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, 0, err
 	}
-	profiles, err := loadProfiles(ctx, r.Store, rows)
+	profiles, err := loadProfiles(ctx, s, rows)
 	return profiles, count, err
 }
 
@@ -125,10 +121,10 @@ func (s *Store) Profile(ctx context.Context, id string) (biz.Profile, error) {
 
 func userError(err error) error {
 	if mongo.IsDuplicateKeyError(err) {
-		return biz.Failure("USER_EMAIL_TAKEN")
+		return biz.EmailTaken
 	}
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return biz.Failure("NOT_FOUND")
+		return biz.NotFound
 	}
 	return err
 }
@@ -150,10 +146,10 @@ func lockRoles(ctx context.Context, t tx, ids []string) error {
 	return nil
 }
 
-func (r userRepo) Create(ctx context.Context, u biz.User, roles []string) (biz.Profile, error) {
+func (s *Store) CreateUser(ctx context.Context, u biz.User, roles []string) (biz.Profile, error) {
 	var profile biz.Profile
-	err := r.transaction(ctx, func(ctx context.Context) error {
-		t := tx{r.Store, ctx}
+	err := s.transaction(ctx, func(ctx context.Context) error {
+		t := tx{s, ctx}
 		if _, err := t.collection(usersCollection).InsertOne(ctx, newUser(u, roles)); err != nil {
 			return userError(err)
 		}
@@ -161,18 +157,18 @@ func (r userRepo) Create(ctx context.Context, u biz.User, roles []string) (biz.P
 			return err
 		}
 		var err error
-		profile, err = r.Profile(ctx, u.ID)
+		profile, err = s.Profile(ctx, u.ID)
 		return err
 	})
 	return profile, err
 }
 
-func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {
+func (s *Store) UpdateUser(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {
 	var profile biz.Profile
 	var revoked []string
-	err := r.transaction(ctx, func(ctx context.Context) error {
+	err := s.transaction(ctx, func(ctx context.Context) error {
 		revoked = nil
-		t := tx{r.Store, ctx}
+		t := tx{s, ctx}
 		changes := bson.D{{Key: "updatedAt", Value: time.Now().UTC()}}
 		if p.Email != nil {
 			changes = append(changes, bson.E{Key: "email", Value: *p.Email})
@@ -191,7 +187,7 @@ func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.P
 			return userError(err)
 		}
 		if result.MatchedCount == 0 {
-			return biz.Failure("NOT_FOUND")
+			return biz.NotFound
 		}
 		if p.RoleIDs != nil {
 			if err := lockRoles(ctx, t, *p.RoleIDs); err != nil {
@@ -213,7 +209,7 @@ func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.P
 				return err
 			}
 		}
-		profile, err = r.Profile(ctx, id)
+		profile, err = s.Profile(ctx, id)
 		return err
 	})
 	return profile, revoked, err
@@ -221,16 +217,16 @@ func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.P
 
 // Delete removes the user with its sessions, rotated refresh tokens and
 // single-use tokens, and returns the IDs of the sessions that were live.
-func (r userRepo) Delete(ctx context.Context, id string) ([]string, error) {
+func (s *Store) DeleteUser(ctx context.Context, id string) ([]string, error) {
 	var live []string
-	err := r.transaction(ctx, func(ctx context.Context) error {
-		t := tx{r.Store, ctx}
+	err := s.transaction(ctx, func(ctx context.Context) error {
+		t := tx{s, ctx}
 		result, err := t.collection(usersCollection).DeleteOne(ctx, bson.D{{Key: "_id", Value: id}})
 		if err != nil {
 			return err
 		}
 		if result.DeletedCount == 0 {
-			return biz.Failure("NOT_FOUND")
+			return biz.NotFound
 		}
 		live, err = sessionIDs(ctx, t, bson.D{{Key: "userId", Value: id}, {Key: "revokedAt", Value: nil}})
 		if err != nil {

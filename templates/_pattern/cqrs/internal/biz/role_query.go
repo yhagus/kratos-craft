@@ -2,7 +2,7 @@ package biz
 
 import "context"
 
-// RoleReader is the read side of RoleStore that role queries need.
+// RoleReader is the read side of RoleRepo that role queries need.
 type RoleReader interface {
 	Roles(context.Context, string) ([]Role, error)
 }

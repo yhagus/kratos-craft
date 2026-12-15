@@ -42,7 +42,7 @@ func (s *UserService) GetUser(ctx context.Context, in *v1.GetUserRequest) (*v1.U
 
 func (s *UserService) ListUsers(ctx context.Context, in *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
 	page, limit := in.GetPage(), in.GetLimit()
-	items, total, err := s.Usecase.Repo.List(ctx, in.Search, int(page-1)*int(limit), int(limit))
+	items, total, err := s.Usecase.Repo.ListUsers(ctx, in.Search, int(page-1)*int(limit), int(limit))
 	if err != nil {
 		return nil, err
 	}

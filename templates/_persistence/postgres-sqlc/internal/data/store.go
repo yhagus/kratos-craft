@@ -61,10 +61,10 @@ func uniqueViolation(err error) bool {
 	return errors.As(err, &sqlErr) && sqlErr.SQLState() == "23505"
 }
 
-// notFound maps a missing row to biz.Failure("NOT_FOUND").
+// notFound maps a missing row to biz.NotFound.
 func notFound(err error) error {
 	if noRows(err) {
-		return biz.Failure("NOT_FOUND")
+		return biz.NotFound
 	}
 	return err
 }

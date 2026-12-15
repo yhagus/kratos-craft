@@ -296,6 +296,21 @@ func (s *State) OutboxEvent(t *testing.T, id string) (OutboxEvent, bool) {
 	return e, true
 }
 
+// LatestOutboxEvent returns the ID of the outbox event recorded last. IDs
+// are UUIDv7, so they sort in recording order.
+func (s *State) LatestOutboxEvent(t *testing.T) string {
+	t.Helper()
+	var doc struct {
+		ID string `bson:"_id"`
+	}
+	err := s.db.Collection("outbox_events").FindOne(t.Context(), bson.D{},
+		options.FindOne().SetSort(bson.D{{Key: "_id", Value: -1}})).Decode(&doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc.ID
+}
+
 // MakeOutboxDue makes a pending retry due now instead of after its backoff.
 func (s *State) MakeOutboxDue(t *testing.T, id string) {
 	t.Helper()

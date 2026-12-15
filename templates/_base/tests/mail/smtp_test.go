@@ -1,43 +1,90 @@
 package mail_test
 
 import (
-	"context"
-	"io"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	"example.com/starter/internal/biz"
-	"example.com/starter/internal/mail"
 )
 
-// TestMail delivers outbox mail over SMTP through a real worker process into
-// Mailpit, injecting SMTP failures with Mailpit's chaos triggers.
+// TestMail delivers mail that public requests queue over SMTP through a real
+// worker process into Mailpit, injecting SMTP failures with Mailpit's chaos
+// triggers.
 func TestMail(t *testing.T) {
 	s := setup(t)
+	allowAccounts(t)
+	api := start(t, s.binary, "api")
+	// Verification links this process mails expire after a second, before the
+	// worker starts.
+	shortLived := start(t, s.binary, "api", "EMAIL_VERIFICATION_TTL=1s")
+	api.waitHealthy(t)
+	shortLived.waitHealthy(t)
+	// sensitive collects what the worker must never log.
+	sensitive := []string{"Lovelace"}
+
+	// Mail queued before the worker runs waits for it, so the worker meets
+	// these events only once their links expired or were replaced.
+	expiredAddr, replacedAddr := newAddress(), newAddress()
+	expired := s.register(t, shortLived, expiredAddr, "Ada")
+	expiresAt := time.Now().Add(time.Second)
+	shortLived.shutdown(t)
+	replaced := s.register(t, api, replacedAddr, "Ada")
+	current := s.resend(t, api, replacedAddr)
+	time.Sleep(time.Until(expiresAt) + 100*time.Millisecond)
 	worker := start(t, s.binary, "worker")
-	expires := time.Now().Add(time.Hour)
-	verifyToken, resetToken := s.issueToken(t, biz.PurposeEmailVerification), s.issueToken(t, biz.PurposePasswordReset)
+	sensitive = append(sensitive, expiredAddr, replacedAddr)
+
+	t.Run("expired link is never sent", func(t *testing.T) {
+		r := s.waitRow(t, expired, func(r row) bool { return r.State == "expired" })
+		if !r.Erased || r.LastError != "expired" {
+			t.Fatalf("expired event = %+v, want erased with reason expired", r)
+		}
+		s.waitMail(t, expired, 0)
+	})
+
+	t.Run("superseded link is never sent", func(t *testing.T) {
+		r := s.waitRow(t, replaced, func(r row) bool { return r.State == "expired" })
+		if r.LastError != "superseded" || !r.Erased {
+			t.Errorf("superseded event = %+v, want expired, superseded and erased", r)
+		}
+		s.waitMail(t, replaced, 0)
+		s.waitDelivered(t, current)
+		s.waitMail(t, current, 1)
+		sensitive = append(sensitive, s.verificationToken(t, replacedAddr, 1))
+	})
 
 	t.Run("templates render text and HTML", func(t *testing.T) {
+		addr := newAddress()
+		sensitive = append(sensitive, addr)
+		verify := s.register(t, api, addr, "Ada <Lovelace>")
+		verifyToken := s.verificationToken(t, addr, 1)
+		call(t, "POST", api.auth()+"/email/verify", `{"token":"`+verifyToken+`"}`, 204, "", nil)
+		reset := s.forgot(t, api, addr)
+		resetToken := s.resetToken(t, addr, 1)
+		var session struct{ AccessToken string }
+		call(t, "POST", api.auth()+"/login", `{"email":"`+addr+`","password":"`+accountPassword+`"}`, 200, "", &session)
+		do(t, "POST", api.auth()+"/password/change", `{"currentPassword":"`+accountPassword+`","newPassword":"another-horse"}`,
+			session.AccessToken, 204, "", nil)
+		changed := s.state.LatestOutboxEvent(t)
+		sensitive = append(sensitive, verifyToken, resetToken)
+
 		tests := []struct {
-			kind, token, subject, link string
+			kind, id, subject, link string
 		}{
-			{biz.MailVerifyEmail, verifyToken, "Verify your email address", webAppURL + "/verify-email?token=" + verifyToken},
-			{biz.MailResetPassword, resetToken, "Reset your password", webAppURL + "/reset-password?token=" + resetToken},
-			{biz.MailPasswordChanged, "", "Your password was changed", ""},
+			{biz.MailVerifyEmail, verify, "Verify your email address", webAppURL + "/verify-email?token=" + verifyToken},
+			{biz.MailResetPassword, reset, "Reset your password", webAppURL + "/reset-password?token=" + resetToken},
+			{biz.MailPasswordChanged, changed, "Your password was changed", ""},
 		}
 		for _, tt := range tests {
 			t.Run(tt.kind, func(t *testing.T) {
-				id := s.recordMail(t, biz.NewMail(tt.kind, biz.MailPayload{To: recipient, Name: "Ada <Lovelace>", Token: tt.token}, expires))
-				s.waitDelivered(t, id)
-				m := s.waitMail(t, id, 1)[0]
+				s.waitDelivered(t, tt.id)
+				m := s.waitMail(t, tt.id, 1)[0]
 				if m.Subject != tt.subject {
 					t.Errorf("Subject = %q, want %q", m.Subject, tt.subject)
 				}
-				if len(m.To) != 1 || m.To[0].Address != recipient {
-					t.Errorf("To = %+v, want %s", m.To, recipient)
+				if len(m.To) != 1 || m.To[0].Address != addr {
+					t.Errorf("To = %+v, want %s", m.To, addr)
 				}
 				if m.From.Address != "no-reply@acme.internal" {
 					t.Errorf("From = %+v, want no-reply@acme.internal", m.From)
@@ -54,20 +101,12 @@ func TestMail(t *testing.T) {
 		}
 	})
 
-	t.Run("expired link is never sent", func(t *testing.T) {
-		id := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: "expired-token"}, time.Now().Add(-time.Second)))
-		r := s.waitRow(t, id, func(r row) bool { return r.State == "expired" })
-		if !r.Erased || r.LastError != "expired" {
-			t.Fatalf("expired event = %+v, want erased with reason expired", r)
-		}
-		s.waitMail(t, id, 0)
-	})
-
-	retryToken, recoverToken := s.issueToken(t, biz.PurposePasswordReset), s.issueToken(t, biz.PurposeEmailVerification)
 	t.Run("transient failures back off and stop after five attempts", func(t *testing.T) {
 		s.mailpit.failRecipients(t, 451)
 		defer s.mailpit.failRecipients(t, 0)
-		id := s.recordMail(t, biz.NewMail(biz.MailResetPassword, biz.MailPayload{To: recipient, Name: "Ada", Token: retryToken}, expires))
+		addr := newAddress()
+		sensitive = append(sensitive, addr)
+		id := s.register(t, api, addr, "Ada")
 		for attempt, backoff := range []time.Duration{10, 20, 40, 80} {
 			r := s.waitRow(t, id, func(r row) bool { return r.Attempts == attempt+1 && r.State == "pending" })
 			if r.Backoff.Round(time.Second) != backoff*time.Second || r.LastError != "send_failed" || r.Erased {
@@ -84,52 +123,28 @@ func TestMail(t *testing.T) {
 
 	t.Run("delivery recovers after an SMTP outage", func(t *testing.T) {
 		s.mailpit.failRecipients(t, 451)
-		id := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: recoverToken}, expires))
+		addr := newAddress()
+		sensitive = append(sensitive, addr)
+		id := s.register(t, api, addr, "Ada")
 		s.waitRow(t, id, func(r row) bool { return r.Attempts == 1 && r.State == "pending" })
 		s.mailpit.failRecipients(t, 0)
 		s.due(t, id)
 		s.waitDelivered(t, id)
 		s.waitMail(t, id, 1)
+		sensitive = append(sensitive, s.verificationToken(t, addr, 1))
 	})
 
 	t.Run("rejected recipient fails without retry", func(t *testing.T) {
 		s.mailpit.failRecipients(t, 550)
 		defer s.mailpit.failRecipients(t, 0)
-		id := s.record(t, "Ada")
+		addr := newAddress()
+		sensitive = append(sensitive, addr)
+		id := s.register(t, api, addr, "Ada")
 		r := s.waitRow(t, id, func(r row) bool { return r.State == "failed" })
 		if r.Attempts != 1 || r.LastError != "undeliverable" || !r.Erased {
 			t.Fatalf("rejected event = %+v, want one attempt, reason undeliverable, erased payload", r)
 		}
 	})
 
-	t.Run("superseded link is never sent", func(t *testing.T) {
-		sender := newSender(s, linkCheck(func(kind, token string) bool { return token != "old-token" }))
-		w := &biz.OutboxWorker{Store: s.store, Outbox: s.outbox, Sender: sender, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-		worker.kill(t) // Deliver in this test so the process cannot race the checked sender.
-		stale := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: "old-token"}, expires))
-		current := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: "new-token"}, expires))
-		for _, id := range []string{stale, current} {
-			if err := w.Deliver(t.Context(), id); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if r := s.row(t, stale); r.State != "expired" || r.LastError != "superseded" || !r.Erased {
-			t.Errorf("superseded event = %+v, want expired, superseded and erased", r)
-		}
-		s.waitMail(t, stale, 0)
-		s.waitDelivered(t, current)
-		s.waitMail(t, current, 1)
-	})
-
-	requireRedacted(t, worker.logs(), recipient, verifyToken, resetToken, retryToken, recoverToken, "Lovelace")
-}
-
-func newSender(s *suite, links mail.LinkChecker) *mail.SMTPSender {
-	return &mail.SMTPSender{Addr: s.cfg.SmtpAddr, From: s.cfg.MailFrom, WebAppURL: s.cfg.WebAppUrl, Links: links}
-}
-
-type linkCheck func(kind, token string) bool
-
-func (f linkCheck) LinkValid(_ context.Context, kind, token string) (bool, error) {
-	return f(kind, token), nil
+	requireRedacted(t, worker.logs(), sensitive...)
 }

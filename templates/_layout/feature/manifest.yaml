@@ -17,7 +17,6 @@ relocate:
       NewUserQueries: NewQueries
   internal/data:
     dir: internal/user/data
-    rename: {NewUserRepo: NewRepository, userRepo: repository}
   internal/service:
     dir: internal/user/service
 sections:
@@ -26,10 +25,9 @@ sections:
 
     Packages are grouped by feature. The `internal/user` feature owns its
     domain types, operations and repository ports directly, such as
-    `user.User` and `user.Repository`. Its `data` subpackage
-    implements the ports, with `data.NewRepository` for `user.Repository`,
-    and its `service` subpackage maps them to the API, as in
-    `service.UserService`. `internal/server` registers the services on each
+    `user.User` and `user.Repository`. `data.Store` in its
+    `data` subpackage implements the ports, and its `service` subpackage
+    maps them to the API, as in `service.UserService`. `internal/server` registers the services on each
     transport and `cmd/server/main.go` wires the feature together explicitly.
     Where a file already declares `user`, such as a data model, it imports
     the feature as `biz`.

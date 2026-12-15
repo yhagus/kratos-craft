@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"example.com/starter/internal/biz"
@@ -30,17 +32,17 @@ func describe(err error) problem {
 	errors.As(err, &failure)
 	p := problem{Code: string(failure)}
 	switch failure {
-	case "BAD_REQUEST", "AUTH_INVALID_TOKEN", "AUTH_INVALID_CURRENT_PASSWORD":
+	case badRequest, biz.InvalidToken, biz.InvalidCurrentPassword:
 		p.Status, p.Message = 400, "Bad request"
-	case "AUTH_UNAUTHENTICATED", "AUTH_INVALID_CREDENTIALS", "AUTH_INVALID_REFRESH_TOKEN":
+	case biz.Unauthenticated, biz.InvalidCredentials, biz.InvalidRefresh:
 		p.Status, p.Message = 401, "Unauthorized"
-	case "AUTH_FORBIDDEN", "AUTH_EMAIL_NOT_VERIFIED":
+	case biz.Forbidden, biz.EmailNotVerified:
 		p.Status, p.Message = 403, "Forbidden"
-	case "NOT_FOUND":
+	case biz.NotFound:
 		p.Status, p.Message = 404, "Not found"
-	case "USER_EMAIL_TAKEN", "ROLE_NAME_TAKEN", "USER_CANNOT_DELETE_SELF", "ROLE_PROTECTED", "CONFLICT":
+	case biz.EmailTaken, biz.RoleNameTaken, biz.CannotDeleteSelf, biz.RoleProtected:
 		p.Status, p.Message = 409, "Conflict"
-	case "RATE_LIMITED":
+	case biz.RateLimited:
 		p.Status, p.Message = 429, "Too many requests"
 	case biz.Unavailable:
 		p.Status, p.Message = 503, "Service unavailable"
@@ -50,8 +52,19 @@ func describe(err error) problem {
 	return p
 }
 
-func encodeError(w http.ResponseWriter, _ *http.Request, err error) {
+// respond describes err for a response and logs an internal error, the one
+// kind whose cause the response hides, so operators can find it by the
+// request's correlation fields.
+func respond(ctx context.Context, err error) problem {
 	p := describe(err)
+	if p.Status == http.StatusInternalServerError {
+		slog.ErrorContext(ctx, "internal error", "error", err)
+	}
+	return p
+}
+
+func encodeError(w http.ResponseWriter, r *http.Request, err error) {
+	p := respond(r.Context(), err)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p) // the status is sent; the client went away

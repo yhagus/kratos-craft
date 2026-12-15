@@ -5,7 +5,7 @@ import "context"
 // UserReader is the read side of UserRepo that user queries need.
 type UserReader interface {
 	Profile(context.Context, string) (Profile, error)
-	List(context.Context, string, int, int) ([]Profile, int64, error)
+	ListUsers(context.Context, string, int, int) ([]Profile, int64, error)
 }
 
 // UserQueries groups the handlers of the operations that read users.
@@ -48,7 +48,7 @@ type ListUsersHandler struct{ Users UserReader }
 
 // Handle returns the requested page.
 func (h ListUsersHandler) Handle(ctx context.Context, q ListUsers) (UserPage, error) {
-	items, total, err := h.Users.List(ctx, q.Search, q.Offset, q.Limit)
+	items, total, err := h.Users.ListUsers(ctx, q.Search, q.Offset, q.Limit)
 	if err != nil {
 		return UserPage{}, err
 	}

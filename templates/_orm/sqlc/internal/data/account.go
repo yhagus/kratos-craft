@@ -51,9 +51,9 @@ func (w accountWriter) SetPasswordDigest(ctx context.Context, userID, digest str
 
 func (w accountWriter) RevokeSessions(ctx context.Context, userID, except string) ([]string, error) {
 	if except == "" {
-		return w.q.RevokeUserSessions(ctx, userID)
+		return revokeUserSessions(ctx, w.q, userID)
 	}
-	return w.q.RevokeOtherSessions(ctx, sqlcdb.RevokeOtherSessionsParams{UserID: userID, ExceptID: except})
+	return revokeOtherSessions(ctx, w.q, userID, except)
 }
 
 func (w accountWriter) MarkEmailVerified(ctx context.Context, userID string) error {
