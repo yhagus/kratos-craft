@@ -7,12 +7,62 @@ AGAINST ?= .git\#branch=main
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 {{- end}}
 
+GOIMPORTS := go run golang.org/x/tools/cmd/goimports@v0.54.0
+GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
+# Go files outside hidden directories (.git, CI caches) and Air's tmp/.
+GO_FILES := find . \( -path './.*' -o -path ./tmp \) -prune -o -type f -name '*.go' -print
+# Hand-written Go files: generated bindings keep their generators' imports.
+EDITED_GO_FILES := $(GO_FILES) | xargs grep -L '^// Code generated .* DO NOT EDIT\.$$'
+
 .PHONY: generate proto proto-lint proto-breaking generate-check
 generate: proto{{if eq .ORM "sqlc"}} sqlc{{end}}
 
-.PHONY: test
+# The pipeline runs check, cover, build and image; `make ci` runs them here.
+.PHONY: ci check fmt fmt-check imports imports-check lint vet vuln
+ci: check cover build image
+
+check: fmt-check imports-check vet lint vuln generate-check
+
+fmt:
+	$(GO_FILES) | xargs gofmt -w
+
+fmt-check:
+	@out=$$($(GO_FILES) | xargs gofmt -l); \
+	if [ -n "$$out" ]; then echo "Not formatted (run make fmt):"; echo "$$out"; exit 1; fi
+
+imports:
+	$(EDITED_GO_FILES) | xargs $(GOIMPORTS) -local {{.Module}} -w
+
+imports-check:
+	@out=$$($(EDITED_GO_FILES) | xargs $(GOIMPORTS) -local {{.Module}} -l); \
+	if [ -n "$$out" ]; then echo "Imports not organized (run make imports):"; echo "$$out"; exit 1; fi
+
+lint:
+	$(GOLANGCI_LINT) run ./...
+
+vet:
+	go vet ./...
+
+# Scans with the Go toolchain on PATH: update Go when the standard library
+# is affected.
+vuln:
+	$(GOVULNCHECK) ./...
+
+.PHONY: test test-race cover build
 test:
 	go test -count=1 ./...
+
+test-race:
+	go test -count=1 -race ./...
+
+# Runs the tests once with the race detector and writes coverage.out.
+cover:
+	go test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+	go tool cover -func=coverage.out | tail -n 1
+
+build:
+	CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 
 # Build the production image (no Air, no Go toolchain).
 .PHONY: image

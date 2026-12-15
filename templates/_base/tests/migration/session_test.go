@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
-	v1 "example.com/starter/api/auth/v1"
-	"example.com/starter/internal/conf"
-	"example.com/starter/tests/support"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	v1 "example.com/starter/api/auth/v1"
+	"example.com/starter/internal/conf"
+	"example.com/starter/tests/support"
 )
 
 func testDeviceList(t *testing.T, base, access, sid string) {

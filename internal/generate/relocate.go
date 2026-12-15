@@ -139,7 +139,8 @@ func (r *relocator) rewrite(g *goSource, module string) error {
 		case rule.Package == original:
 		case r.decls[key][rule.Package] || fileIdents[rule.Package]:
 			// The new package name is taken here: keep the original one as the alias.
-			spec.Name = ast.NewIdent(original)
+			// It takes the path's position so the import stays in its group.
+			spec.Name = &ast.Ident{Name: original, NamePos: spec.Path.ValuePos}
 		default:
 			name = rule.Package
 		}
@@ -177,6 +178,9 @@ func (r *relocator) rewrite(g *goSource, module string) error {
 			c.Text = r.text(c.Text, commentQualifiers, own)
 		}
 	}
+	// New import paths and the module path may change the order within an
+	// import group; keep each group sorted, as goimports expects.
+	ast.SortImports(g.fset, g.file)
 	return nil
 }
 

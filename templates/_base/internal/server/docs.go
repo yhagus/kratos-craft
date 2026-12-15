@@ -17,6 +17,6 @@ func registerDocs(srv *khttp.Server) {
 	srv.HandlePrefix("/docs/", ui)
 	srv.HandleFunc("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(spec)
+		_, _ = w.Write(spec) // the client went away
 	})
 }

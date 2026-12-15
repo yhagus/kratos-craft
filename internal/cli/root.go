@@ -53,6 +53,9 @@ func NewCommand() *cobra.Command {
 				opts, err = wizard.Review(dir, modulePath, settings, answers.Changed)
 			} else {
 				opts, err = options.NewProject(dir, modulePath)
+				if err == nil && !answers.Changed("ci") {
+					settings.CI = options.CIFromRemote(project.Remote(opts.Directory))
+				}
 				opts.Settings = settings
 			}
 			if err != nil {
@@ -100,7 +103,7 @@ func NewCommand() *cobra.Command {
 	answers.StringVar(&settings.Pattern, "pattern", settings.Pattern, "Application pattern")
 	answers.StringVar(&settings.Layout, "layout", settings.Layout, "Package layout")
 	answers.StringVar(&settings.DevEnv, "dev-env", settings.DevEnv, "Development environment")
-	answers.StringVar(&settings.CI, "ci", settings.CI, "CI provider")
+	answers.StringVar(&settings.CI, "ci", settings.CI, "CI provider: github, gitlab or none (inferred from the target's Git remote)")
 	answers.BoolVar(&settings.NoCSRF, "no-csrf", false, "Disable CSRF checks by default")
 	answers.BoolVar(&settings.NoEmailVerification, "no-email-verification", false, "Disable email verification by default")
 	flags := cmd.Flags()

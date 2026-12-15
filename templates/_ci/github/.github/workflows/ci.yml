@@ -1,0 +1,50 @@
+# Runs the project's Make checks on pushes to main and on pull requests.
+# Reproduce a failing job locally with the make command in its last step.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, lint, vet, vulnerabilities and generated files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # The latest patch release of the go.mod version, so govulncheck
+      # judges a patched standard library.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+      - run: make check
+
+  test:
+    name: Tests with race detection and coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+      # Testcontainers uses the runner's Docker daemon.
+      - run: make cover
+      - uses: actions/upload-artifact@v6
+        with:
+          name: coverage
+          path: coverage.out
+
+  build:
+    name: Binaries and production image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+      - run: make build
+      - run: make image

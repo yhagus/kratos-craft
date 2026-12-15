@@ -1,0 +1,21 @@
+sections:
+  ci: |
+    ## Continuous integration
+
+    `.gitlab-ci.yml` runs GitLab CI/CD on merge requests and on the default
+    branch. Its jobs run `make check`, `make cover`, `make build` and
+    `make image`, so `make ci` reproduces the whole pipeline locally. The
+    test and image jobs use a Docker-in-Docker service: on self-managed
+    GitLab, register the runner with the Docker executor and
+    `privileged = true`. GitLab.com shared runners work as they are. The
+    pipeline needs no CI/CD variables. To start it, push the repository:
+
+    ```sh
+    git remote add origin git@gitlab.com:GROUP/PROJECT.git
+    git push -u origin main
+    ```
+
+    Each job's log ends with the make command that failed; run it locally
+    and see "Developer commands" for the fix. Retry a job from the
+    pipeline's page. When Docker-in-Docker jobs cannot reach `docker:2375`,
+    check that the runner is privileged.

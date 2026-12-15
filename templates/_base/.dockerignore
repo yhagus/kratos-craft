@@ -5,3 +5,5 @@ tmp/
 *.exe
 Dockerfile*
 compose*.yaml
+bin/
+coverage.out

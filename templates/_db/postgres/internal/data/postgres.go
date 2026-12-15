@@ -5,8 +5,9 @@ import (
 	"errors"
 	"net/url"
 
-	"example.com/starter/internal/conf"
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"example.com/starter/internal/conf"
 )
 
 func Open(cfg *conf.Config) (*sql.DB, error) {

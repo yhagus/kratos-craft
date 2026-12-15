@@ -42,7 +42,8 @@ func (w *Worker) Start(ctx context.Context) error {
 	w.mu.Lock()
 	w.cancel = cancel
 	w.mu.Unlock()
-	w.done.Go(func() { w.dispatcher.Run(ctx) })
+	// Run logs failed rounds itself and returns only once ctx is cancelled.
+	w.done.Go(func() { _ = w.dispatcher.Run(ctx) })
 	<-w.stopped
 	return nil
 }

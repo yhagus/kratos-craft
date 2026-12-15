@@ -270,7 +270,7 @@ func newCollector(t *testing.T) *collector {
 		c.mu.Unlock()
 		out, _ := proto.Marshal(&collectortrace.ExportTraceServiceResponse{})
 		w.Header().Set("Content-Type", "application/x-protobuf")
-		w.Write(out)
+		_, _ = w.Write(out)
 	}))
 	t.Cleanup(srv.Close)
 	c.url = srv.URL
@@ -331,13 +331,15 @@ type process struct {
 	addr    string
 	rpcAddr string
 	exited  chan error
+	// done closes once the process has exited.
+	done chan struct{}
 }
 
 // start runs the server with the suite environment plus env and waits until
 // it is live.
 func start(t *testing.T, binary string, env ...string) *process {
 	t.Helper()
-	p := &process{out: &syncBuffer{}, exited: make(chan error, 1), addr: freeAddr(t), rpcAddr: freeAddr(t)}
+	p := &process{out: &syncBuffer{}, exited: make(chan error, 1), done: make(chan struct{}), addr: freeAddr(t), rpcAddr: freeAddr(t)}
 	p.cmd = exec.Command(binary)
 	p.cmd.Env = append(p.cmd.Environ(), "HTTP_ADDR="+p.addr, "GRPC_ADDR="+p.rpcAddr)
 	p.cmd.Env = append(p.cmd.Env, env...)
@@ -345,11 +347,16 @@ func start(t *testing.T, binary string, env ...string) *process {
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { p.exited <- p.cmd.Wait() }()
+	go func() {
+		p.exited <- p.cmd.Wait()
+		close(p.done)
+	}()
 	t.Cleanup(func() {
-		if p.cmd.ProcessState == nil {
-			p.cmd.Process.Kill()
-			<-p.exited
+		select {
+		case <-p.done:
+		default:
+			_ = p.cmd.Process.Kill()
+			<-p.done
 		}
 	})
 	waitFor(t, "liveness", func() bool {
@@ -379,7 +386,7 @@ func (p *process) get(t *testing.T, path string, headers ...string) *http.Respon
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, res.Body)
+	_, _ = io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 	return res
 }

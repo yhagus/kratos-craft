@@ -1,0 +1,10 @@
+sections:
+  ci: |
+    ## Continuous integration
+
+    No pipeline was generated. Run `make ci` before pushing: it runs the
+    checks, the tests with race detection and coverage, the build and the
+    production image. To add a pipeline later, create a scratch project with
+    the same choices and `--ci github` or `--ci gitlab`, then copy its
+    `.github/workflows/ci.yml` or `.gitlab-ci.yml` and the "Continuous
+    integration" section of its README.

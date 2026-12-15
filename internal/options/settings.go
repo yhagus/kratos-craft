@@ -2,6 +2,7 @@ package options
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -37,6 +38,31 @@ func DevEnvs() []string {
 // internal/user and its data and service subpackages.
 func Layouts() []string {
 	return []string{"layer", "feature"}
+}
+
+// CIs lists the selectable pipeline providers, the default first: GitHub
+// Actions, GitLab CI/CD, or no pipeline.
+func CIs() []string {
+	return []string{"github", "gitlab", "none"}
+}
+
+// CIFromRemote infers the pipeline provider from a Git remote URL: GitLab
+// for a host whose name mentions gitlab, otherwise the default, GitHub
+// Actions.
+func CIFromRemote(remote string) string {
+	host := remote
+	if u, err := url.Parse(remote); err == nil && u.Host != "" {
+		host = u.Hostname()
+	} else if _, after, ok := strings.Cut(remote, "@"); ok {
+		// An scp-like address: git@host:path.
+		host, _, _ = strings.Cut(after, ":")
+	} else {
+		host, _, _ = strings.Cut(remote, ":")
+	}
+	if strings.Contains(strings.ToLower(host), "gitlab") {
+		return "gitlab"
+	}
+	return Defaults().CI
 }
 
 // Pairing is a database with the data access option that reaches it.
@@ -85,7 +111,7 @@ func (s Settings) Validate() error {
 		{"pattern", s.Pattern, []string{defaults.Pattern}},
 		{"layout", s.Layout, Layouts()},
 		{"dev-env", s.DevEnv, DevEnvs()},
-		{"ci", s.CI, []string{defaults.CI}},
+		{"ci", s.CI, CIs()},
 	} {
 		if !slices.Contains(choice.available, choice.value) {
 			return fmt.Errorf("unsupported --%s selection (available: %s)", choice.name, strings.Join(choice.available, ", "))

@@ -26,6 +26,8 @@ no-install: true
 no-git: true
 ```
 
+Without `--ci` or a preset value, infer the pipeline from the target directory's `origin` remote: GitLab CI/CD when its host mentions gitlab, otherwise GitHub Actions. `--ci none` generates no pipeline.
+
 Keep the directory, application name and Go module path distinct. Derive the application name from the directory. Suggest an editable module path from an available Git remote or use the directory name as a fallback.
 
 Ask for the target and module, transport, database, compatible data access option, pattern, layout, email verification, CSRF, development environment, CI provider, dependency installation and Git initialization. Show a summary for confirmation before writing.

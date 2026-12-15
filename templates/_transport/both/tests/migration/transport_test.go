@@ -27,8 +27,12 @@ func testRPCMissingPolicy(t *testing.T, services server.Services, token string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	go g.Start(t.Context())
-	defer g.Stop(context.Background())
+	go func() { _ = g.Start(t.Context()) }() // Start returns once the server stops
+	defer func() {
+		if err := g.Stop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
