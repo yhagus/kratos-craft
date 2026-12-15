@@ -8,6 +8,11 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"example.com/starter/internal/telemetry"
 )
 
 // Asynq stays inside this file so its pre-v1 API reaches no other package.
@@ -71,7 +76,16 @@ func NewQueueServer(addr string, concurrency int, logger *slog.Logger, deliver f
 // internally, so Start does not wait for Redis.
 func (s *QueueServer) Start() error {
 	return s.server.Start(asynq.HandlerFunc(func(ctx context.Context, t *asynq.Task) error {
-		return s.deliver(ctx, string(t.Payload()))
+		id := string(t.Payload())
+		ctx, span := telemetry.Tracer().Start(ctx, "outbox.deliver", trace.WithSpanKind(trace.SpanKindConsumer),
+			trace.WithAttributes(attribute.String("messaging.system", "asynq"), attribute.String("outbox.event_id", id)))
+		defer span.End()
+		err := s.deliver(ctx, id)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "delivery not recorded")
+		}
+		return err
 	}))
 }
 

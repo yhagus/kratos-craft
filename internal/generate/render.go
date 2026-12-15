@@ -85,20 +85,14 @@ func rewriteGo(name string, body []byte, opts options.Project, pkg string, moves
 		file.Name.Name = pkg
 	}
 	if name == "cmd/server/main.go" {
+		// The application name is the appName constant.
 		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) != 1 {
+			spec, ok := n.(*ast.ValueSpec)
+			if !ok || len(spec.Names) != 1 || spec.Names[0].Name != "appName" || len(spec.Values) != 1 {
 				return true
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "Name" {
-				return true
-			}
-			ident, ok := sel.X.(*ast.Ident)
-			if ok && ident.Name == "kratos" {
-				if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Value == `"starter"` {
-					lit.Value = strconv.Quote(opts.Name)
-				}
+			if lit, ok := spec.Values[0].(*ast.BasicLit); ok && lit.Value == `"starter"` {
+				lit.Value = strconv.Quote(opts.Name)
 			}
 			return true
 		})

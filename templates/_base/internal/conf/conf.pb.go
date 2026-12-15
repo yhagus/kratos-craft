@@ -53,11 +53,16 @@ type Config struct {
 	MailFrom     string `protobuf:"bytes,26,opt,name=mail_from,json=mailFrom,proto3" json:"mail_from,omitempty"`
 	WebAppUrl    string `protobuf:"bytes,27,opt,name=web_app_url,json=webAppUrl,proto3" json:"web_app_url,omitempty"`
 	// Browser and abuse controls. Numbered from 40 to leave room for other settings.
-	CorsOrigins   []string  `protobuf:"bytes,40,rep,name=cors_origins,json=corsOrigins,proto3" json:"cors_origins,omitempty"`
-	TrustProxy    bool      `protobuf:"varint,41,opt,name=trust_proxy,json=trustProxy,proto3" json:"trust_proxy,omitempty"`
-	Throttle      *Throttle `protobuf:"bytes,42,opt,name=throttle,proto3" json:"throttle,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CorsOrigins []string  `protobuf:"bytes,40,rep,name=cors_origins,json=corsOrigins,proto3" json:"cors_origins,omitempty"`
+	TrustProxy  bool      `protobuf:"varint,41,opt,name=trust_proxy,json=trustProxy,proto3" json:"trust_proxy,omitempty"`
+	Throttle    *Throttle `protobuf:"bytes,42,opt,name=throttle,proto3" json:"throttle,omitempty"`
+	// Observability. Numbered from 50 to leave room for other settings.
+	OtlpEndpoint           string   `protobuf:"bytes,50,opt,name=otlp_endpoint,json=otlpEndpoint,proto3" json:"otlp_endpoint,omitempty"` // Empty disables trace export.
+	MetricsEnabled         bool     `protobuf:"varint,51,opt,name=metrics_enabled,json=metricsEnabled,proto3" json:"metrics_enabled,omitempty"`
+	MetricsToken           string   `protobuf:"bytes,52,opt,name=metrics_token,json=metricsToken,proto3" json:"metrics_token,omitempty"`
+	MetricsAllowedNetworks []string `protobuf:"bytes,53,rep,name=metrics_allowed_networks,json=metricsAllowedNetworks,proto3" json:"metrics_allowed_networks,omitempty"` // CIDR prefixes.
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Config) Reset() {
@@ -300,6 +305,34 @@ func (x *Config) GetThrottle() *Throttle {
 	return nil
 }
 
+func (x *Config) GetOtlpEndpoint() string {
+	if x != nil {
+		return x.OtlpEndpoint
+	}
+	return ""
+}
+
+func (x *Config) GetMetricsEnabled() bool {
+	if x != nil {
+		return x.MetricsEnabled
+	}
+	return false
+}
+
+func (x *Config) GetMetricsToken() string {
+	if x != nil {
+		return x.MetricsToken
+	}
+	return ""
+}
+
+func (x *Config) GetMetricsAllowedNetworks() []string {
+	if x != nil {
+		return x.MetricsAllowedNetworks
+	}
+	return nil
+}
+
 // Throttle holds per-client-IP request limits. Endpoint limits replace the
 // global limit for their operations.
 type Throttle struct {
@@ -435,7 +468,8 @@ var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xff\b\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xac\n" +
+	"\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -472,7 +506,11 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\fcors_origins\x18( \x03(\tR\vcorsOrigins\x12\x1f\n" +
 	"\vtrust_proxy\x18) \x01(\bR\n" +
 	"trustProxy\x12*\n" +
-	"\bthrottle\x18* \x01(\v2\x0e.conf.ThrottleR\bthrottle\"\xd0\x01\n" +
+	"\bthrottle\x18* \x01(\v2\x0e.conf.ThrottleR\bthrottle\x12#\n" +
+	"\rotlp_endpoint\x182 \x01(\tR\fotlpEndpoint\x12'\n" +
+	"\x0fmetrics_enabled\x183 \x01(\bR\x0emetricsEnabled\x12#\n" +
+	"\rmetrics_token\x184 \x01(\tR\fmetricsToken\x128\n" +
+	"\x18metrics_allowed_networks\x185 \x03(\tR\x16metricsAllowedNetworks\"\xd0\x01\n" +
 	"\bThrottle\x12#\n" +
 	"\x06global\x18\x01 \x01(\v2\v.conf.LimitR\x06global\x12'\n" +
 	"\bregister\x18\x02 \x01(\v2\v.conf.LimitR\bregister\x12!\n" +

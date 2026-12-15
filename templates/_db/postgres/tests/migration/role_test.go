@@ -176,7 +176,7 @@ func testMissingPolicy(t *testing.T, cfg *conf.Config, token string) {
 		Roles:  &service.RoleService{},
 	}
 	// Standard gRPC health has a method descriptor without the project's policy extension.
-	h := server.NewHTTPServer("127.0.0.1:0", services, false, server.Guard{})
+	h := server.NewHTTPServer("127.0.0.1:0", services, false, server.Guard{}, server.Observer{})
 	h.Route("/").Handle("GET", "/api/v1/undeclared", func(ctx khttp.Context) error {
 		khttp.SetOperation(ctx, grpcHealth.Health_Check_FullMethodName)
 		_, err := ctx.Middleware(func(context.Context, any) (any, error) { return nil, nil })(ctx, &grpcHealth.HealthCheckRequest{})

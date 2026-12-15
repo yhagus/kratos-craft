@@ -41,6 +41,12 @@ message Config {
   repeated string cors_origins = 40;
   bool trust_proxy = 41;
   Throttle throttle = 42;
+
+  // Observability. Numbered from 50 to leave room for other settings.
+  string otlp_endpoint = 50; // Empty disables trace export.
+  bool metrics_enabled = 51;
+  string metrics_token = 52;
+  repeated string metrics_allowed_networks = 53; // CIDR prefixes.
 }
 
 // Throttle holds per-client-IP request limits. Endpoint limits replace the
