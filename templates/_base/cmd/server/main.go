@@ -1,19 +1,65 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/go-kratos/kratos/v3"
 
+	"example.com/starter/internal/conf"
 	"example.com/starter/internal/server"
 )
 
 func main() {
-	httpServer := server.NewHTTPServer(os.Getenv("HTTP_ADDR"))
-	grpcServer := server.NewGRPCServer(os.Getenv("GRPC_ADDR"))
-	app := kratos.New(kratos.Name("starter"), kratos.Server(httpServer, grpcServer))
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
+	cfg, err := conf.Load()
+	if err != nil {
+		logger := slog.Default()
+		if os.Getenv("APP_ENV") == "production" {
+			logger = newLogger("production", slog.LevelInfo)
+		}
+		logger.Error("invalid configuration", "error", err)
+		os.Exit(1)
 	}
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(cfg.LogLevel)) // Validated by conf.Load.
+	logger := newLogger(cfg.AppEnv, level)
+	slog.SetDefault(logger)
+	if err := run(cfg, logger); err != nil {
+		logger.Error("server failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(cfg *conf.Config, logger *slog.Logger) error {
+	logger.Debug("configuration loaded")
+	httpServer := server.NewHTTPServer(cfg.HttpAddr)
+	grpcServer := server.NewGRPCServer(cfg.GrpcAddr)
+	app := kratos.New(
+		kratos.Name("starter"),
+		kratos.Logger(logger),
+		kratos.Server(httpServer, grpcServer),
+		kratos.StopTimeout(15*time.Second),
+	)
+	return app.Run()
+}
+
+func newLogger(mode string, level slog.Level) *slog.Logger {
+	opts := &slog.HandlerOptions{Level: level, ReplaceAttr: redact}
+	var handler slog.Handler = slog.NewTextHandler(os.Stderr, opts)
+	if mode == "production" {
+		handler = slog.NewJSONHandler(os.Stderr, opts)
+	}
+	return slog.New(handler).With("environment", mode)
+}
+
+func redact(_ []string, attr slog.Attr) slog.Attr {
+	key := strings.ToLower(attr.Key)
+	for _, sensitive := range []string{"password", "secret", "token", "authorization", "cookie", "key", "credential", "dsn"} {
+		if strings.Contains(key, sensitive) {
+			return slog.String(attr.Key, "[REDACTED]")
+		}
+	}
+	return attr
 }
