@@ -87,8 +87,9 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 	if err != nil {
 		return err
 	}
-	auth.Accounts = biz.AccountUseCase{Store: store, Outbox: outbox, VerifyOnRegister: cfg.EmailVerificationEnabled,
-		VerificationTTL: time.Duration(cfg.EmailVerificationSeconds) * time.Second}
+	auth.Accounts = biz.AccountUseCase{Store: store, Outbox: outbox, Auth: auth.Auth, VerifyOnRegister: cfg.EmailVerificationEnabled,
+		VerificationTTL: time.Duration(cfg.EmailVerificationSeconds) * time.Second,
+		ResetTTL:        time.Duration(cfg.PasswordResetSeconds) * time.Second}
 	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
 	guard := server.NewGuard(cfg, cache)
 	services := server.Services{Health: health, Auth: auth, Roles: roles}

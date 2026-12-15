@@ -48,6 +48,28 @@ func (w accountWriter) LockUserByEmail(ctx context.Context, email string) (biz.U
 	return row.entity(), result.RowsAffected == 1, result.Error
 }
 
+func (w accountWriter) LockUser(ctx context.Context, id string) (biz.User, bool, error) {
+	var row user
+	result := w.tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", id).Limit(1).Find(&row)
+	return row.entity(), result.RowsAffected == 1, result.Error
+}
+
+func (w accountWriter) SetPasswordDigest(ctx context.Context, userID, digest string) error {
+	return w.tx.WithContext(ctx).Model(&user{}).Where("id = ?", userID).
+		Updates(map[string]any{"password_digest": digest, "updated_at": time.Now().UTC()}).Error
+}
+
+func (w accountWriter) RevokeSessions(ctx context.Context, userID, except string) ([]string, error) {
+	if except == "" {
+		return revokeAll(w.tx.WithContext(ctx), userID)
+	}
+	var ids []string
+	err := w.tx.WithContext(ctx).Raw(`UPDATE sessions SET revoked_at=now(), refresh_digest=NULL
+ WHERE user_id=? AND id<>? AND revoked_at IS NULL RETURNING id`, userID, except).Scan(&ids).Error
+	return ids, err
+}
+
 func (w accountWriter) MarkEmailVerified(ctx context.Context, userID string) error {
 	return w.tx.WithContext(ctx).Model(&user{}).Where("id = ?", userID).
 		Updates(map[string]any{"email_verified": true, "updated_at": time.Now().UTC()}).Error
