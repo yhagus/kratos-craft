@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -124,5 +125,44 @@ func TestQuickStart(t *testing.T) {
 		if !strings.Contains(readme, item) {
 			t.Errorf("missing README guidance for %s", item)
 		}
+	}
+}
+
+// Every setting the generated configuration reads is documented in the
+// README and, apart from the mode, which only the process environment sets,
+// in .env.example.
+func TestConfigurationDocumented(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "shop")
+	if out, err := exec.Command(support.BuildInstaller(t), dir, "--yes", "--no-install", "--no-git").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	sources, err := filepath.Glob(filepath.Join(dir, "internal", "conf", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := regexp.MustCompile(`"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)"`)
+	keys := map[string]bool{}
+	for _, source := range sources {
+		if strings.HasSuffix(source, ".pb.go") {
+			continue
+		}
+		for _, match := range key.FindAllStringSubmatch(projectFile(t, dir, filepath.Join("internal", "conf", filepath.Base(source))), -1) {
+			keys[match[1]] = true
+		}
+	}
+	if len(keys) < 40 {
+		t.Fatalf("found only %d settings in internal/conf: %v", len(keys), keys)
+	}
+	readme, example := projectFile(t, dir, "README.md"), projectFile(t, dir, ".env.example")
+	for name := range keys {
+		if !strings.Contains(readme, "`"+name+"`") {
+			t.Errorf("README.md does not document %s", name)
+		}
+		if name != "APP_ENV" && !regexp.MustCompile(`(?m)^(# )?`+name+`=`).MatchString(example) {
+			t.Errorf(".env.example does not list %s", name)
+		}
+	}
+	if !strings.Contains(readme, "## Audit records") || !strings.Contains(readme, "audit_events") {
+		t.Error("README.md does not describe audit records")
 	}
 }
