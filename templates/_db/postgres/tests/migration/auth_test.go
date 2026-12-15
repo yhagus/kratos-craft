@@ -24,7 +24,12 @@ import (
 
 func authHTTP(t *testing.T, base, method, path, body, token string, want int, code string, cookies ...*http.Cookie) ([]byte, []*http.Cookie) {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), method, base+"/api/v1/auth/"+path, strings.NewReader(body))
+	return apiHTTP(t, base, method, "auth/"+path, body, token, want, code, cookies...)
+}
+
+func apiHTTP(t *testing.T, base, method, path, body, token string, want int, code string, cookies ...*http.Cookie) ([]byte, []*http.Cookie) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, base+"/api/v1/"+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +88,7 @@ func testAuth(t *testing.T, base, rpcAddr string, redis tc.Container) (string, [
 	if err != nil || !proto.Equal(view, login.User) {
 		t.Fatalf("RPC profile mismatch: %v", err)
 	}
+	testRoles(t, base, conn, login.AccessToken)
 	second, err := rpc.Login(ctx, &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
 	if err != nil || second.AccessToken == login.AccessToken {
 		t.Fatalf("second login: %v", err)
