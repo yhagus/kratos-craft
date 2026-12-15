@@ -7,9 +7,6 @@ import (
 )
 
 func NewHTTPServer(addr string) *khttp.Server {
-	if addr == "" {
-		addr = ":8000"
-	}
 	srv := khttp.NewServer(khttp.Address(addr))
 	srv.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

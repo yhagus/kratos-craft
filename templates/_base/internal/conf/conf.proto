@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package conf;
+
+option go_package = "internal/conf";
+
+message Config {
+  string app_env = 1;
+  string http_addr = 2;
+  string grpc_addr = 3;
+  string log_level = 4;
+  bool email_verification_enabled = 5;
+  bool csrf_enabled = 6;
+  string jwt_secret = 7;
+  string outbox_encryption_key = 8;
+  string db_password = 9;
+}
