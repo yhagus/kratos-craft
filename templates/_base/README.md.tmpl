@@ -25,6 +25,22 @@ Start the service with `go run ./cmd/server`. In another terminal, run
 Use Ctrl+C to stop the service. Run `make test` (or `go test ./...`) with
 Docker running. Testcontainers starts isolated PostgreSQL and Redis containers for the tests.
 
+## Authentication
+
+Send the seeded email and password as JSON to `POST /api/v1/auth/login`.
+Use `Authorization: Bearer <accessToken>` for `GET /api/v1/auth/me` and
+`POST /api/v1/auth/logout`. Logout ends only that login. HTTP sets an
+HttpOnly refresh cookie and clears it on logout. Use HTTPS in production.
+{{if eq .Transport "both"}}The same login works with AuthService.Login, GetProfile and Logout.
+Send the bearer credential in gRPC authorization metadata and keep the
+refresh token from the response message.
+{{end}}
+Set `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) and
+`SESSION_ABSOLUTE_TTL` (90d) in whole seconds or larger units.
+Each protected request checks Redis and the database. An unavailable
+check returns `SERVICE_UNAVAILABLE`. Declare access on each RPC with
+`(api.policy.v1.access)`. Undeclared operations deny access.
+
 ## Health and caching
 
 Use `/livez` to check the process and `/readyz` to route traffic.

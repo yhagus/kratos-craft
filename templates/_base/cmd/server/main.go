@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-kratos/kratos/v3"
 
+	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
 	"example.com/starter/internal/data"
 	"example.com/starter/internal/server"
@@ -44,8 +45,16 @@ func run(cfg *conf.Config, logger *slog.Logger) error {
 	cache := data.OpenRedis(cfg.RedisAddr)
 	defer cache.Close()
 	health := &service.HealthService{Redis: cache.Ping, Database: pool.PingContext}
-	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, cfg.DocsEnabled)
-	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health)
+	store, err := data.NewStore(pool)
+	if err != nil {
+		return err
+	}
+	auth := &service.AuthService{SecureCookies: cfg.AppEnv == "production", Auth: &biz.AuthUseCase{
+		Store: store, Cache: cache, Secret: []byte(cfg.JwtSecret), RequireVerified: cfg.EmailVerificationEnabled,
+		AccessTTL: time.Duration(cfg.AccessTokenSeconds) * time.Second, RefreshTTL: time.Duration(cfg.RefreshTokenSeconds) * time.Second, AbsoluteTTL: time.Duration(cfg.SessionAbsoluteSeconds) * time.Second,
+	}}
+	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, cfg.DocsEnabled)
+	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth)
 	app := kratos.New(
 		kratos.Name("starter"),
 		kratos.Logger(logger),

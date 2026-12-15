@@ -5,6 +5,8 @@ modules:
   - path: third_party
 lint:
   use: [STANDARD]
+  ignore_only:
+    RPC_RESPONSE_STANDARD_NAME: [api/auth/v1/auth.proto]
   ignore: [internal/conf, third_party]
 breaking:
   use: [FILE]

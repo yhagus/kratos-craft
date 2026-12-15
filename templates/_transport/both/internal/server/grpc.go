@@ -10,11 +10,14 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	authv1 "example.com/starter/api/auth/v1"
 	healthv1 "example.com/starter/api/health/v1"
+	"example.com/starter/internal/service"
 )
 
-func NewGRPCServer(addr string, health healthv1.HealthServiceServer) *grpc.Server {
-	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(rpcErrors, validate))
+func NewGRPCServer(addr string, health healthv1.HealthServiceServer, auth *service.AuthService) *grpc.Server {
+	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(rpcErrors, authorize(auth.Auth), validate))
+	authv1.RegisterAuthServiceServer(srv, auth)
 	healthv1.RegisterHealthServiceServer(srv, health)
 	return srv
 }

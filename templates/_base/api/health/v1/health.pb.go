@@ -7,6 +7,7 @@
 package healthv1
 
 import (
+	_ "example.com/starter/api/policy/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -186,16 +187,16 @@ var File_api_health_v1_health_proto protoreflect.FileDescriptor
 
 const file_api_health_v1_health_proto_rawDesc = "" +
 	"\n" +
-	"\x1aapi/health/v1/health.proto\x12\rapi.health.v1\x1a\x1cgoogle/api/annotations.proto\"\x0e\n" +
+	"\x1aapi/health/v1/health.proto\x12\rapi.health.v1\x1a\x1aapi/policy/v1/policy.proto\x1a\x1cgoogle/api/annotations.proto\"\x0e\n" +
 	"\fCheckRequest\"'\n" +
 	"\rCheckResponse\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\"\r\n" +
 	"\vLiveRequest\"&\n" +
 	"\fLiveResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status2\xc0\x01\n" +
-	"\rHealthService\x12O\n" +
-	"\x04Live\x12\x1a.api.health.v1.LiveRequest\x1a\x1b.api.health.v1.LiveResponse\"\x0e\x82\xd3\xe4\x93\x02\b\x12\x06/livez\x12^\n" +
-	"\x05Check\x12\x1b.api.health.v1.CheckRequest\x1a\x1c.api.health.v1.CheckResponse\"\x1a\x82\xd3\xe4\x93\x02\x14Z\t\x12\a/readyz\x12\a/healthB\x18Z\x16api/health/v1;healthv1b\x06proto3"
+	"\x06status\x18\x01 \x01(\tR\x06status2\xcc\x01\n" +
+	"\rHealthService\x12U\n" +
+	"\x04Live\x12\x1a.api.health.v1.LiveRequest\x1a\x1b.api.health.v1.LiveResponse\"\x14\xca\xf3\x18\x02\b\x01\x82\xd3\xe4\x93\x02\b\x12\x06/livez\x12d\n" +
+	"\x05Check\x12\x1b.api.health.v1.CheckRequest\x1a\x1c.api.health.v1.CheckResponse\" \xca\xf3\x18\x02\b\x01\x82\xd3\xe4\x93\x02\x14Z\t\x12\a/readyz\x12\a/healthB\x18Z\x16api/health/v1;healthv1b\x06proto3"
 
 var (
 	file_api_health_v1_health_proto_rawDescOnce sync.Once
