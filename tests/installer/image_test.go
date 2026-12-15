@@ -28,6 +28,7 @@ var persistence = []struct {
 	container string
 }{
 	{db: "postgres", orm: "gorm", container: "postgres:5432"},
+	{db: "postgres", orm: "sqlc", container: "postgres:5432"},
 }
 
 // Dependencies inside the Compose network, shared by every pairing.

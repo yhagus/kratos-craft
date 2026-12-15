@@ -81,6 +81,15 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 			return options.Project{}, err
 		}
 	}
+	if !answered("orm") {
+		var choices []huh.Option[string]
+		for _, value := range options.ORMs() {
+			choices = append(choices, huh.NewOption(ormLabels[value], value))
+		}
+		if err := run(huh.NewSelect[string]().Title("Database access").Options(choices...).Value(&s.ORM)); err != nil {
+			return options.Project{}, err
+		}
+	}
 	if !answered("dev-env") {
 		var choices []huh.Option[string]
 		for _, value := range options.DevEnvs() {
@@ -127,6 +136,9 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 
 // transportLabels describes each value of options.Transports.
 var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP only"}
+
+// ormLabels describes each value of options.ORMs.
+var ormLabels = map[string]string{"gorm": "GORM", "sqlc": "sqlc (typed SQL queries)"}
 
 // devEnvLabels describes each value of options.DevEnvs.
 var devEnvLabels = map[string]string{"local": "Local Go with Air", "docker": "Docker Compose with Air"}

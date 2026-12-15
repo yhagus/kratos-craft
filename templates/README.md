@@ -6,8 +6,8 @@ project's tidy go.mod back to `_base/go.mod.tmpl` with that module name and
 keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
-Selected directories under `_transport`, `_db`, `_orm`, `_pattern`, `_layout`,
-`_dev` and `_ci` add files relative to their root. For example,
+Selected directories under `_transport`, `_db`, `_orm`, `_pair`, `_pattern`,
+`_layout`, `_dev` and `_ci` add files relative to their root. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
@@ -50,6 +50,22 @@ Compose service, keyed like `environment`, for example
 service adds its address there.
 
 Conflicting contributions fail before publication. Keep manifests secret-free.
+
+## Persistence pairings
+
+`_db/<db>` owns the database: connection (`data.Open`), Goose migrations,
+the `migrate` command and the feature suite. `_orm/<orm>` holds what an
+access option shares across databases, and `_pair/<db>-<orm>` what depends
+on both. Each pairing supplies `data.NewStore(*sql.DB)`, `data.NewUserRepo`
+and the biz ports listed in `cmd/server/main.go`, with the same transaction
+boundaries. For sqlc, `_orm/sqlc` adds `scripts/check-sqlc.sh` and the
+README section; the Makefile adds the pinned `make sqlc` target and its
+generate-check step when `.ORM` is `sqlc`. `_pair/postgres-sqlc` supplies
+`sqlc.yaml` (engine and type overrides), the queries in
+`internal/data/queries`, the committed bindings in `internal/data/sqlcdb`
+and the stores mapping them. Another database adds `_pair/<db>-sqlc` with
+the same paths. After editing its queries, regenerate the bindings with
+`sqlc generate` in a generated project and copy `internal/data/sqlcdb` back.
 
 ## Transports
 

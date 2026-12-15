@@ -1,0 +1,30 @@
+# sqlc compiles the queries in internal/data/queries against the Goose
+# migrations into internal/data/sqlcdb. Run make sqlc after changing either;
+# make generate-check fails when the committed bindings drift.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/data/queries
+    gen:
+      go:
+        package: sqlcdb
+        out: internal/data/sqlcdb
+        sql_package: database/sql
+        initialisms: [id, ip]
+        # Plain Go types keep the data package's mapping to biz types short.
+        overrides:
+          - db_type: uuid
+            go_type: string
+          - db_type: uuid
+            nullable: true
+            go_type: {type: string, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}
+          - db_type: pg_catalog.bool
+            nullable: true
+            go_type: {type: bool, pointer: true}
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}

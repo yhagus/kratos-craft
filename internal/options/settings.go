@@ -32,6 +32,12 @@ func DevEnvs() []string {
 	return []string{"local", "docker"}
 }
 
+// ORMs lists the selectable database access options, the default first:
+// GORM models, or sqlc queries compiled to typed Go.
+func ORMs() []string {
+	return []string{"gorm", "sqlc"}
+}
+
 // Validate rejects selections outside the available choices. Keep unverified
 // layers unavailable until their generated projects work.
 func (s Settings) Validate() error {
@@ -42,7 +48,7 @@ func (s Settings) Validate() error {
 	}{
 		{"transport", s.Transport, Transports()},
 		{"db", s.DB, []string{defaults.DB}},
-		{"orm", s.ORM, []string{defaults.ORM}},
+		{"orm", s.ORM, ORMs()},
 		{"pattern", s.Pattern, []string{defaults.Pattern}},
 		{"layout", s.Layout, []string{defaults.Layout}},
 		{"dev-env", s.DevEnv, DevEnvs()},
