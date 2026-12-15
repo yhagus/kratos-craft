@@ -55,7 +55,7 @@ func Load() (*Config, error) {
 		}
 		return defaults[key]
 	}
-	for _, key := range []string{"JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD"} {
+	for _, key := range []string{"JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD", "SMTP_PASSWORD"} {
 		if _, ok := defaults[key]; ok {
 			return nil, fmt.Errorf("remove %s from configs/config.yaml and supply it via the environment", key)
 		}
@@ -103,7 +103,10 @@ func Load() (*Config, error) {
 	if err := loadSecurity(cfg, lookup); err != nil {
 		return nil, err
 	}
-	for key, addr := range map[string]string{"REDIS_ADDR": cfg.RedisAddr, "DB_ADDR": cfg.DbAddr, "HTTP_ADDR": cfg.HttpAddr, "GRPC_ADDR": cfg.GrpcAddr} {
+	if err := loadMail(cfg, lookup); err != nil {
+		return nil, err
+	}
+	for key, addr := range map[string]string{"REDIS_ADDR": cfg.RedisAddr, "DB_ADDR": cfg.DbAddr, "HTTP_ADDR": cfg.HttpAddr, "GRPC_ADDR": cfg.GrpcAddr, "SMTP_ADDR": cfg.SmtpAddr} {
 		_, port, err := net.SplitHostPort(addr)
 		if err != nil || port == "" {
 			return nil, fmt.Errorf("%s must be a host:port address", key)

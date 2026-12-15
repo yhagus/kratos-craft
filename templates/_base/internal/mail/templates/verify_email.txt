@@ -1,0 +1,7 @@
+Hello {{.Name}},
+
+Confirm your email address by opening this link:
+
+{{.Link}}
+
+The link works once. If you did not create an account, ignore this email.
