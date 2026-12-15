@@ -25,4 +25,8 @@ message Config {
   int32 access_token_seconds = 18;
   int32 refresh_token_seconds = 19;
   int32 session_absolute_seconds = 20;
+
+  // Background processing.
+  int32 worker_concurrency = 21;
+  int32 outbox_dispatch_interval_seconds = 22;
 }

@@ -43,8 +43,11 @@ type Config struct {
 	AccessTokenSeconds       int32                  `protobuf:"varint,18,opt,name=access_token_seconds,json=accessTokenSeconds,proto3" json:"access_token_seconds,omitempty"`
 	RefreshTokenSeconds      int32                  `protobuf:"varint,19,opt,name=refresh_token_seconds,json=refreshTokenSeconds,proto3" json:"refresh_token_seconds,omitempty"`
 	SessionAbsoluteSeconds   int32                  `protobuf:"varint,20,opt,name=session_absolute_seconds,json=sessionAbsoluteSeconds,proto3" json:"session_absolute_seconds,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Background processing.
+	WorkerConcurrency             int32 `protobuf:"varint,21,opt,name=worker_concurrency,json=workerConcurrency,proto3" json:"worker_concurrency,omitempty"`
+	OutboxDispatchIntervalSeconds int32 `protobuf:"varint,22,opt,name=outbox_dispatch_interval_seconds,json=outboxDispatchIntervalSeconds,proto3" json:"outbox_dispatch_interval_seconds,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *Config) Reset() {
@@ -217,11 +220,25 @@ func (x *Config) GetSessionAbsoluteSeconds() int32 {
 	return 0
 }
 
+func (x *Config) GetWorkerConcurrency() int32 {
+	if x != nil {
+		return x.WorkerConcurrency
+	}
+	return 0
+}
+
+func (x *Config) GetOutboxDispatchIntervalSeconds() int32 {
+	if x != nil {
+		return x.OutboxDispatchIntervalSeconds
+	}
+	return 0
+}
+
 var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xf3\x05\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xeb\x06\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -247,7 +264,9 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\x13seed_admin_password\x18\x11 \x01(\tR\x11seedAdminPassword\x120\n" +
 	"\x14access_token_seconds\x18\x12 \x01(\x05R\x12accessTokenSeconds\x122\n" +
 	"\x15refresh_token_seconds\x18\x13 \x01(\x05R\x13refreshTokenSeconds\x128\n" +
-	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSecondsB\x0fZ\rinternal/confb\x06proto3"
+	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSeconds\x12-\n" +
+	"\x12worker_concurrency\x18\x15 \x01(\x05R\x11workerConcurrency\x12G\n" +
+	" outbox_dispatch_interval_seconds\x18\x16 \x01(\x05R\x1doutboxDispatchIntervalSecondsB\x0fZ\rinternal/confb\x06proto3"
 
 var (
 	file_internal_conf_conf_proto_rawDescOnce sync.Once

@@ -11,3 +11,15 @@ services:
       retries: 20
 targets:
   db-seed: go run ./cmd/seed
+sections:
+  workers: |
+    ## Background processing
+
+    `go run ./cmd/server` serves the API and runs background workers in one
+    process. Run `go run ./cmd/server api` and `go run ./cmd/server worker` to
+    scale them separately. Mail requests are committed to the `outbox_events`
+    table with the business change, then a worker hands their IDs to Redis
+    and delivers them, so a Redis outage only delays mail. Keep
+    OUTBOX_ENCRYPTION_KEY stable: pending mail encrypted with an old key is
+    unreadable. Tune WORKER_CONCURRENCY and OUTBOX_DISPATCH_INTERVAL in
+    configs/config.yaml. Finished events are deleted after seven days.
