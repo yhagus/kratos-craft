@@ -1,0 +1,26 @@
+# The feature-first layout moves the shared layer-first packages, with the
+# packages nested in them, into the user feature and renames what the
+# feature name now says. Files any layer adds to these packages follow.
+relocate:
+  internal/biz:
+    dir: internal/user
+    package: user
+    rename: {UserRepo: Repository, UserUsecase: Usecase}
+  internal/data:
+    dir: internal/user/data
+    rename: {NewUserRepo: NewRepository, userRepo: repository}
+  internal/service:
+    dir: internal/user/service
+sections:
+  layout: |
+    ## Layout
+
+    Packages are grouped by feature. The `internal/user` feature owns its
+    domain types, use cases and repository ports directly, such as
+    `user.User`, `user.Repository` and `user.Usecase`. Its `data` subpackage
+    implements the ports, with `data.NewRepository` for `user.Repository`,
+    and its `service` subpackage maps them to the API, as in
+    `service.UserService`. `internal/server` registers the services on each
+    transport and `cmd/server/main.go` wires the feature together explicitly.
+    Where a file already declares `user`, such as a data model, it imports
+    the feature as `biz`.

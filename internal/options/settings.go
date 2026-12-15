@@ -32,6 +32,13 @@ func DevEnvs() []string {
 	return []string{"local", "docker"}
 }
 
+// Layouts lists the selectable package layouts, the default first: packages
+// grouped by layer (biz, data, service), or by feature with the domain in
+// internal/user and its data and service subpackages.
+func Layouts() []string {
+	return []string{"layer", "feature"}
+}
+
 // Pairing is a database with the data access option that reaches it.
 type Pairing struct{ DB, ORM string }
 
@@ -61,7 +68,7 @@ func (s Settings) Validate() error {
 		{"db", s.DB, dbs},
 		{"orm", s.ORM, orms},
 		{"pattern", s.Pattern, []string{defaults.Pattern}},
-		{"layout", s.Layout, []string{defaults.Layout}},
+		{"layout", s.Layout, Layouts()},
 		{"dev-env", s.DevEnv, DevEnvs()},
 		{"ci", s.CI, []string{defaults.CI}},
 	} {
