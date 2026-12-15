@@ -2,10 +2,22 @@ package data
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
+
+// redisLog sends go-redis's internal messages, such as failed pool dials,
+// through the application's default slog logger, so production logs stay JSON.
+type redisLog struct{}
+
+func (redisLog) Printf(ctx context.Context, format string, v ...any) {
+	slog.Default().WarnContext(ctx, fmt.Sprintf(format, v...), "component", "redis")
+}
+
+func init() { redis.SetLogger(redisLog{}) }
 
 type Redis struct{ client *redis.Client }
 
