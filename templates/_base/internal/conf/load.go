@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/joho/godotenv"
@@ -74,6 +75,20 @@ func Load() (*Config, error) {
 		DbPassword:          lookup("DB_PASSWORD"),
 		SeedAdminEmail:      lookup("SEED_ADMIN_EMAIL"),
 		SeedAdminPassword:   lookup("SEED_ADMIN_PASSWORD"),
+	}
+	for key, target := range map[string]*int32{"ACCESS_TOKEN_TTL": &cfg.AccessTokenSeconds, "REFRESH_TOKEN_TTL": &cfg.RefreshTokenSeconds, "SESSION_ABSOLUTE_TTL": &cfg.SessionAbsoluteSeconds} {
+		value := lookup(key)
+		if strings.HasSuffix(value, "d") {
+			days, err := strconv.ParseInt(strings.TrimSuffix(value, "d"), 10, 32)
+			if err == nil {
+				value = fmt.Sprintf("%dh", days*24)
+			}
+		}
+		d, err := time.ParseDuration(value)
+		if err != nil || d < time.Second || d%time.Second != 0 || d/time.Second > 1<<31-1 {
+			return nil, fmt.Errorf("%s must be a positive whole-second duration", key)
+		}
+		*target = int32(d / time.Second)
 	}
 	cfg.DocsEnabled = mode != "production"
 	if value := lookup("DOCS_ENABLED"); value != "" {

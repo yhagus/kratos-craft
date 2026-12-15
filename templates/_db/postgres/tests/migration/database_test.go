@@ -1,6 +1,7 @@
 package migration_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net"
@@ -81,7 +82,7 @@ func TestDatabase(t *testing.T) {
 	}
 	t.Setenv("REDIS_ADDR", redisAddr)
 	t.Setenv("DOCS_ENABLED", "true")
-	checkFreshServer(t, pg, redis)
+	checkServer(t, pg, redis, false)
 	t.Run("explicit cache", func(t *testing.T) {
 		r := data.OpenRedis(redisAddr)
 		defer r.Close()
@@ -99,6 +100,7 @@ func TestDatabase(t *testing.T) {
 	t.Setenv("SEED_ADMIN_EMAIL", " Admin@Example.Test ")
 	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
 	testSeed(t, run)
+	checkServer(t, pg, redis, true)
 
 	t.Run("failed grants roll back role", testRoleTransaction)
 }
@@ -129,7 +131,7 @@ func testRoleTransaction(t *testing.T) {
 	}
 }
 
-func checkFreshServer(t *testing.T, pg, redis tc.Container) {
+func checkServer(t *testing.T, pg, redis tc.Container, seeded bool) {
 	binary := filepath.Join(t.TempDir(), "server.exe")
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -141,14 +143,31 @@ func checkFreshServer(t *testing.T, pg, redis tc.Container) {
 	addr := listener.Addr().String()
 	listener.Close()
 	t.Setenv("HTTP_ADDR", addr)
-	t.Setenv("GRPC_ADDR", "127.0.0.1:0")
+	rpcListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpcAddr := rpcListener.Addr().String()
+	rpcListener.Close()
+	t.Setenv("GRPC_ADDR", rpcAddr)
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary)
+	var logs bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &logs, &logs
+	var secrets []string
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cancel(); cmd.Wait() }()
+	defer func() {
+		cancel()
+		cmd.Wait()
+		for _, secret := range secrets {
+			if secret != "" && strings.Contains(logs.String(), secret) {
+				t.Error("server logged credentials")
+			}
+		}
+	}()
 	docker, err := tc.NewDockerClientWithOpts(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -183,6 +202,10 @@ func checkFreshServer(t *testing.T, pg, redis tc.Container) {
 	}
 	probe(t, "/health", 200)
 	probe(t, "/readyz", 200)
+	var token string
+	if seeded {
+		token, secrets = testAuth(t, "http://"+addr, rpcAddr, redis)
+	}
 	for name, dep := range map[string]tc.Container{"postgres": pg, "redis": redis} {
 		t.Run(name+" outage", func(t *testing.T) {
 			if _, err := docker.ContainerPause(ctx, dep.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
@@ -193,6 +216,10 @@ func checkFreshServer(t *testing.T, pg, redis tc.Container) {
 					t.Fatal(err)
 				}
 			}()
+			if seeded {
+				authHTTP(t, "http://"+addr, "GET", "me", "", token, 503, "SERVICE_UNAVAILABLE")
+				return
+			}
 			probe(t, "/health", 503)
 			probe(t, "/readyz", 503)
 			probe(t, "/livez", 200)

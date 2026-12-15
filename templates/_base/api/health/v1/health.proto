@@ -2,15 +2,18 @@ syntax = "proto3";
 
 package api.health.v1;
 
+import "api/policy/v1/policy.proto";
 import "google/api/annotations.proto";
 
 option go_package = "api/health/v1;healthv1";
 
 service HealthService {
   rpc Live(LiveRequest) returns (LiveResponse) {
+    option (api.policy.v1.access) = {public: true};
     option (google.api.http) = {get: "/livez"};
   }
   rpc Check(CheckRequest) returns (CheckResponse) {
+    option (api.policy.v1.access) = {public: true};
     option (google.api.http) = {get: "/health" additional_bindings: {get: "/readyz"}};
   }
 }

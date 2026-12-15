@@ -40,6 +40,9 @@ type Config struct {
 	RedisAddr                string                 `protobuf:"bytes,15,opt,name=redis_addr,json=redisAddr,proto3" json:"redis_addr,omitempty"`
 	SeedAdminEmail           string                 `protobuf:"bytes,16,opt,name=seed_admin_email,json=seedAdminEmail,proto3" json:"seed_admin_email,omitempty"`
 	SeedAdminPassword        string                 `protobuf:"bytes,17,opt,name=seed_admin_password,json=seedAdminPassword,proto3" json:"seed_admin_password,omitempty"`
+	AccessTokenSeconds       int32                  `protobuf:"varint,18,opt,name=access_token_seconds,json=accessTokenSeconds,proto3" json:"access_token_seconds,omitempty"`
+	RefreshTokenSeconds      int32                  `protobuf:"varint,19,opt,name=refresh_token_seconds,json=refreshTokenSeconds,proto3" json:"refresh_token_seconds,omitempty"`
+	SessionAbsoluteSeconds   int32                  `protobuf:"varint,20,opt,name=session_absolute_seconds,json=sessionAbsoluteSeconds,proto3" json:"session_absolute_seconds,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -193,11 +196,32 @@ func (x *Config) GetSeedAdminPassword() string {
 	return ""
 }
 
+func (x *Config) GetAccessTokenSeconds() int32 {
+	if x != nil {
+		return x.AccessTokenSeconds
+	}
+	return 0
+}
+
+func (x *Config) GetRefreshTokenSeconds() int32 {
+	if x != nil {
+		return x.RefreshTokenSeconds
+	}
+	return 0
+}
+
+func (x *Config) GetSessionAbsoluteSeconds() int32 {
+	if x != nil {
+		return x.SessionAbsoluteSeconds
+	}
+	return 0
+}
+
 var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xd3\x04\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xf3\x05\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -220,7 +244,10 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
 	"redis_addr\x18\x0f \x01(\tR\tredisAddr\x12(\n" +
 	"\x10seed_admin_email\x18\x10 \x01(\tR\x0eseedAdminEmail\x12.\n" +
-	"\x13seed_admin_password\x18\x11 \x01(\tR\x11seedAdminPasswordB\x0fZ\rinternal/confb\x06proto3"
+	"\x13seed_admin_password\x18\x11 \x01(\tR\x11seedAdminPassword\x120\n" +
+	"\x14access_token_seconds\x18\x12 \x01(\x05R\x12accessTokenSeconds\x122\n" +
+	"\x15refresh_token_seconds\x18\x13 \x01(\x05R\x13refreshTokenSeconds\x128\n" +
+	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSecondsB\x0fZ\rinternal/confb\x06proto3"
 
 var (
 	file_internal_conf_conf_proto_rawDescOnce sync.Once

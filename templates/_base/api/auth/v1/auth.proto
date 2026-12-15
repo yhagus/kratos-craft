@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package api.auth.v1;
+
+import "api/policy/v1/policy.proto";
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "api/auth/v1;authv1";
+
+service AuthService {
+  rpc Login(LoginRequest) returns (LoginResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/login" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc GetProfile(GetProfileRequest) returns (UserView) {
+    option (google.api.http) = {get: "/api/v1/auth/me"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/logout" body: "*"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+}
+
+message LoginRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+  string password = 2 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+}
+
+message LoginResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+  int32 expires_in = 3;
+  string token_type = 4;
+  UserView user = 5;
+}
+
+message UserView {
+  message Role {
+    string id = 1;
+    string name = 2;
+  }
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  bool email_verified = 4;
+  repeated Role roles = 5;
+  repeated string permissions = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message LogoutRequest {}
+message LogoutResponse {}
+message GetProfileRequest {}

@@ -8,17 +8,20 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	authv1 "example.com/starter/api/auth/v1"
 	healthv1 "example.com/starter/api/health/v1"
 	"example.com/starter/internal/biz"
+	"example.com/starter/internal/service"
 )
 
-func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, docsEnabled bool) *khttp.Server {
+func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *service.AuthService, docsEnabled bool) *khttp.Server {
 	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.Failure("NOT_FOUND")) })
 	srv := khttp.NewServer(
-		khttp.Address(addr), khttp.Middleware(validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
+		khttp.Address(addr), khttp.Middleware(authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
 		khttp.RequestDecoder(decodeBody), khttp.RequestVarsDecoder(decodeVars), khttp.RequestQueryDecoder(decodeQuery),
 		khttp.NotFoundHandler(missing), khttp.MethodNotAllowedHandler(missing),
 	)
+	authv1.RegisterAuthServiceHTTPServer(srv, auth)
 	healthv1.RegisterHealthServiceHTTPServer(srv, health)
 	if docsEnabled {
 		registerDocs(srv)
@@ -27,6 +30,11 @@ func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, docsEna
 }
 
 func encodeResponse(w http.ResponseWriter, _ *http.Request, value any) error {
+	if _, ok := value.(*authv1.LogoutResponse); ok {
+		w.WriteHeader(http.StatusNoContent)
+		_, err := w.Write(nil)
+		return err
+	}
 	msg := value.(proto.Message)
 	data, err := (protojson.MarshalOptions{EmitUnpopulated: true}).Marshal(msg)
 	if err != nil {
