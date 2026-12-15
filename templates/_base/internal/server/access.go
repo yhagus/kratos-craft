@@ -26,7 +26,7 @@ func operationPolicy(operation string) *policy.Access {
 	return access
 }
 
-func authorize(auth *biz.AuthUseCase) middleware.Middleware {
+func authorize(auth *biz.AuthUsecase) middleware.Middleware {
 	return func(next middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (any, error) {
 			tr, _ := transport.FromServerContext(ctx)
@@ -44,7 +44,7 @@ func authorize(auth *biz.AuthUseCase) middleware.Middleware {
 			}
 			ctx = service.WithIdentity(ctx, id)
 			if !access.GetAuthenticated() && (access.GetPermission() == "" || !slices.Contains(id.Profile.Permissions, access.GetPermission())) {
-				err := biz.Failure("AUTH_FORBIDDEN")
+				err := biz.Forbidden
 				auth.Audit.Result(ctx, biz.AuditEvent{Action: biz.AuditAccessDenied, Details: map[string]any{"operation": tr.Operation()}}, err)
 				return nil, err
 			}

@@ -14,9 +14,6 @@ const (
 	PurposePasswordReset     TokenPurpose = "password_reset"
 )
 
-// InvalidToken rejects unknown, expired and already used single-use tokens.
-const InvalidToken Failure = "AUTH_INVALID_TOKEN"
-
 // OneTimeToken is the stored form of a single-use token: only its SHA-256
 // digest, never the token itself.
 type OneTimeToken struct {

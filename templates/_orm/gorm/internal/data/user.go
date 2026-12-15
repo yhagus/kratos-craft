@@ -11,12 +11,8 @@ import (
 	"example.com/starter/internal/biz"
 )
 
-type userRepo struct{ *Store }
-
-func NewUserRepo(s *Store) biz.UserRepo { return userRepo{s} }
-
-func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
-	db := r.db.WithContext(ctx).Model(&user{})
+func (s *Store) ListUsers(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
+	db := s.db.WithContext(ctx).Model(&user{})
 	if search != "" {
 		db = db.Where("POSITION(LOWER(?) IN LOWER(email)) > 0 OR POSITION(LOWER(?) IN LOWER(name)) > 0", search, search)
 	}
@@ -28,7 +24,7 @@ func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([
 	if err := db.Omit("password_digest").Order("email").Limit(limit).Offset(offset).Find(&users).Error; err != nil {
 		return nil, 0, err
 	}
-	profiles, err := loadProfiles(r.db.WithContext(ctx), users)
+	profiles, err := loadProfiles(s.db.WithContext(ctx), users)
 	return profiles, count, err
 }
 
@@ -65,10 +61,10 @@ func loadProfiles(db *gorm.DB, users []user) ([]biz.Profile, error) {
 
 func userError(err error) error {
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return biz.Failure("USER_EMAIL_TAKEN")
+		return biz.EmailTaken
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return biz.Failure("NOT_FOUND")
+		return biz.NotFound
 	}
 	return err
 }
@@ -90,9 +86,9 @@ func replaceRoles(tx *gorm.DB, id string, roles []string) error {
 	return nil
 }
 
-func (r userRepo) Create(ctx context.Context, u biz.User, roles []string) (biz.Profile, error) {
+func (s *Store) CreateUser(ctx context.Context, u biz.User, roles []string) (biz.Profile, error) {
 	var profile biz.Profile
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		row := user{ID: u.ID, Name: u.Name, Email: u.Email, PasswordDigest: u.PasswordDigest, EmailVerified: u.EmailVerified}
 		if err := tx.Create(&row).Error; err != nil {
 			return userError(err)
@@ -111,10 +107,10 @@ func revokeAll(tx *gorm.DB, id string) ([]string, error) {
 	return revokeSessions(tx, "user_id = ?", id)
 }
 
-func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {
+func (s *Store) UpdateUser(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {
 	var profile biz.Profile
 	var revoked []string
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		changes := map[string]any{"updated_at": time.Now().UTC()}
 		if p.Email != nil {
 			changes["email"] = *p.Email
@@ -133,7 +129,7 @@ func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.P
 			return userError(result.Error)
 		}
 		if result.RowsAffected == 0 {
-			return biz.Failure("NOT_FOUND")
+			return biz.NotFound
 		}
 		if p.RoleIDs != nil {
 			if err := replaceRoles(tx, id, *p.RoleIDs); err != nil {
@@ -153,9 +149,9 @@ func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.P
 	return profile, revoked, err
 }
 
-func (r userRepo) Delete(ctx context.Context, id string) ([]string, error) {
+func (s *Store) DeleteUser(ctx context.Context, id string) ([]string, error) {
 	var ids []string
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row user
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", id).Take(&row).Error; err != nil {
 			return userError(err)

@@ -104,7 +104,7 @@ func TestMail(t *testing.T) {
 
 	t.Run("superseded link is never sent", func(t *testing.T) {
 		sender := newSender(s, linkCheck(func(kind, token string) bool { return token != "old-token" }))
-		w := &biz.OutboxWorker{Store: s.store, Outbox: s.outbox, Sender: sender, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+		w := &biz.OutboxWorker{Repo: s.store, Outbox: s.outbox, Sender: sender, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 		worker.kill(t) // Deliver in this test so the process cannot race the checked sender.
 		stale := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: "old-token"}, expires))
 		current := s.recordMail(t, biz.NewMail(biz.MailVerifyEmail, biz.MailPayload{To: recipient, Name: "Ada", Token: "new-token"}, expires))

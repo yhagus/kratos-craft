@@ -8,6 +8,6 @@ import (
 
 // createRole creates a role through the pattern's write path, so the shared
 // suite can check its transaction without a running server.
-func createRole(ctx context.Context, store biz.RoleStore, name string, permissions []string) (biz.Role, error) {
-	return biz.RoleUseCase{Store: store}.Create(ctx, name, "", permissions)
+func createRole(ctx context.Context, store biz.RoleRepo, name string, permissions []string) (biz.Role, error) {
+	return biz.RoleUsecase{Repo: store}.Create(ctx, name, "", permissions)
 }

@@ -10,11 +10,11 @@ type RoleCommands struct {
 }
 
 // NewRoleCommands builds the role command handlers on one store.
-func NewRoleCommands(store RoleStore, audit *Auditor) RoleCommands {
+func NewRoleCommands(store RoleRepo, audit *Auditor) RoleCommands {
 	return RoleCommands{
-		Create: CreateRoleHandler{Store: store, Audit: audit},
-		Update: UpdateRoleHandler{Store: store, Audit: audit},
-		Delete: DeleteRoleHandler{Store: store, Audit: audit},
+		Create: CreateRoleHandler{Repo: store, Audit: audit},
+		Update: UpdateRoleHandler{Repo: store, Audit: audit},
+		Delete: DeleteRoleHandler{Repo: store, Audit: audit},
 	}
 }
 
@@ -26,7 +26,7 @@ type CreateRole struct {
 
 // CreateRoleHandler creates roles.
 type CreateRoleHandler struct {
-	Store RoleStore
+	Repo  RoleRepo
 	Audit *Auditor
 }
 
@@ -41,7 +41,7 @@ func (h CreateRoleHandler) Handle(ctx context.Context, cmd CreateRole) (_ Role, 
 		return Role{}, err
 	}
 	event.TargetID = role.ID
-	return insertRole(ctx, h.Store, role)
+	return insertRole(ctx, h.Repo, role)
 }
 
 // UpdateRole asks to change the fields Patch sets on the role with ID.
@@ -52,7 +52,7 @@ type UpdateRole struct {
 
 // UpdateRoleHandler updates roles.
 type UpdateRoleHandler struct {
-	Store RoleStore
+	Repo  RoleRepo
 	Audit *Auditor
 }
 
@@ -61,7 +61,7 @@ type UpdateRoleHandler struct {
 func (h UpdateRoleHandler) Handle(ctx context.Context, cmd UpdateRole) (_ Role, err error) {
 	event := AuditEvent{Action: AuditRoleUpdate, TargetType: TargetRole, TargetID: cmd.ID, Details: rolePatchDetails(cmd.Patch)}
 	defer func() { h.Audit.Result(ctx, event, err) }()
-	return updateRole(ctx, h.Store, cmd.ID, cmd.Patch)
+	return updateRole(ctx, h.Repo, cmd.ID, cmd.Patch)
 }
 
 // DeleteRole asks to delete the role with ID.
@@ -69,7 +69,7 @@ type DeleteRole struct{ ID string }
 
 // DeleteRoleHandler deletes roles.
 type DeleteRoleHandler struct {
-	Store RoleStore
+	Repo  RoleRepo
 	Audit *Auditor
 }
 
@@ -77,5 +77,5 @@ type DeleteRoleHandler struct {
 func (h DeleteRoleHandler) Handle(ctx context.Context, cmd DeleteRole) (err error) {
 	event := AuditEvent{Action: AuditRoleDelete, TargetType: TargetRole, TargetID: cmd.ID}
 	defer func() { h.Audit.Result(ctx, event, err) }()
-	return deleteRole(ctx, h.Store, cmd.ID)
+	return deleteRole(ctx, h.Repo, cmd.ID)
 }

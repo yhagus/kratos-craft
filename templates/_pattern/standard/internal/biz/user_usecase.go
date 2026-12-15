@@ -7,7 +7,7 @@ import (
 
 type UserUsecase struct {
 	Repo  UserRepo
-	Auth  *AuthUseCase
+	Auth  *AuthUsecase
 	Audit *Auditor
 }
 
@@ -19,7 +19,7 @@ func (uc UserUsecase) Create(ctx context.Context, u User, password string, roles
 	if err != nil {
 		return Profile{}, err
 	}
-	return uc.Repo.Create(ctx, u, roles)
+	return uc.Repo.CreateUser(ctx, u, roles)
 }
 
 func (uc UserUsecase) Update(ctx context.Context, id string, patch UserPatch, password *string) (_ Profile, err error) {
@@ -28,7 +28,7 @@ func (uc UserUsecase) Update(ctx context.Context, id string, patch UserPatch, pa
 	if err := hashPatchPassword(&patch, password); err != nil {
 		return Profile{}, err
 	}
-	p, ids, err := uc.Repo.Update(ctx, id, patch)
+	p, ids, err := uc.Repo.UpdateUser(ctx, id, patch)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -41,7 +41,7 @@ func (uc UserUsecase) Delete(ctx context.Context, actor, id string) (err error) 
 	if strings.EqualFold(actor, id) {
 		return CannotDeleteSelf
 	}
-	ids, err := uc.Repo.Delete(ctx, id)
+	ids, err := uc.Repo.DeleteUser(ctx, id)
 	if err != nil {
 		return err
 	}

@@ -55,14 +55,14 @@ func (s *Store) Roles(ctx context.Context, id string) ([]biz.Role, error) {
 		}
 	}
 	if id != "" && len(roles) == 0 {
-		return nil, biz.Failure("NOT_FOUND")
+		return nil, biz.NotFound
 	}
 	return roles, nil
 }
 
 func roleWriteError(err error) error {
 	if uniqueViolation(err) {
-		return biz.Failure("ROLE_NAME_TAKEN")
+		return biz.RoleNameTaken
 	}
 	return err
 }

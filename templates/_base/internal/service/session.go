@@ -12,7 +12,7 @@ import (
 
 type SessionService struct {
 	v1.UnimplementedSessionServiceServer
-	Auth *biz.AuthUseCase
+	Auth *biz.AuthUsecase
 }
 
 func sessionViews(sessions []biz.Session, current string) []*v1.SessionView {
@@ -54,7 +54,7 @@ func (s *SessionService) RevokeOtherSessions(ctx context.Context, _ *v1.RevokeOt
 }
 
 func (s *SessionService) ListUserSessions(ctx context.Context, in *v1.ListUserSessionsRequest) (*v1.ListUserSessionsResponse, error) {
-	if _, err := s.Auth.Store.Profile(ctx, in.Id); err != nil {
+	if _, err := s.Auth.Repo.Profile(ctx, in.Id); err != nil {
 		return nil, err
 	}
 	sessions, err := s.Auth.Sessions(ctx, in.Id)

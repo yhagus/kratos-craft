@@ -19,7 +19,7 @@ import (
 // guard's browser controls.
 func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard, observer Observer) *khttp.Server {
 	health, auth, roles := services.Health, services.Auth, services.Roles
-	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.Failure("NOT_FOUND")) })
+	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.NotFound) })
 	srv := khttp.NewServer(
 		khttp.Address(addr), khttp.Filter(append([]khttp.FilterFunc{observer.http}, guard.filters()...)...), khttp.Middleware(observer.operation, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
 		khttp.RequestDecoder(decodeBody), khttp.RequestVarsDecoder(decodeVars), khttp.RequestQueryDecoder(decodeQuery),

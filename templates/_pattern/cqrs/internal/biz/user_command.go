@@ -15,7 +15,7 @@ type UserCommands struct {
 // NewUserCommands builds the user command handlers on one repository.
 // Handlers that change a user's password, roles or existence end the
 // affected sessions through auth.
-func NewUserCommands(repo UserRepo, auth *AuthUseCase, audit *Auditor) UserCommands {
+func NewUserCommands(repo UserRepo, auth *AuthUsecase, audit *Auditor) UserCommands {
 	return UserCommands{
 		Create: CreateUserHandler{Repo: repo, Audit: audit},
 		Update: UpdateUserHandler{Repo: repo, Auth: auth, Audit: audit},
@@ -46,7 +46,7 @@ func (h CreateUserHandler) Handle(ctx context.Context, cmd CreateUser) (_ Profil
 	if err != nil {
 		return Profile{}, err
 	}
-	return h.Repo.Create(ctx, u, cmd.RoleIDs)
+	return h.Repo.CreateUser(ctx, u, cmd.RoleIDs)
 }
 
 // UpdateUser asks to change the fields Patch sets on the user with ID, and
@@ -60,7 +60,7 @@ type UpdateUser struct {
 // UpdateUserHandler updates users.
 type UpdateUserHandler struct {
 	Repo  UserRepo
-	Auth  *AuthUseCase
+	Auth  *AuthUsecase
 	Audit *Auditor
 }
 
@@ -73,7 +73,7 @@ func (h UpdateUserHandler) Handle(ctx context.Context, cmd UpdateUser) (_ Profil
 	if err := hashPatchPassword(&patch, cmd.Password); err != nil {
 		return Profile{}, err
 	}
-	p, ids, err := h.Repo.Update(ctx, cmd.ID, patch)
+	p, ids, err := h.Repo.UpdateUser(ctx, cmd.ID, patch)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -88,7 +88,7 @@ type DeleteUser struct {
 // DeleteUserHandler deletes users.
 type DeleteUserHandler struct {
 	Repo  UserRepo
-	Auth  *AuthUseCase
+	Auth  *AuthUsecase
 	Audit *Auditor
 }
 
@@ -100,7 +100,7 @@ func (h DeleteUserHandler) Handle(ctx context.Context, cmd DeleteUser) (err erro
 	if strings.EqualFold(cmd.ActorID, cmd.ID) {
 		return CannotDeleteSelf
 	}
-	ids, err := h.Repo.Delete(ctx, cmd.ID)
+	ids, err := h.Repo.DeleteUser(ctx, cmd.ID)
 	if err != nil {
 		return err
 	}

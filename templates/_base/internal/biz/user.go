@@ -7,17 +7,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	UnknownRole      Failure = "UNKNOWN_ROLE"
-	CannotDeleteSelf Failure = "USER_CANNOT_DELETE_SELF"
-)
-
 type UserRepo interface {
 	Profile(context.Context, string) (Profile, error)
-	List(context.Context, string, int, int) ([]Profile, int64, error)
-	Create(context.Context, User, []string) (Profile, error)
-	Update(context.Context, string, UserPatch) (Profile, []string, error)
-	Delete(context.Context, string) ([]string, error)
+	ListUsers(context.Context, string, int, int) ([]Profile, int64, error)
+	CreateUser(context.Context, User, []string) (Profile, error)
+	UpdateUser(context.Context, string, UserPatch) (Profile, []string, error)
+	DeleteUser(context.Context, string) ([]string, error)
 }
 
 type UserPatch struct {
@@ -57,7 +52,7 @@ func hashPatchPassword(patch *UserPatch, password *string) error {
 
 // denySessions ends the sessions with the given IDs, as after a user's
 // password or roles change or the user is deleted.
-func denySessions(ctx context.Context, auth *AuthUseCase, ids []string) error {
+func denySessions(ctx context.Context, auth *AuthUsecase, ids []string) error {
 	for _, id := range ids {
 		if err := auth.Deny(ctx, id); err != nil {
 			return err

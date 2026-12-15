@@ -12,8 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const Unauthenticated Failure = "AUTH_UNAUTHENTICATED"
-
 type Profile struct {
 	User
 	Roles       []Role
@@ -33,7 +31,7 @@ type Identity struct {
 	Profile   Profile
 }
 
-type AuthStore interface {
+type AuthRepo interface {
 	Sessions(context.Context, string) ([]Session, error)
 	RotateRefresh(context.Context, []byte, func(*Session) error) (revokedID string, err error)
 	Credentials(context.Context, string) (User, error)
@@ -44,8 +42,8 @@ type AuthStore interface {
 	RevokeOtherSessions(context.Context, string, string) ([]string, error)
 }
 
-type AuthUseCase struct {
-	Store                              AuthStore
+type AuthUsecase struct {
+	Repo                               AuthRepo
 	Cache                              Cache
 	Secret                             []byte
 	AccessTTL, RefreshTTL, AbsoluteTTL time.Duration
@@ -67,13 +65,13 @@ func NewOpaqueToken() (string, []byte) {
 }
 
 // Login checks credentials and opens a session, auditing the outcome.
-func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip string) (_ Profile, _ Tokens, err error) {
+func (uc *AuthUsecase) Login(ctx context.Context, email, password, agent, ip string) (_ Profile, _ Tokens, err error) {
 	event := AuditEvent{Action: AuditLogin}
 	defer func() { uc.Audit.Result(ctx, event, err) }()
 	if len(uc.Secret) < 32 {
 		return Profile{}, Tokens{}, Unavailable
 	}
-	user, err := uc.Store.Credentials(ctx, NormalizeEmail(email))
+	user, err := uc.Repo.Credentials(ctx, NormalizeEmail(email))
 	if err != nil {
 		return Profile{}, Tokens{}, Unavailable
 	}
@@ -91,12 +89,12 @@ func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip str
 		return Profile{}, Tokens{}, err
 	}
 	if !valid {
-		return Profile{}, Tokens{}, Failure("AUTH_INVALID_CREDENTIALS")
+		return Profile{}, Tokens{}, InvalidCredentials
 	}
 	if uc.RequireVerified && !user.EmailVerified {
-		return Profile{}, Tokens{}, Failure("AUTH_EMAIL_NOT_VERIFIED")
+		return Profile{}, Tokens{}, EmailNotVerified
 	}
-	profile, err := uc.Store.Profile(ctx, user.ID)
+	profile, err := uc.Repo.Profile(ctx, user.ID)
 	if err != nil {
 		return Profile{}, Tokens{}, Unavailable
 	}
@@ -118,12 +116,12 @@ func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip str
 	if err != nil {
 		return Profile{}, Tokens{}, err
 	}
-	created, err := uc.Store.CreateSession(ctx, session, user)
+	created, err := uc.Repo.CreateSession(ctx, session, user)
 	if err != nil {
 		return Profile{}, Tokens{}, Unavailable
 	}
 	if !created {
-		return Profile{}, Tokens{}, Failure("AUTH_INVALID_CREDENTIALS")
+		return Profile{}, Tokens{}, InvalidCredentials
 	}
 	event.ActorID, event.SessionID = user.ID, session.ID
 	return profile, tokens, nil
@@ -134,7 +132,7 @@ type accessClaims struct {
 	SessionID string `json:"sid"`
 }
 
-func (uc *AuthUseCase) IssueTokens(s Session, refresh string, now time.Time) (Tokens, error) {
+func (uc *AuthUsecase) IssueTokens(s Session, refresh string, now time.Time) (Tokens, error) {
 	if len(uc.Secret) < 32 {
 		return Tokens{}, Unavailable
 	}
@@ -145,7 +143,7 @@ func (uc *AuthUseCase) IssueTokens(s Session, refresh string, now time.Time) (To
 
 const revokedPrefix = "auth:revoked-session:"
 
-func (uc *AuthUseCase) Authenticate(ctx context.Context, raw string) (Identity, error) {
+func (uc *AuthUsecase) Authenticate(ctx context.Context, raw string) (Identity, error) {
 	if len(uc.Secret) < 32 {
 		return Identity{}, Unavailable
 	}
@@ -162,14 +160,14 @@ func (uc *AuthUseCase) Authenticate(ctx context.Context, raw string) (Identity, 
 	if revoked {
 		return Identity{}, Unauthenticated
 	}
-	active, err := uc.Store.ActiveSession(ctx, claims.Subject, claims.SessionID)
+	active, err := uc.Repo.ActiveSession(ctx, claims.Subject, claims.SessionID)
 	if err != nil {
 		return Identity{}, Unavailable
 	}
 	if !active {
 		return Identity{}, Unauthenticated
 	}
-	profile, err := uc.Store.Profile(ctx, claims.Subject)
+	profile, err := uc.Repo.Profile(ctx, claims.Subject)
 	if err != nil {
 		return Identity{}, Unavailable
 	}
@@ -177,31 +175,29 @@ func (uc *AuthUseCase) Authenticate(ctx context.Context, raw string) (Identity, 
 }
 
 // Revoke ends the user's session sid, auditing the outcome.
-func (uc *AuthUseCase) Revoke(ctx context.Context, userID, sid string) (err error) {
+func (uc *AuthUsecase) Revoke(ctx context.Context, userID, sid string) (err error) {
 	event := AuditEvent{Action: AuditSessionRevoke, TargetType: TargetSession, TargetID: sid, Details: map[string]any{"user_id": userID}}
 	defer func() { uc.Audit.Result(ctx, event, err) }()
-	found, err := uc.Store.RevokeSession(ctx, userID, sid)
+	found, err := uc.Repo.RevokeSession(ctx, userID, sid)
 	if err != nil {
 		return Unavailable
 	}
 	if !found {
-		return Failure("NOT_FOUND")
+		return NotFound
 	}
 	return uc.Deny(ctx, sid)
 }
 
-func (uc *AuthUseCase) Deny(ctx context.Context, sid string) error {
+func (uc *AuthUsecase) Deny(ctx context.Context, sid string) error {
 	if err := uc.Cache.Set(ctx, revokedPrefix+sid, []byte("1"), uc.AccessTTL); err != nil {
 		return Unavailable
 	}
 	return nil
 }
 
-const InvalidRefresh Failure = "AUTH_INVALID_REFRESH_TOKEN"
-
 // Refresh rotates a refresh token. Reusing a spent token revokes its
 // session. The outcome is audited, reuse as AuditRefreshReuse.
-func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (_ Tokens, err error) {
+func (uc *AuthUsecase) Refresh(ctx context.Context, raw string) (_ Tokens, err error) {
 	event := AuditEvent{Action: AuditRefresh}
 	defer func() { uc.Audit.Result(ctx, event, err) }()
 	if raw == "" {
@@ -209,7 +205,7 @@ func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (_ Tokens, err e
 	}
 	digest := sha256.Sum256([]byte(raw))
 	var issued Tokens
-	revoked, err := uc.Store.RotateRefresh(ctx, digest[:], func(s *Session) error {
+	revoked, err := uc.Repo.RotateRefresh(ctx, digest[:], func(s *Session) error {
 		now := time.Now().UTC()
 		capAt := s.CreatedAt.Add(uc.AbsoluteTTL)
 		if !now.Before(s.ExpiresAt) || !now.Before(capAt) {
@@ -245,8 +241,8 @@ func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (_ Tokens, err e
 	return issued, nil
 }
 
-func (uc *AuthUseCase) Sessions(ctx context.Context, userID string) ([]Session, error) {
-	sessions, err := uc.Store.Sessions(ctx, userID)
+func (uc *AuthUsecase) Sessions(ctx context.Context, userID string) ([]Session, error) {
+	sessions, err := uc.Repo.Sessions(ctx, userID)
 	if err != nil {
 		return nil, Unavailable
 	}
@@ -255,10 +251,10 @@ func (uc *AuthUseCase) Sessions(ctx context.Context, userID string) ([]Session, 
 
 // RevokeOthers ends every session of the current user but the current one,
 // auditing the outcome.
-func (uc *AuthUseCase) RevokeOthers(ctx context.Context, current Identity) (err error) {
+func (uc *AuthUsecase) RevokeOthers(ctx context.Context, current Identity) (err error) {
 	event := AuditEvent{Action: AuditSessionRevokeOthers, TargetType: TargetUser, TargetID: current.Profile.ID}
 	defer func() { uc.Audit.Result(ctx, event, err) }()
-	ids, err := uc.Store.RevokeOtherSessions(ctx, current.Profile.ID, current.SessionID)
+	ids, err := uc.Repo.RevokeOtherSessions(ctx, current.Profile.ID, current.SessionID)
 	if err != nil {
 		return Unavailable
 	}

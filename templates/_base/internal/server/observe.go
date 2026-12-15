@@ -131,7 +131,7 @@ func (o Observer) metrics() http.Handler {
 	metrics := o.Metrics.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !o.scrapeAllowed(r) {
-			encodeError(w, r, biz.Failure("AUTH_FORBIDDEN"))
+			encodeError(w, r, biz.Forbidden)
 			return
 		}
 		metrics.ServeHTTP(w, r)

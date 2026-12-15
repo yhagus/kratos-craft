@@ -26,15 +26,10 @@ type RoleWriter interface {
 	Grant(context.Context, string, []string) error
 }
 
-type RoleStore interface {
+type RoleRepo interface {
 	Roles(context.Context, string) ([]Role, error)
 	WithRoleTransaction(context.Context, func(RoleWriter) error) error
 }
-
-const (
-	UnknownPermission Failure = "UNKNOWN_PERMISSION"
-	RoleProtected     Failure = "ROLE_PROTECTED"
-)
 
 func validateGrants(grants []string) error {
 	catalog := Permissions()
@@ -66,8 +61,8 @@ func newRole(name, description string, permissions []string) (Role, error) {
 
 // insertRole stores role with its grants in one transaction and returns it
 // as saved.
-func insertRole(ctx context.Context, store RoleStore, role Role) (Role, error) {
-	err := store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+func insertRole(ctx context.Context, repo RoleRepo, role Role) (Role, error) {
+	err := repo.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		if err := tx.InsertRole(ctx, role); err != nil {
 			return err
 		}
@@ -87,14 +82,14 @@ func insertRole(ctx context.Context, store RoleStore, role Role) (Role, error) {
 // updateRole applies patch to the role with the given ID in one
 // transaction. System roles keep their names, and the admin role keeps
 // every permission.
-func updateRole(ctx context.Context, store RoleStore, id string, patch RolePatch) (Role, error) {
+func updateRole(ctx context.Context, repo RoleRepo, id string, patch RolePatch) (Role, error) {
 	if patch.Permissions != nil {
 		if err := validateGrants(*patch.Permissions); err != nil {
 			return Role{}, err
 		}
 	}
 	var saved Role
-	err := store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+	err := repo.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		r, err := tx.LockedRole(id)
 		if err != nil {
 			return err
@@ -127,8 +122,8 @@ func updateRole(ctx context.Context, store RoleStore, id string, patch RolePatch
 }
 
 // deleteRole removes the role with the given ID unless it is a system role.
-func deleteRole(ctx context.Context, store RoleStore, id string) error {
-	return store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+func deleteRole(ctx context.Context, repo RoleRepo, id string) error {
+	return repo.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		r, err := tx.LockedRole(id)
 		if err != nil {
 			return err

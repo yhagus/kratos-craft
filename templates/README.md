@@ -67,10 +67,13 @@ Conflicting contributions fail before publication. Keep manifests secret-free.
 ## Layouts
 
 `_layout/layer` keeps the shared sources as written, with Kratos names such
-as `biz.UserRepo`, `biz.UserUsecase` and `data.NewUserRepo`. `_layout/feature`
-relocates `internal/biz` to the `internal/user` feature package, renaming those
-to `user.Repository`, `user.Usecase` and `data.NewRepository`, with `data` and
-`service` subpackages beneath it. Each layout adds its README section. A new
+as `biz.UserRepo` and `biz.UserUsecase`. Every business port is named
+`<Name>Repo` and every use case `<Name>Usecase` (`biz.RoleRepo`,
+`biz.AuthUsecase`), and `data.Store` implements every port. `_layout/feature`
+relocates `internal/biz` to the `internal/user` feature package, renaming the
+user ones to `user.Repository` and `user.Usecase`, with `data` and `service`
+subpackages beneath it. A type rename in the shared sources needs the matching
+rename rule in `_layout/feature`. Each layout adds its README section. A new
 package that belongs to the feature needs a rule in `_layout/feature`; a new
 file in a relocated package needs nothing.
 
