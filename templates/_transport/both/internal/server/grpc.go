@@ -18,6 +18,7 @@ import (
 func NewGRPCServer(addr string, health healthv1.HealthServiceServer, auth *service.AuthService) *grpc.Server {
 	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(rpcErrors, authorize(auth.Auth), validate))
 	authv1.RegisterAuthServiceServer(srv, auth)
+	authv1.RegisterSessionServiceServer(srv, &service.SessionService{Auth: auth.Auth})
 	healthv1.RegisterHealthServiceServer(srv, health)
 	return srv
 }

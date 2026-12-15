@@ -74,3 +74,18 @@ func (s *AuthService) Logout(ctx context.Context, _ *v1.LogoutRequest) (*v1.Logo
 	s.refreshCookie(ctx, "", -1)
 	return &v1.LogoutResponse{}, nil
 }
+
+func (s *AuthService) Refresh(ctx context.Context, in *v1.RefreshRequest) (*v1.TokenPair, error) {
+	raw := in.GetRefreshToken()
+	if r, ok := khttp.RequestFromServerContext(ctx); ok && in.RefreshToken == nil {
+		if c, err := r.Cookie("refresh_token"); err == nil {
+			raw = c.Value
+		}
+	}
+	tokens, err := s.Auth.Refresh(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	s.refreshCookie(ctx, tokens.Refresh, tokens.RefreshSeconds)
+	return &v1.TokenPair{AccessToken: tokens.Access, RefreshToken: tokens.Refresh, ExpiresIn: int32(tokens.AccessSeconds), TokenType: "Bearer"}, nil
+}
