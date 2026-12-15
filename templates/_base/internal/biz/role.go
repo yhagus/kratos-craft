@@ -31,9 +31,14 @@ type RoleStore interface {
 	WithRoleTransaction(context.Context, func(RoleWriter) error) error
 }
 
-type RoleUseCase struct{ Store RoleStore }
+type RoleUseCase struct {
+	Store RoleStore
+	Audit *Auditor
+}
 
-func (uc RoleUseCase) Create(ctx context.Context, name, description string, permissions []string) (Role, error) {
+func (uc RoleUseCase) Create(ctx context.Context, name, description string, permissions []string) (_ Role, err error) {
+	event := AuditEvent{Action: AuditRoleCreate, TargetType: TargetRole, Details: map[string]any{"name": name, "permissions": permissions}}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	if err := validateGrants(permissions); err != nil {
 		return Role{}, err
 	}
@@ -41,6 +46,7 @@ func (uc RoleUseCase) Create(ctx context.Context, name, description string, perm
 	if err != nil {
 		return Role{}, err
 	}
+	event.TargetID = id.String()
 	role := Role{ID: id.String(), Name: name, Description: description, Permissions: permissions}
 	err = uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		if err := tx.InsertRole(ctx, role); err != nil {
@@ -76,14 +82,16 @@ type RolePatch struct {
 	Permissions       *[]string
 }
 
-func (uc RoleUseCase) Update(ctx context.Context, id string, patch RolePatch) (Role, error) {
+func (uc RoleUseCase) Update(ctx context.Context, id string, patch RolePatch) (_ Role, err error) {
+	event := AuditEvent{Action: AuditRoleUpdate, TargetType: TargetRole, TargetID: id, Details: rolePatchDetails(patch)}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	var saved Role
 	if patch.Permissions != nil {
 		if err := validateGrants(*patch.Permissions); err != nil {
 			return Role{}, err
 		}
 	}
-	err := uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+	err = uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		r, err := tx.LockedRole(id)
 		if err != nil {
 			return err
@@ -115,7 +123,9 @@ func (uc RoleUseCase) Update(ctx context.Context, id string, patch RolePatch) (R
 	return saved, err
 }
 
-func (uc RoleUseCase) Delete(ctx context.Context, id string) error {
+func (uc RoleUseCase) Delete(ctx context.Context, id string) (err error) {
+	event := AuditEvent{Action: AuditRoleDelete, TargetType: TargetRole, TargetID: id}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	return uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		r, err := tx.LockedRole(id)
 		if err != nil {
@@ -126,4 +136,19 @@ func (uc RoleUseCase) Delete(ctx context.Context, id string) error {
 		}
 		return tx.DeleteRole(id)
 	})
+}
+
+// rolePatchDetails lists the changes patch requests for the audit trail.
+func rolePatchDetails(patch RolePatch) map[string]any {
+	details := map[string]any{}
+	if patch.Name != nil {
+		details["name"] = *patch.Name
+	}
+	if patch.Description != nil {
+		details["description_changed"] = true
+	}
+	if patch.Permissions != nil {
+		details["permissions"] = *patch.Permissions
+	}
+	return details
 }

@@ -42,10 +42,13 @@ func authorize(auth *biz.AuthUseCase) middleware.Middleware {
 			if err != nil {
 				return nil, err
 			}
+			ctx = service.WithIdentity(ctx, id)
 			if !access.GetAuthenticated() && (access.GetPermission() == "" || !slices.Contains(id.Profile.Permissions, access.GetPermission())) {
-				return nil, biz.Failure("AUTH_FORBIDDEN")
+				err := biz.Failure("AUTH_FORBIDDEN")
+				auth.Audit.Result(ctx, biz.AuditEvent{Action: biz.AuditAccessDenied, Details: map[string]any{"operation": tr.Operation()}}, err)
+				return nil, err
 			}
-			return next(service.WithIdentity(ctx, id), req)
+			return next(ctx, req)
 		}
 	}
 }

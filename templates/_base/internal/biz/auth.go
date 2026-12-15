@@ -50,6 +50,7 @@ type AuthUseCase struct {
 	Secret                             []byte
 	AccessTTL, RefreshTTL, AbsoluteTTL time.Duration
 	RequireVerified                    bool
+	Audit                              *Auditor
 }
 
 type Tokens struct {
@@ -65,13 +66,19 @@ func NewOpaqueToken() (string, []byte) {
 	return token, digest[:]
 }
 
-func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip string) (Profile, Tokens, error) {
+// Login checks credentials and opens a session, auditing the outcome.
+func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip string) (_ Profile, _ Tokens, err error) {
+	event := AuditEvent{Action: AuditLogin}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	if len(uc.Secret) < 32 {
 		return Profile{}, Tokens{}, Unavailable
 	}
 	user, err := uc.Store.Credentials(ctx, NormalizeEmail(email))
 	if err != nil {
 		return Profile{}, Tokens{}, Unavailable
+	}
+	if user.ID != "" {
+		event.TargetType, event.TargetID = TargetUser, user.ID
 	}
 	// Spend the same Argon2id work for unknown accounts.
 	var valid bool
@@ -118,6 +125,7 @@ func (uc *AuthUseCase) Login(ctx context.Context, email, password, agent, ip str
 	if !created {
 		return Profile{}, Tokens{}, Failure("AUTH_INVALID_CREDENTIALS")
 	}
+	event.ActorID, event.SessionID = user.ID, session.ID
 	return profile, tokens, nil
 }
 
@@ -168,7 +176,10 @@ func (uc *AuthUseCase) Authenticate(ctx context.Context, raw string) (Identity, 
 	return Identity{SessionID: claims.SessionID, Profile: profile}, nil
 }
 
-func (uc *AuthUseCase) Revoke(ctx context.Context, userID, sid string) error {
+// Revoke ends the user's session sid, auditing the outcome.
+func (uc *AuthUseCase) Revoke(ctx context.Context, userID, sid string) (err error) {
+	event := AuditEvent{Action: AuditSessionRevoke, TargetType: TargetSession, TargetID: sid, Details: map[string]any{"user_id": userID}}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	found, err := uc.Store.RevokeSession(ctx, userID, sid)
 	if err != nil {
 		return Unavailable
@@ -188,7 +199,11 @@ func (uc *AuthUseCase) Deny(ctx context.Context, sid string) error {
 
 const InvalidRefresh Failure = "AUTH_INVALID_REFRESH_TOKEN"
 
-func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (Tokens, error) {
+// Refresh rotates a refresh token. Reusing a spent token revokes its
+// session. The outcome is audited, reuse as AuditRefreshReuse.
+func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (_ Tokens, err error) {
+	event := AuditEvent{Action: AuditRefresh}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	if raw == "" {
 		return Tokens{}, InvalidRefresh
 	}
@@ -200,6 +215,7 @@ func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (Tokens, error) 
 		if !now.Before(s.ExpiresAt) || !now.Before(capAt) {
 			return InvalidRefresh
 		}
+		event.ActorID, event.SessionID = s.UserID, s.ID
 		s.LastUsedAt = now
 		s.ExpiresAt = now.Add(uc.RefreshTTL)
 		if capAt.Before(s.ExpiresAt) {
@@ -218,6 +234,7 @@ func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (Tokens, error) 
 		return Tokens{}, Unavailable
 	}
 	if revoked != "" {
+		event = AuditEvent{Action: AuditRefreshReuse, TargetType: TargetSession, TargetID: revoked}
 		if err := uc.Deny(ctx, revoked); err != nil {
 			return Tokens{}, err
 		}
@@ -236,11 +253,16 @@ func (uc *AuthUseCase) Sessions(ctx context.Context, userID string) ([]Session, 
 	return sessions, nil
 }
 
-func (uc *AuthUseCase) RevokeOthers(ctx context.Context, current Identity) error {
+// RevokeOthers ends every session of the current user but the current one,
+// auditing the outcome.
+func (uc *AuthUseCase) RevokeOthers(ctx context.Context, current Identity) (err error) {
+	event := AuditEvent{Action: AuditSessionRevokeOthers, TargetType: TargetUser, TargetID: current.Profile.ID}
+	defer func() { uc.Audit.Result(ctx, event, err) }()
 	ids, err := uc.Store.RevokeOtherSessions(ctx, current.Profile.ID, current.SessionID)
 	if err != nil {
 		return Unavailable
 	}
+	event.Details = map[string]any{"revoked_sessions": len(ids)}
 	for _, id := range ids {
 		if err := uc.Deny(ctx, id); err != nil {
 			return err
