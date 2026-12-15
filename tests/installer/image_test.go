@@ -21,17 +21,13 @@ import (
 )
 
 // persistence lists the database and access pairings whose images are
-// smoke-tested. Add a row as each pairing becomes selectable; testdata/outbox.go
-// must build against its data package.
+// smoke-tested. Add a row as each pairing becomes selectable.
 var persistence = []struct {
 	db, orm string
-	// service and port name the Compose database the smoke test publishes
-	// to reach the outbox from the host.
-	service, port string
 	// container is the database address inside the Compose network.
 	container string
 }{
-	{db: "postgres", orm: "gorm", service: "postgres", port: "5432", container: "postgres:5432"},
+	{db: "postgres", orm: "gorm", container: "postgres:5432"},
 }
 
 // Dependencies inside the Compose network, shared by every pairing.
@@ -50,7 +46,7 @@ func TestProductionImage(t *testing.T) {
 		t.Run(p.db+"-"+p.orm, func(t *testing.T) {
 			t.Parallel()
 			dir := generateSmokeProject(t, installer, "local", p.db, p.orm)
-			s := startCompose(t, dir, map[string]string{p.service: p.port, "mailpit": "8025"})
+			s := startCompose(t, dir, map[string]string{"mailpit": "8025"})
 			image := "kratos-craft-smoke:" + s.project
 			docker(t, dir, "build", "-q", "-t", image, ".")
 			t.Cleanup(func() { exec.Command("docker", "rmi", "-f", image).Run() })
@@ -80,14 +76,9 @@ func TestProductionImage(t *testing.T) {
 			waitStatus(t, base+"/readyz", http.StatusOK, time.Minute)
 			signIn(t, dir, base)
 
-			recipient := "smoke-" + s.project + "@example.test"
-			record := exec.Command("go", "run", "-mod=readonly", installOutboxHelper(t, dir), recipient)
-			record.Dir = dir
-			record.Env = append(os.Environ(), "GOWORK=off", "APP_ENV=development", "DB_ADDR="+s.ports[p.service])
-			if out, err := record.CombinedOutput(); err != nil {
-				t.Fatalf("record mail: %v %s", err, out)
-			}
-			waitMail(t, "http://"+s.ports["mailpit"], recipient)
+			admin := projectEnv(t, dir)["SEED_ADMIN_EMAIL"]
+			forgotPassword(t, base, admin)
+			waitMail(t, "http://"+s.ports["mailpit"], admin)
 
 			for _, name := range []string{api, worker} {
 				docker(t, dir, "stop", "-t", "20", name)
@@ -263,9 +254,8 @@ func waitStatus(t *testing.T, target string, want int, timeout time.Duration) {
 	}
 }
 
-// signIn logs in as the administrator seeded from the project's .env and
-// reads the profile with the issued access token.
-func signIn(t *testing.T, dir, base string) {
+// projectEnv returns the variables in the project's .env.
+func projectEnv(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	env := map[string]string{}
 	for line := range strings.Lines(projectFile(t, dir, ".env")) {
@@ -273,6 +263,32 @@ func signIn(t *testing.T, dir, base string) {
 			env[key] = value
 		}
 	}
+	return env
+}
+
+// forgotPassword asks the API at base to mail a password reset link to email.
+func forgotPassword(t *testing.T, base, email string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"email": email})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := http.Client{Timeout: 10 * time.Second}
+	res, err := client.Post(base+"/api/v1/auth/password/forgot", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusAccepted {
+		t.Fatalf("forgot password: %d", res.StatusCode)
+	}
+}
+
+// signIn logs in as the administrator seeded from the project's .env and
+// reads the profile with the issued access token.
+func signIn(t *testing.T, dir, base string) {
+	t.Helper()
+	env := projectEnv(t, dir)
 	credentials, err := json.Marshal(map[string]string{"email": env["SEED_ADMIN_EMAIL"], "password": env["SEED_ADMIN_PASSWORD"]})
 	if err != nil {
 		t.Fatal(err)
@@ -301,25 +317,6 @@ func signIn(t *testing.T, dir, base string) {
 	if err := json.NewDecoder(me.Body).Decode(&profile); err != nil || me.StatusCode != http.StatusOK || profile.Email != env["SEED_ADMIN_EMAIL"] {
 		t.Fatalf("profile: %d %+v %v", me.StatusCode, profile, err)
 	}
-}
-
-// installOutboxHelper copies testdata/outbox.go into the ignored tmp/
-// directory of the project, where it may import internal packages, and
-// returns its package path.
-func installOutboxHelper(t *testing.T, dir string) string {
-	t.Helper()
-	source, err := os.ReadFile("testdata/outbox.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dest := filepath.Join(dir, "tmp", "outbox")
-	if err := os.MkdirAll(dest, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dest, "main.go"), source, 0644); err != nil {
-		t.Fatal(err)
-	}
-	return "./tmp/outbox"
 }
 
 // waitMail waits until Mailpit at base captured a message to recipient.

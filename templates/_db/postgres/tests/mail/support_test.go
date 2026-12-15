@@ -281,17 +281,31 @@ func (s *suite) waitMailTo(t *testing.T, addr string, want int) []message {
 	}
 }
 
-// verificationToken waits for the n-th verification mail to addr and returns
-// the token from its link.
+// verificationToken waits for the n-th mail to addr, which must be a
+// verification mail, and returns the token from its link.
 func (s *suite) verificationToken(t *testing.T, addr string, n int) string {
 	t.Helper()
+	return s.linkToken(t, addr, n, "/verify-email")
+}
+
+// resetToken waits for the n-th mail to addr, which must be a password reset
+// mail, and returns the token from its link.
+func (s *suite) resetToken(t *testing.T, addr string, n int) string {
+	t.Helper()
+	return s.linkToken(t, addr, n, "/reset-password")
+}
+
+// linkToken waits for the n-th mail to addr and returns the token from its
+// link to the web application page at path.
+func (s *suite) linkToken(t *testing.T, addr string, n int, path string) string {
+	t.Helper()
 	msg := s.waitMailTo(t, addr, n)[n-1]
-	prefix := webAppURL + "/verify-email?token="
+	prefix := webAppURL + path + "?token="
 	_, rest, found := strings.Cut(msg.Text, prefix)
 	token, _, _ := strings.Cut(rest, "\n")
 	token = strings.TrimSpace(token)
 	if !found || token == "" || !strings.Contains(msg.HTML, prefix+token) {
-		t.Fatalf("verification mail lacks a %s link:\n%s", prefix, msg.Text)
+		t.Fatalf("mail %q lacks a %s link:\n%s", msg.Subject, prefix, msg.Text)
 	}
 	return token
 }
@@ -299,9 +313,15 @@ func (s *suite) verificationToken(t *testing.T, addr string, n int) string {
 // tokenExpiry returns when the pending verification link for addr expires.
 func (s *suite) tokenExpiry(t *testing.T, addr string) time.Time {
 	t.Helper()
+	return s.pendingExpiry(t, addr, biz.PurposeEmailVerification)
+}
+
+// pendingExpiry returns when addr's pending single-use token with purpose expires.
+func (s *suite) pendingExpiry(t *testing.T, addr string, purpose biz.TokenPurpose) time.Time {
+	t.Helper()
 	var at time.Time
 	err := s.db.QueryRowContext(t.Context(), `SELECT expires_at FROM verification_tokens
-		JOIN users ON users.id = user_id WHERE email = $1 AND purpose = 'email_verification'`, addr).Scan(&at)
+		JOIN users ON users.id = user_id WHERE email = $1 AND purpose = $2`, addr, string(purpose)).Scan(&at)
 	if err != nil {
 		t.Fatal(err)
 	}

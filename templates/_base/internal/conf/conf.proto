@@ -39,6 +39,8 @@ message Config {
 
   // Lifetime of mailed email verification links.
   int32 email_verification_seconds = 28;
+  // Lifetime of mailed password reset links.
+  int32 password_reset_seconds = 29;
 
   // Browser and abuse controls. Numbered from 40 to leave room for other settings.
   repeated string cors_origins = 40;
