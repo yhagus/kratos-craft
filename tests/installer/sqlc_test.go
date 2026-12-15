@@ -10,15 +10,24 @@ import (
 	"github.com/yhagus/kratos-craft/tests/support"
 )
 
-// A sqlc project ships committed bindings that build without sqlc, and
-// generate-check reports every binding that drifts from its queries.
+// A sqlc project on each database ships committed bindings that build
+// without sqlc, and generate-check reports every binding that drifts from
+// its queries.
 func TestSQLCBindings(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs generation tools")
 	}
+	for _, db := range []string{"postgres", "mysql"} {
+		t.Run(db, func(t *testing.T) { checkSQLCBindings(t, db) })
+	}
+}
+
+func checkSQLCBindings(t *testing.T, db string) {
 	dir := filepath.Join(t.TempDir(), "ledger")
-	if out, err := exec.Command(support.BuildInstaller(t), dir, "--module", "example.org/team/ledger", "--orm", "sqlc", "--yes", "--no-install", "--no-git").CombinedOutput(); err != nil {
+	if out, err := exec.Command(support.BuildInstaller(t), dir, "--module", "example.org/team/ledger", "--db", db, "--orm", "sqlc", "--yes", "--no-install", "--no-git").CombinedOutput(); err != nil {
 		t.Fatalf("create: %v %s", err, out)
+	} else if !strings.Contains(string(out), "db="+db+" orm=sqlc") {
+		t.Errorf("review lacks db=%s orm=sqlc: %s", db, out)
 	}
 	run := func(wantSuccess bool, name string, args ...string) string {
 		t.Helper()

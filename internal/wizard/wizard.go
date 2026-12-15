@@ -144,6 +144,7 @@ var pairingLabels = map[options.Pairing]string{
 	{DB: "postgres", ORM: "gorm"}: "PostgreSQL with GORM",
 	{DB: "mysql", ORM: "gorm"}:    "MySQL with GORM",
 	{DB: "postgres", ORM: "sqlc"}: "PostgreSQL with sqlc",
+	{DB: "mysql", ORM: "sqlc"}:    "MySQL with sqlc",
 }
 
 // devEnvLabels describes each value of options.DevEnvs.

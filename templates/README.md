@@ -85,11 +85,14 @@ such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
 sqlc keeps its SQL per database. `_orm/sqlc` holds only
 `scripts/check-sqlc.sh` and the README section; the Makefile adds the
 pinned `make sqlc` target and its generate-check step when `.ORM` is
-`sqlc`. `_persistence/postgres-sqlc` supplies `sqlc.yaml` (engine and type
-overrides), the queries in `internal/data/queries`, the committed bindings
-in `internal/data/sqlcdb` and the stores mapping them to the biz ports with
-the GORM stores' transaction boundaries. Another database adds
-`_persistence/<db>-sqlc` with the same paths. After editing its queries,
+`sqlc`. `_persistence/postgres-sqlc` and `_persistence/mysql-sqlc` each
+supply `sqlc.yaml` (engine and type overrides), the queries in
+`internal/data/queries`, the committed bindings in `internal/data/sqlcdb`
+and the stores mapping them to the biz ports with the GORM stores'
+transaction boundaries. MySQL has no `RETURNING`, so its stores lock rows
+first and then change them in the same transaction, and lists travel
+through `sqlc.slice`. Another database adds `_persistence/<db>-sqlc` with
+the same paths. After editing its queries,
 run `make sqlc` in a generated project and copy `internal/data/sqlcdb` back.
 
 The feature suite under `_base/tests` is shared by every pairing. Each
