@@ -55,8 +55,9 @@ func run(cfg *conf.Config, logger *slog.Logger) error {
 	}}
 	auth.Users = biz.UserUsecase{Repo: data.NewUserRepo(store), Auth: auth.Auth}
 	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
-	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, roles, cfg.DocsEnabled)
-	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth, roles)
+	guard := server.NewGuard(cfg, cache)
+	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, roles, cfg.DocsEnabled, guard)
+	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth, roles, guard)
 	app := kratos.New(
 		kratos.Name("starter"),
 		kratos.Logger(logger),

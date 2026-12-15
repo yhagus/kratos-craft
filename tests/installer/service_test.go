@@ -65,6 +65,10 @@ func TestStandaloneService(t *testing.T) {
 		{"OUTBOX_ENCRYPTION_KEY", strings.Repeat("01", 32)},
 		{"DB_PASSWORD", "postgres"},
 		{"CSRF_ENABLED", "private-invalid"},
+		{"TRUST_PROXY", "private-invalid"},
+		{"CORS_ORIGINS", "private-invalid"},
+		{"AUTH_THROTTLE_LOGIN", "private-invalid"},
+		{"THROTTLE_LIMIT", "0"},
 		{"LOG_LEVEL", "private-invalid"},
 		{"HTTP_ADDR", "private-invalid"},
 	} {
