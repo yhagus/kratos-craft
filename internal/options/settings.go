@@ -37,7 +37,7 @@ type Pairing struct{ DB, ORM string }
 
 // Pairings lists the selectable persistence pairings, the default first.
 func Pairings() []Pairing {
-	return []Pairing{{DB: "postgres", ORM: "gorm"}, {DB: "mysql", ORM: "gorm"}}
+	return []Pairing{{DB: "postgres", ORM: "gorm"}, {DB: "mysql", ORM: "gorm"}, {DB: "postgres", ORM: "sqlc"}}
 }
 
 // Validate rejects selections outside the available choices. Keep unverified

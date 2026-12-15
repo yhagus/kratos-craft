@@ -143,6 +143,7 @@ var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP o
 var pairingLabels = map[options.Pairing]string{
 	{DB: "postgres", ORM: "gorm"}: "PostgreSQL with GORM",
 	{DB: "mysql", ORM: "gorm"}:    "MySQL with GORM",
+	{DB: "postgres", ORM: "sqlc"}: "PostgreSQL with sqlc",
 }
 
 // devEnvLabels describes each value of options.DevEnvs.
