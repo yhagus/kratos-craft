@@ -83,13 +83,15 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 		AccessTTL: time.Duration(cfg.AccessTokenSeconds) * time.Second, RefreshTTL: time.Duration(cfg.RefreshTokenSeconds) * time.Second, AbsoluteTTL: time.Duration(cfg.SessionAbsoluteSeconds) * time.Second,
 	}}
 	auth.Users = biz.UserUsecase{Repo: data.NewUserRepo(store), Auth: auth.Auth}
-	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
-	guard := server.NewGuard(cfg, cache)
-	services := server.Services{Health: health, Auth: auth, Roles: roles}
 	outbox, err := newOutbox(cfg, logger)
 	if err != nil {
 		return err
 	}
+	auth.Accounts = biz.AccountUseCase{Store: store, Outbox: outbox, VerifyOnRegister: cfg.EmailVerificationEnabled,
+		VerificationTTL: time.Duration(cfg.EmailVerificationSeconds) * time.Second}
+	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
+	guard := server.NewGuard(cfg, cache)
+	services := server.Services{Health: health, Auth: auth, Roles: roles}
 	var servers []transport.Server
 	if role != roleWorker {
 		servers = append(servers, server.NewTransports(cfg, services, guard)...)
@@ -129,7 +131,7 @@ func newWorker(cfg *conf.Config, logger *slog.Logger, store *data.Store, outbox 
 	logger = logger.With("component", "worker")
 	queue := data.NewQueue(cfg.RedisAddr)
 	sender := &mail.SMTPSender{Addr: cfg.SmtpAddr, Username: cfg.SmtpUsername, Password: cfg.SmtpPassword,
-		From: cfg.MailFrom, WebAppURL: cfg.WebAppUrl}
+		From: cfg.MailFrom, WebAppURL: cfg.WebAppUrl, Links: biz.TokenLinks{Store: store}}
 	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: sender, Logger: logger}
 	dispatcher := &biz.OutboxDispatcher{Store: store, Queue: queue, Logger: logger,
 		Interval: time.Duration(cfg.OutboxDispatchIntervalSeconds) * time.Second}

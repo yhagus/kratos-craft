@@ -99,6 +99,15 @@ Each refresh restarts the sliding lifetime up to the absolute limit.
 List devices with `GET /api/v1/auth/sessions`. Use `DELETE` on that path
 to revoke all other devices, or append `/{id}` to revoke one device.
 
+Register with `POST /api/v1/auth/register`. New accounts get the `user`
+role. With `EMAIL_VERIFICATION_ENABLED` (the default) registration mails a
+link to `WEB_APP_URL/verify-email?token=...` and login refuses the account
+until the frontend posts that token to `/api/v1/auth/email/verify`.
+`POST /api/v1/auth/email/resend` mails a new link and voids the earlier
+ones; it answers 202 whether or not the address belongs to an unverified
+account. Both endpoints work while verification is disabled. Links work
+once and expire after `EMAIL_VERIFICATION_TTL` (24h).
+
 Set `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) and
 `SESSION_ABSOLUTE_TTL` (90d) in whole seconds or larger units.
 Each protected request checks Redis and the database. An unavailable

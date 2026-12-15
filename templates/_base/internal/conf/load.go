@@ -75,7 +75,7 @@ func Load() (*Config, error) {
 		SeedAdminEmail:      lookup("SEED_ADMIN_EMAIL"),
 		SeedAdminPassword:   lookup("SEED_ADMIN_PASSWORD"),
 	}
-	for key, target := range map[string]*int32{"ACCESS_TOKEN_TTL": &cfg.AccessTokenSeconds, "REFRESH_TOKEN_TTL": &cfg.RefreshTokenSeconds, "SESSION_ABSOLUTE_TTL": &cfg.SessionAbsoluteSeconds} {
+	for key, target := range map[string]*int32{"ACCESS_TOKEN_TTL": &cfg.AccessTokenSeconds, "REFRESH_TOKEN_TTL": &cfg.RefreshTokenSeconds, "SESSION_ABSOLUTE_TTL": &cfg.SessionAbsoluteSeconds, "EMAIL_VERIFICATION_TTL": &cfg.EmailVerificationSeconds} {
 		*target, err = parseSeconds(lookup(key))
 		if err != nil {
 			return nil, fmt.Errorf("%s must be a positive whole-second duration", key)
