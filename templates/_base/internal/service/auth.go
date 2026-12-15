@@ -16,6 +16,7 @@ import (
 
 type AuthService struct {
 	v1.UnimplementedAuthServiceServer
+	Users         biz.UserUsecase
 	Auth          *biz.AuthUseCase
 	SecureCookies bool
 }

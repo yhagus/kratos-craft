@@ -52,3 +52,21 @@ func (s *SessionService) RevokeOtherSessions(ctx context.Context, _ *v1.RevokeOt
 	}
 	return &v1.RevokeOtherSessionsResponse{}, nil
 }
+
+func (s *SessionService) ListUserSessions(ctx context.Context, in *v1.ListUserSessionsRequest) (*v1.ListUserSessionsResponse, error) {
+	if _, err := s.Auth.Store.Profile(ctx, in.Id); err != nil {
+		return nil, err
+	}
+	sessions, err := s.Auth.Sessions(ctx, in.Id)
+	if err != nil {
+		return nil, err
+	}
+	return &v1.ListUserSessionsResponse{Items: sessionViews(sessions, "")}, nil
+}
+
+func (s *SessionService) RevokeUserSession(ctx context.Context, in *v1.RevokeUserSessionRequest) (*v1.RevokeUserSessionResponse, error) {
+	if err := s.Auth.Revoke(ctx, in.Id, in.SessionId); err != nil {
+		return nil, err
+	}
+	return &v1.RevokeUserSessionResponse{}, nil
+}

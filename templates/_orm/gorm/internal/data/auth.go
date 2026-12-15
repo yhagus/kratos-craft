@@ -43,26 +43,34 @@ func (s *Store) Credentials(ctx context.Context, email string) (biz.User, error)
 
 func (s *Store) Profile(ctx context.Context, id string) (biz.Profile, error) {
 	db := s.db.WithContext(ctx)
-	var p biz.Profile
 	var u user
-	if err := db.Table("users").Omit("password_digest").Where("id = ?", id).Take(&u).Error; err != nil {
-		return p, err
+	if err := db.Omit("password_digest").Where("id = ?", id).Take(&u).Error; err != nil {
+		return biz.Profile{}, userError(err)
 	}
-	p.User = u.entity()
-	var roles []role
-	if err := db.Table("roles").Select("roles.id,roles.name").Joins("JOIN user_roles ON roles.id = user_roles.role_id").Where("user_roles.user_id = ?", id).Order("roles.name").Find(&roles).Error; err != nil {
-		return p, err
+	profiles, err := loadProfiles(db, []user{u})
+	if err != nil {
+		return biz.Profile{}, err
 	}
-	for _, r := range roles {
-		p.Roles = append(p.Roles, biz.Role{ID: r.ID, Name: r.Name})
-	}
-	err := db.Table("role_permissions").Joins("JOIN user_roles USING (role_id)").Where("user_roles.user_id = ?", id).Distinct().Order("permission").Pluck("permission", &p.Permissions).Error
-	return p, err
+	return profiles[0], nil
 }
 
-func (s *Store) CreateSession(ctx context.Context, session biz.Session) error {
-	row := sessionRow(session)
-	return s.db.WithContext(ctx).Create(&row).Error
+// Recheck credentials after Argon2id, serializing insertion with password changes and deletion.
+func (s *Store) CreateSession(ctx context.Context, session biz.Session, expected biz.User) (bool, error) {
+	var created bool
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var current user
+		result := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ?", session.UserID).Limit(1).Find(&current)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 || current.PasswordDigest != expected.PasswordDigest || current.Email != expected.Email || current.EmailVerified != expected.EmailVerified {
+			return nil
+		}
+		row := sessionRow(session)
+		created = true
+		return tx.Create(&row).Error
+	})
+	return created, err
 }
 
 func (s *Store) ActiveSession(ctx context.Context, userID, sid string) (bool, error) {

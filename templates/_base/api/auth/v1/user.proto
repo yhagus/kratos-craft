@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package api.auth.v1;
+
+import "api/auth/v1/auth.proto";
+import "api/policy/v1/policy.proto";
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+
+option go_package = "api/auth/v1;authv1";
+
+service UserService {
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
+    option (google.api.http) = {get: "/api/v1/users"};
+    option (api.policy.v1.access) = {permission: "users:read"};
+  }
+  rpc GetUser(GetUserRequest) returns (UserView) {
+    option (google.api.http) = {get: "/api/v1/users/{id}"};
+    option (api.policy.v1.access) = {permission: "users:read"};
+  }
+  rpc CreateUser(CreateUserRequest) returns (UserView) {
+    option (google.api.http) = {post: "/api/v1/users" body: "*"};
+    option (api.policy.v1.access) = {permission: "users:create"};
+  }
+  rpc UpdateUser(UpdateUserRequest) returns (UserView) {
+    option (google.api.http) = {patch: "/api/v1/users/{id}" body: "*"};
+    option (api.policy.v1.access) = {permission: "users:update"};
+  }
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse) {
+    option (google.api.http) = {delete: "/api/v1/users/{id}"};
+    option (api.policy.v1.access) = {permission: "users:delete"};
+  }
+}
+
+message ListUsersRequest {
+  optional int32 page = 1 [(buf.validate.field).int32.gte = 1];
+  optional int32 limit = 2 [(buf.validate.field).int32 = {gte: 1 lte: 100}];
+  string search = 3;
+}
+message ListUsersResponse {
+  repeated UserView items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message RoleIds {
+  repeated string values = 1 [(buf.validate.field).repeated = {unique: true items: {string: {uuid: true}}}];
+}
+message GetUserRequest { string id = 1; }
+message CreateUserRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+  string name = 2 [(buf.validate.field).string.min_len = 1];
+  string password = 3 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+  RoleIds role_ids = 4;
+  bool email_verified = 5;
+}
+message UpdateUserRequest {
+  string id = 1;
+  optional string email = 2 [(buf.validate.field).string.email = true];
+  optional string name = 3 [(buf.validate.field).string.min_len = 1];
+  optional string password = 4 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+  RoleIds role_ids = 5;
+  optional bool email_verified = 6;
+}
+message DeleteUserRequest { string id = 1; }
+message DeleteUserResponse {}

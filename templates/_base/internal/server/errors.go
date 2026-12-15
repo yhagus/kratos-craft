@@ -16,6 +16,9 @@ type problem struct {
 }
 
 func describe(err error) problem {
+	if errors.Is(err, biz.UnknownRole) {
+		err = violations{"roleIds": {"Unknown role"}}
+	}
 	if errors.Is(err, biz.UnknownPermission) {
 		err = violations{"permissions": {"Unknown permission"}}
 	}
