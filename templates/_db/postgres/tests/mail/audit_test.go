@@ -71,7 +71,7 @@ func TestAudit(t *testing.T) {
 			do(t, "POST", auth+"/password/change", `{"currentPassword":"`+first+`","newPassword":"`+second+`"}`, current.AccessToken, 204, "", nil)
 			do(t, "POST", auth+"/logout", "", current.AccessToken, 204, "", nil)
 			call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
-			resetToken := s.resetToken(t, addr, 3)
+			resetToken := s.resetToken(t, addr, 1)
 			call(t, "POST", auth+"/password/reset", `{"token":"`+resetToken+`","password":"`+third+`"}`, 204, "", nil)
 			call(t, "POST", auth+"/password/reset", `{"token":"`+resetToken+`","password":"`+first+`"}`, 400, "AUTH_INVALID_TOKEN", nil)
 

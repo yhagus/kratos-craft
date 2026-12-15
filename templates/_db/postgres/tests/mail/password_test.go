@@ -49,7 +49,7 @@ func TestPasswordRecovery(t *testing.T) {
 		const addr = "grace@example.test"
 		first, second := verified(t, addr, "first-password")
 		call(t, "POST", auth+"/password/forgot", `{"email":" Grace@Example.Test "}`, 202, "", nil)
-		token := s.resetToken(t, addr, 2)
+		token := s.resetToken(t, addr, 1)
 		secrets = append(secrets, token)
 		if until := time.Until(s.pendingExpiry(t, addr, biz.PurposePasswordReset)); until < 59*time.Minute || until > 61*time.Minute {
 			t.Errorf("reset link expires in %v, want 1h", until)
@@ -70,7 +70,7 @@ func TestPasswordRecovery(t *testing.T) {
 		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Lin"}`, 201, "", nil)
 		call(t, "POST", auth+"/login", `{"email":"`+addr+`","password":"first-password"}`, 403, "AUTH_EMAIL_NOT_VERIFIED", nil)
 		call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
-		token := s.resetToken(t, addr, 2)
+		token := s.resetToken(t, addr, 1)
 		call(t, "POST", auth+"/password/reset", `{"token":"`+token+`","password":"second-password"}`, 204, "", nil)
 		call(t, "POST", auth+"/login", `{"email":"`+addr+`","password":"second-password"}`, 200, "", nil)
 	})
@@ -85,7 +85,7 @@ func TestPasswordRecovery(t *testing.T) {
 		const addr = "late@example.test"
 		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Late"}`, 201, "", nil)
 		call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
-		token := s.resetToken(t, addr, 2)
+		token := s.resetToken(t, addr, 1)
 		if _, err := s.db.ExecContext(t.Context(), "UPDATE verification_tokens SET expires_at = now() - interval '1 second' WHERE purpose = 'password_reset'"); err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestPasswordRecovery(t *testing.T) {
 		const addr = "race@example.test"
 		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Race"}`, 201, "", nil)
 		call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
-		token := s.resetToken(t, addr, 2)
+		token := s.resetToken(t, addr, 1)
 		const attempts = 8
 		statuses := make([]int, attempts)
 		var wg sync.WaitGroup

@@ -281,26 +281,44 @@ func (s *suite) waitMailTo(t *testing.T, addr string, want int) []message {
 	}
 }
 
-// verificationToken waits for the n-th mail to addr, which must be a
-// verification mail, and returns the token from its link.
+// verificationToken waits for the n-th verification mail to addr and
+// returns the token from its link.
 func (s *suite) verificationToken(t *testing.T, addr string, n int) string {
 	t.Helper()
 	return s.linkToken(t, addr, n, "/verify-email")
 }
 
-// resetToken waits for the n-th mail to addr, which must be a password reset
-// mail, and returns the token from its link.
+// resetToken waits for the n-th password reset mail to addr and returns the
+// token from its link.
 func (s *suite) resetToken(t *testing.T, addr string, n int) string {
 	t.Helper()
 	return s.linkToken(t, addr, n, "/reset-password")
 }
 
-// linkToken waits for the n-th mail to addr and returns the token from its
-// link to the web application page at path.
+// linkToken waits for the n-th mail to addr that links to the web application
+// page at path and returns the token from that link. Mail of other kinds is
+// skipped, because concurrent workers may deliver it in either order.
 func (s *suite) linkToken(t *testing.T, addr string, n int, path string) string {
 	t.Helper()
-	msg := s.waitMailTo(t, addr, n)[n-1]
 	prefix := webAppURL + path + "?token="
+	deadline := time.Now().Add(10 * time.Second)
+	var links []message
+	for {
+		links = slices.DeleteFunc(s.mailpit.forRecipient(t, addr), func(m message) bool {
+			return !strings.Contains(m.Text, prefix)
+		})
+		if len(links) > n {
+			t.Fatalf("%s mail to %s = %d, want %d", path, addr, len(links), n)
+		}
+		if len(links) == n {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s mail to %s = %d, want %d", path, addr, len(links), n)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	msg := links[n-1]
 	_, rest, found := strings.Cut(msg.Text, prefix)
 	token, _, _ := strings.Cut(rest, "\n")
 	token = strings.TrimSpace(token)

@@ -238,7 +238,9 @@ func (w *OutboxWorker) attempt(ctx context.Context, r OutboxRecord, now time.Tim
 		return OutboxFinish{State: OutboxFailed, Error: "attempts_exhausted"}
 	default:
 		w.Logger.Warn("outbox send failed", "event_id", r.ID, "error", err)
+		// Count the backoff from the end of the attempt, so a slow server
+		// does not shorten the pause before the next one.
 		delay := FirstRetryDelay << (r.Attempts - 1)
-		return OutboxFinish{State: OutboxPending, Error: "send_failed", RetryAt: now.Add(delay)}
+		return OutboxFinish{State: OutboxPending, Error: "send_failed", RetryAt: time.Now().UTC().Add(delay)}
 	}
 }
