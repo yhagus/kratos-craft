@@ -83,3 +83,22 @@ func TestGeneratedBindings(t *testing.T) {
 	makeProject(true, "generate")
 	makeProject(true, "generate-check")
 }
+
+func TestTransportContract(t *testing.T) {
+	if testing.Short() {
+		t.Skip("generates contract fixture")
+	}
+	dir := filepath.Join(t.TempDir(), "contract")
+	if out, err := exec.Command(support.BuildInstaller(t), dir, "--yes", "--no-install", "--no-git", "--module", "example.com/contract").CombinedOutput(); err != nil {
+		t.Fatalf("create: %v %s", err, out)
+	}
+	if err := os.CopyFS(dir, os.DirFS("testdata/contract")); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []*exec.Cmd{exec.Command("make", "generate"), exec.Command("go", "test", "-mod=readonly", "-count=1", ".")} {
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v %s", cmd, err, out)
+		}
+	}
+}

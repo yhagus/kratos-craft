@@ -4,9 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/go-kratos/kratos/v3/errors"
-
 	healthv1 "example.com/starter/api/health/v1"
+	"example.com/starter/internal/biz"
 )
 
 type HealthService struct {
@@ -19,7 +18,7 @@ func (s *HealthService) Check(ctx context.Context, _ *healthv1.CheckRequest) (*h
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if s.Database(ctx) != nil || s.Redis(ctx) != nil {
-		return nil, errors.ServiceUnavailable("SERVICE_UNAVAILABLE", "dependency unavailable")
+		return nil, biz.Unavailable
 	}
 	return &healthv1.CheckResponse{Status: "ok"}, nil
 }

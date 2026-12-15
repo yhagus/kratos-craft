@@ -128,11 +128,11 @@ func TestStandaloneService(t *testing.T) {
 				res, err := http.DefaultClient.Do(req)
 				if err == nil {
 					defer res.Body.Close()
-					var health struct{ Reason string }
+					var health struct{ ErrorCode string }
 					if err := json.NewDecoder(res.Body).Decode(&health); err != nil {
 						t.Fatal(err)
 					}
-					if res.StatusCode != 503 || health.Reason != "SERVICE_UNAVAILABLE" {
+					if res.StatusCode != 503 || health.ErrorCode != "SERVICE_UNAVAILABLE" {
 						t.Fatalf("health: %d %+v", res.StatusCode, health)
 					}
 					break
@@ -265,8 +265,8 @@ func drainRequest(t *testing.T, run *exec.Cmd, addr string) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	var health struct{ Reason string }
-	if err := json.NewDecoder(res.Body).Decode(&health); err != nil || health.Reason != "SERVICE_UNAVAILABLE" {
+	var health struct{ ErrorCode string }
+	if err := json.NewDecoder(res.Body).Decode(&health); err != nil || health.ErrorCode != "SERVICE_UNAVAILABLE" {
 		t.Fatalf("interrupted health request: %v %v", health, err)
 	}
 }

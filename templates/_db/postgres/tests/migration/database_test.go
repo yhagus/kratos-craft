@@ -160,16 +160,16 @@ func checkFreshServer(t *testing.T, pg, redis tc.Container) {
 			}
 			res, err := http.DefaultClient.Do(req)
 			if err == nil {
-				var body struct{ Reason string }
+				var body struct{ ErrorCode string }
 				if want == 503 && res.StatusCode == 503 {
 					err = json.NewDecoder(res.Body).Decode(&body)
 				}
 				res.Body.Close()
-				if res.StatusCode == want && (want != 503 || body.Reason == "SERVICE_UNAVAILABLE") {
+				if res.StatusCode == want && (want != 503 || body.ErrorCode == "SERVICE_UNAVAILABLE") {
 					return
 				}
 				if want == 503 || time.Now().After(deadline) {
-					t.Fatalf("%s: want %d, got %d %q %v", path, want, res.StatusCode, body.Reason, err)
+					t.Fatalf("%s: want %d, got %d %q %v", path, want, res.StatusCode, body.ErrorCode, err)
 				}
 			} else if time.Now().After(deadline) {
 				t.Fatalf("%s: %v", path, err)
