@@ -17,7 +17,7 @@ import (
 
 func TestStandaloneService(t *testing.T) {
 	parent := t.TempDir()
-	create := exec.Command(support.BuildInstaller(t), "billing-api", "--module", "example.org/acme/accounts")
+	create := exec.Command(support.BuildInstaller(t), "billing-api", "--yes", "--no-git", "--no-install", "--module", "example.org/acme/accounts")
 	create.Dir = parent
 	if out, err := create.CombinedOutput(); err != nil {
 		t.Fatalf("create: %v\n%s", err, out)
