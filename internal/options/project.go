@@ -9,6 +9,7 @@ import (
 )
 
 type Project struct {
+	Settings
 	Directory string
 	Name      string
 	Module    string

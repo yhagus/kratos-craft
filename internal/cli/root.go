@@ -2,22 +2,42 @@ package cli
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/yhagus/kratos-craft/internal/generate"
 	"github.com/yhagus/kratos-craft/internal/options"
 	"github.com/yhagus/kratos-craft/internal/project"
 )
 
+var Version = "0.1.0-dev"
+
 func NewCommand() *cobra.Command {
-	var modulePath string
+	var modulePath, config string
+	answers := pflag.NewFlagSet("answers", pflag.ContinueOnError)
+	var yes, dryRun bool
+	settings := options.Defaults()
 	cmd := &cobra.Command{
+		Version:      Version,
 		Use:          "kratos-craft [directory]",
 		Short:        "Create a standalone Kratos service",
 		Args:         cobra.MaximumNArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("config") {
+				if err := applyPreset(config, answers); err != nil {
+					return err
+				}
+			}
+			if answers.Changed("module") && modulePath == "" {
+				return fmt.Errorf("--module cannot be empty")
+			}
+			if err := settings.Validate(); err != nil {
+				return err
+			}
 			dir := "."
 			if len(args) > 0 {
 				dir = args[0]
@@ -26,9 +46,21 @@ func NewCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if !yes && !dryRun {
+				return fmt.Errorf("use --yes to accept defaults without a terminal")
+			}
+			opts.Settings = settings
+			fmt.Fprintln(cmd.OutOrStdout(), settings.Summary())
 			files, err := generate.Render(opts)
 			if err != nil {
 				return err
+			}
+			if dryRun {
+				fmt.Fprintf(cmd.OutOrStdout(), "Dry run for %s (module %s) in %s\n", opts.Name, opts.Module, opts.Directory)
+				for _, path := range slices.Sorted(maps.Keys(files)) {
+					fmt.Fprintln(cmd.OutOrStdout(), path)
+				}
+				return nil
 			}
 			if err := project.Publish(opts.Directory, files); err != nil {
 				return err
@@ -37,6 +69,23 @@ func NewCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&modulePath, "module", "", "Go module path (defaults to directory name)")
+	answers.StringVar(&modulePath, "module", "", "Go module path (defaults to directory name)")
+	answers.StringVar(&settings.Transport, "transport", settings.Transport, "Transport")
+	answers.StringVar(&settings.DB, "db", settings.DB, "Database")
+	answers.StringVar(&settings.ORM, "orm", settings.ORM, "Database access option")
+	answers.StringVar(&settings.Pattern, "pattern", settings.Pattern, "Application pattern")
+	answers.StringVar(&settings.Layout, "layout", settings.Layout, "Package layout")
+	answers.StringVar(&settings.DevEnv, "dev-env", settings.DevEnv, "Development environment")
+	answers.StringVar(&settings.CI, "ci", settings.CI, "CI provider")
+	answers.BoolVar(&settings.NoCSRF, "no-csrf", false, "Disable CSRF checks by default")
+	answers.BoolVar(&settings.NoEmailVerification, "no-email-verification", false, "Disable email verification by default")
+	flags := cmd.Flags()
+	flags.StringVar(&config, "config", "", "Read project answers from a YAML preset")
+	flags.BoolVar(&yes, "yes", false, "Accept defaults for unanswered questions")
+	answers.BoolVar(&settings.NoGit, "no-git", false, "Skip Git initialization")
+	answers.BoolVar(&settings.NoInstall, "no-install", false, "Skip dependency installation")
+	flags.BoolVar(&dryRun, "dry-run", false, "Show the plan without writing")
+	flags.Bool("force", false, "Allow a non-empty directory without authorizing overwrites")
+	flags.AddFlagSet(answers)
 	return cmd
 }
