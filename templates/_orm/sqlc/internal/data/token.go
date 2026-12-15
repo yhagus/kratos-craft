@@ -31,20 +31,6 @@ func (w tokenWriter) FindToken(ctx context.Context, purpose biz.TokenPurpose, di
 	return biz.OneTimeToken{Digest: row.Digest, UserID: row.UserID, Purpose: biz.TokenPurpose(row.Purpose), ExpiresAt: row.ExpiresAt}, true, nil
 }
 
-func (w tokenWriter) TakeToken(ctx context.Context, purpose biz.TokenPurpose, digest []byte) (biz.OneTimeToken, bool, error) {
-	row, err := w.q.LockToken(ctx, sqlcdb.LockTokenParams{Digest: digest, Purpose: string(purpose)})
-	if noRows(err) {
-		return biz.OneTimeToken{}, false, nil
-	}
-	if err != nil {
-		return biz.OneTimeToken{}, false, err
-	}
-	if err := w.q.DeleteToken(ctx, digest); err != nil {
-		return biz.OneTimeToken{}, false, err
-	}
-	return biz.OneTimeToken{Digest: row.Digest, UserID: row.UserID, Purpose: biz.TokenPurpose(row.Purpose), ExpiresAt: row.ExpiresAt}, true, nil
-}
-
 func (s *Store) TokenActive(ctx context.Context, purpose biz.TokenPurpose, digest []byte, now time.Time) (bool, error) {
 	count, err := s.q.CountActiveToken(ctx, sqlcdb.CountActiveTokenParams{Digest: digest, Purpose: string(purpose), ExpiresAt: now})
 	return count == 1, err

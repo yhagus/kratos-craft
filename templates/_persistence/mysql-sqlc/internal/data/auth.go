@@ -120,8 +120,8 @@ func (s *Store) Sessions(ctx context.Context, userID string) ([]biz.Session, err
 func (s *Store) RevokeOtherSessions(ctx context.Context, userID, except string) ([]string, error) {
 	var revoked []string
 	err := s.inTx(ctx, func(q *sqlcdb.Queries) error {
-		ids, err := q.LockOtherSessions(ctx, sqlcdb.LockOtherSessionsParams{UserID: userID, ExceptID: except})
-		revoked, err = revokeLocked(ctx, q, ids, err)
+		var err error
+		revoked, err = revokeOtherSessions(ctx, q, userID, except)
 		return err
 	})
 	return revoked, err

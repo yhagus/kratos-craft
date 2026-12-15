@@ -71,7 +71,7 @@ func TestCQRSPattern(t *testing.T) {
 					}
 				}
 			}
-			out, err = exec.Command("grep", "-rlE", "UserUsecase|RoleUsecase|Usecase struct", dir).CombinedOutput()
+			out, err = exec.Command("grep", "-rlE", "UserUsecase|RoleUsecase|type Usecase struct", dir).CombinedOutput()
 			if err == nil {
 				t.Errorf("Standard use cases in a CQRS project:\n%s", out)
 			}

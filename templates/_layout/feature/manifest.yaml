@@ -25,7 +25,7 @@ sections:
 
     Packages are grouped by feature. The `internal/user` feature owns its
     domain types, operations and repository ports directly, such as
-    `user.User`, `user.Repository` and `user.Usecase`. `data.Store` in its
+    `user.User` and `user.Repository`. `data.Store` in its
     `data` subpackage implements the ports, and its `service` subpackage
     maps them to the API, as in `service.UserService`. `internal/server` registers the services on each
     transport and `cmd/server/main.go` wires the feature together explicitly.

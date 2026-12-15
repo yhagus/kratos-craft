@@ -4,8 +4,8 @@ sections:
 
     Packages follow the Kratos layer-first layout. `internal/biz` holds the
     domain types, operations and the repository ports they need, such as
-    `biz.User`, `biz.UserRepo` and `biz.UserUsecase`. `data.Store` in
-    `internal/data` implements those ports.
+    `biz.User` and `biz.UserRepo`. `data.Store` in `internal/data`
+    implements those ports.
     `internal/service` maps them to the API, as in `service.UserService`, and
     `internal/server` registers the services on each transport.
     `cmd/server/main.go` wires the layers together explicitly.

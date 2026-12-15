@@ -1,16 +1,10 @@
 package data
 
 import (
-	"context"
 	"database/sql"
-	"errors"
-	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
-
-	"example.com/starter/internal/biz"
 )
 
 // Store keeps business data in the relational database. Its SQL runs on
