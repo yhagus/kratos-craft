@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "example.com/starter/api/auth/v1"
@@ -87,6 +88,12 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 	other := login("other@example.test")
 	foreign := list(other.AccessToken)[0].Id
 	authHTTP(t, base, "DELETE", "sessions/"+foreign, "", access, 404, "NOT_FOUND")
+	bearer := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+access)
+	if rpcEnabled {
+		if _, err := devices.RevokeMySession(bearer, &v1.RevokeMySessionRequest{Id: foreign}); status.Code(err) != codes.NotFound {
+			t.Fatalf("RPC revoke of a foreign session: %v, want NotFound", err)
+		}
+	}
 	first := login("admin@example.test")
 	id := list(first.AccessToken)[0].Id
 	authHTTP(t, base, "DELETE", "sessions/"+id, "", access, 204, "")
@@ -94,12 +101,13 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 		t.Fatal("revoked token accepted")
 	}
 	second := login("admin@example.test")
-	bearer := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+access)
-	if !rpcEnabled {
-		authHTTP(t, base, "DELETE", "sessions", "", access, 204, "")
-	} else if _, err := devices.RevokeOtherSessions(bearer, &v1.RevokeOtherSessionsRequest{}); err != nil {
-		t.Fatal(err)
+	if rpcEnabled {
+		if _, err := devices.RevokeOtherSessions(bearer, &v1.RevokeOtherSessionsRequest{}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	// Over HTTP too, which succeeds when no other session is left.
+	authHTTP(t, base, "DELETE", "sessions", "", access, 204, "")
 	authHTTP(t, base, "GET", "me", "", second.AccessToken, 401, "AUTH_UNAUTHENTICATED")
 	if remaining := list(access); len(remaining) != 1 || !remaining[0].Current {
 		t.Fatal("unexpected surviving logins")
