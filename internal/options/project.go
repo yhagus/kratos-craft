@@ -10,9 +10,10 @@ import (
 
 type Project struct {
 	Settings
-	Directory string
-	Name      string
-	Module    string
+	InstallerVersion string
+	Directory        string
+	Name             string
+	Module           string
 }
 
 func NewProject(dir, modulePath string) (Project, error) {
