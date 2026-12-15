@@ -37,7 +37,7 @@ type Pairing struct{ DB, ORM string }
 
 // Pairings lists the selectable persistence pairings, the default first.
 func Pairings() []Pairing {
-	return []Pairing{{DB: "postgres", ORM: "gorm"}, {DB: "mysql", ORM: "gorm"}, {DB: "mongodb", ORM: "mongo-driver"}}
+	return []Pairing{{DB: "postgres", ORM: "gorm"}, {DB: "mysql", ORM: "gorm"}, {DB: "postgres", ORM: "sqlc"}, {DB: "mysql", ORM: "sqlc"}, {DB: "mongodb", ORM: "mongo-driver"}}
 }
 
 // SoleORM returns the data access option of db when it is db's only one, so

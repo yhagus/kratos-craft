@@ -143,6 +143,8 @@ var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP o
 var pairingLabels = map[options.Pairing]string{
 	{DB: "postgres", ORM: "gorm"}:        "PostgreSQL with GORM",
 	{DB: "mysql", ORM: "gorm"}:           "MySQL with GORM",
+	{DB: "postgres", ORM: "sqlc"}:        "PostgreSQL with sqlc",
+	{DB: "mysql", ORM: "sqlc"}:           "MySQL with sqlc",
 	{DB: "mongodb", ORM: "mongo-driver"}: "MongoDB with the official driver",
 }
 

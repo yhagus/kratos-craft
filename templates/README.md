@@ -6,8 +6,8 @@ project's tidy go.mod back to `_base/go.mod.tmpl` with that module name and
 keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
-Selected directories under `_transport`, `_db`, `_orm`, `_pattern`, `_layout`,
-`_dev` and `_ci` add files relative to their root. For example,
+Selected directories under `_transport`, `_db`, `_orm`, `_persistence`, `_pattern`,
+`_layout`, `_dev` and `_ci` add files relative to their root. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
@@ -90,6 +90,19 @@ which returns a `*data.Database` with `PingContext` and `Close` like
 multi-document changes in transactions, which retry on write conflicts:
 writing a document (`lock`) stands in for a row lock, so transaction
 callbacks must be safe to run again.
+
+sqlc keeps its SQL per database. `_orm/sqlc` holds only
+`scripts/check-sqlc.sh` and the README section; the Makefile adds the
+pinned `make sqlc` target and its generate-check step when `.ORM` is
+`sqlc`. `_persistence/postgres-sqlc` and `_persistence/mysql-sqlc` each
+supply `sqlc.yaml` (engine and type overrides), the queries in
+`internal/data/queries`, the committed bindings in `internal/data/sqlcdb`
+and the stores mapping them to the biz ports with the GORM stores'
+transaction boundaries. MySQL has no `RETURNING`, so its stores lock rows
+first and then change them in the same transaction, and lists travel
+through `sqlc.slice`. Another database adds `_persistence/<db>-sqlc` with
+the same paths. After editing its queries,
+run `make sqlc` in a generated project and copy `internal/data/sqlcdb` back.
 
 The feature suite under `_base/tests` is shared by every pairing. Each
 `_db` layer supplies `tests/support` with the same API: `StartDatabase`,
