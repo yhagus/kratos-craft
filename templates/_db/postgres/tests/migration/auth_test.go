@@ -22,13 +22,16 @@ import (
 	v1 "example.com/starter/api/auth/v1"
 )
 
-func authHTTP(t *testing.T, base, method, path, body, token string, want int, code string) ([]byte, []*http.Cookie) {
+func authHTTP(t *testing.T, base, method, path, body, token string, want int, code string, cookies ...*http.Cookie) ([]byte, []*http.Cookie) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, base+"/api/v1/auth/"+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	for _, cookie := range cookies {
+		req.AddCookie(cookie)
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -84,9 +87,11 @@ func testAuth(t *testing.T, base, rpcAddr string, redis tc.Container) (string, [
 	if err != nil || second.AccessToken == login.AccessToken {
 		t.Fatalf("second login: %v", err)
 	}
+	testDeviceList(t, base, login.AccessToken, sid)
 	if _, err := rpc.Logout(bearer, &v1.LogoutRequest{}); err != nil {
 		t.Fatal(err)
 	}
+	authHTTP(t, base, "POST", "refresh", `{"refreshToken":"`+login.RefreshToken+`"}`, "", 401, "AUTH_INVALID_REFRESH_TOKEN")
 	if code, _, err := redis.Exec(ctx, []string{"redis-cli", "FLUSHDB"}); err != nil || code != 0 {
 		t.Fatal("failed to clear Redis")
 	}
@@ -106,5 +111,7 @@ func testAuth(t *testing.T, base, rpcAddr string, redis tc.Container) (string, [
 	if err != nil {
 		t.Fatal(err)
 	}
+	testRotation(t, base, rpc)
+	testRevocation(t, base, rpc, v1.NewSessionServiceClient(conn), third.AccessToken)
 	return third.AccessToken, []string{"wrong-password", "test-admin-secret", login.AccessToken, login.RefreshToken, second.AccessToken, second.RefreshToken, third.AccessToken, third.RefreshToken}
 }

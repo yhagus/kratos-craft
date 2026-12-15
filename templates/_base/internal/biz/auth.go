@@ -34,11 +34,14 @@ type Identity struct {
 }
 
 type AuthStore interface {
+	Sessions(context.Context, string) ([]Session, error)
+	RotateRefresh(context.Context, []byte, func(*Session) error) (revokedID string, err error)
 	Credentials(context.Context, string) (User, error)
 	Profile(context.Context, string) (Profile, error)
 	CreateSession(context.Context, Session) error
 	ActiveSession(context.Context, string, string) (bool, error)
-	RevokeSession(context.Context, string, string) error
+	RevokeSession(context.Context, string, string) (bool, error)
+	RevokeOtherSessions(context.Context, string, string) ([]string, error)
 }
 
 type AuthUseCase struct {
@@ -162,8 +165,12 @@ func (uc *AuthUseCase) Authenticate(ctx context.Context, raw string) (Identity, 
 }
 
 func (uc *AuthUseCase) Revoke(ctx context.Context, userID, sid string) error {
-	if err := uc.Store.RevokeSession(ctx, userID, sid); err != nil {
+	found, err := uc.Store.RevokeSession(ctx, userID, sid)
+	if err != nil {
 		return Unavailable
+	}
+	if !found {
+		return Failure("NOT_FOUND")
 	}
 	return uc.Deny(ctx, sid)
 }
@@ -171,6 +178,69 @@ func (uc *AuthUseCase) Revoke(ctx context.Context, userID, sid string) error {
 func (uc *AuthUseCase) Deny(ctx context.Context, sid string) error {
 	if err := uc.Cache.Set(ctx, revokedPrefix+sid, []byte("1"), uc.AccessTTL); err != nil {
 		return Unavailable
+	}
+	return nil
+}
+
+const InvalidRefresh Failure = "AUTH_INVALID_REFRESH_TOKEN"
+
+func (uc *AuthUseCase) Refresh(ctx context.Context, raw string) (Tokens, error) {
+	if raw == "" {
+		return Tokens{}, InvalidRefresh
+	}
+	digest := sha256.Sum256([]byte(raw))
+	var issued Tokens
+	revoked, err := uc.Store.RotateRefresh(ctx, digest[:], func(s *Session) error {
+		now := time.Now().UTC()
+		capAt := s.CreatedAt.Add(uc.AbsoluteTTL)
+		if !now.Before(s.ExpiresAt) || !now.Before(capAt) {
+			return InvalidRefresh
+		}
+		s.LastUsedAt = now
+		s.ExpiresAt = now.Add(uc.RefreshTTL)
+		if capAt.Before(s.ExpiresAt) {
+			s.ExpiresAt = capAt
+		}
+		token, next := NewOpaqueToken()
+		s.RefreshDigest = next
+		var err error
+		issued, err = uc.IssueTokens(*s, token, now)
+		return err
+	})
+	if err == InvalidRefresh {
+		return Tokens{}, InvalidRefresh
+	}
+	if err != nil {
+		return Tokens{}, Unavailable
+	}
+	if revoked != "" {
+		if err := uc.Deny(ctx, revoked); err != nil {
+			return Tokens{}, err
+		}
+	}
+	if issued.Refresh == "" {
+		return Tokens{}, InvalidRefresh
+	}
+	return issued, nil
+}
+
+func (uc *AuthUseCase) Sessions(ctx context.Context, userID string) ([]Session, error) {
+	sessions, err := uc.Store.Sessions(ctx, userID)
+	if err != nil {
+		return nil, Unavailable
+	}
+	return sessions, nil
+}
+
+func (uc *AuthUseCase) RevokeOthers(ctx context.Context, current Identity) error {
+	ids, err := uc.Store.RevokeOtherSessions(ctx, current.Profile.ID, current.SessionID)
+	if err != nil {
+		return Unavailable
+	}
+	for _, id := range ids {
+		if err := uc.Deny(ctx, id); err != nil {
+			return err
+		}
 	}
 	return nil
 }

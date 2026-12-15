@@ -22,6 +22,7 @@ func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *s
 		khttp.NotFoundHandler(missing), khttp.MethodNotAllowedHandler(missing),
 	)
 	authv1.RegisterAuthServiceHTTPServer(srv, auth)
+	authv1.RegisterSessionServiceHTTPServer(srv, &service.SessionService{Auth: auth.Auth})
 	healthv1.RegisterHealthServiceHTTPServer(srv, health)
 	if docsEnabled {
 		registerDocs(srv)
@@ -30,7 +31,8 @@ func NewHTTPServer(addr string, health healthv1.HealthServiceHTTPServer, auth *s
 }
 
 func encodeResponse(w http.ResponseWriter, _ *http.Request, value any) error {
-	if _, ok := value.(*authv1.LogoutResponse); ok {
+	switch value.(type) {
+	case *authv1.LogoutResponse, *authv1.RevokeOtherSessionsResponse, *authv1.RevokeMySessionResponse:
 		w.WriteHeader(http.StatusNoContent)
 		_, err := w.Write(nil)
 		return err

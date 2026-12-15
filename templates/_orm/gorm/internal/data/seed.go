@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -13,6 +14,7 @@ import (
 type user struct {
 	ID, Email, Name, PasswordDigest string
 	EmailVerified                   bool
+	CreatedAt, UpdatedAt            time.Time
 }
 
 type userRole struct{ UserID, RoleID string }

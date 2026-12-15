@@ -35,6 +35,16 @@ HttpOnly refresh cookie and clears it on logout. Use HTTPS in production.
 Send the bearer credential in gRPC authorization metadata and keep the
 refresh token from the response message.
 {{end}}
+Call `POST /api/v1/auth/refresh` with the cookie or a JSON `refreshToken`.
+{{if eq .Transport "both"}}Native clients use AuthService.Refresh with the refresh token field.
+{{end}}Replace the stored pair on success. Coordinate a single refresh across
+tabs and requests. Replaying any earlier token, even in a concurrent retry,
+revokes the entire login. Sign in again after losing a refresh response.
+Each refresh restarts the sliding lifetime up to the absolute limit.
+
+List devices with `GET /api/v1/auth/sessions`. Use `DELETE` on that path
+to revoke all other devices, or append `/{id}` to revoke one device.
+
 Set `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) and
 `SESSION_ABSOLUTE_TTL` (90d) in whole seconds or larger units.
 Each protected request checks Redis and the database. An unavailable
