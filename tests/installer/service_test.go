@@ -88,6 +88,7 @@ func TestStandaloneService(t *testing.T) {
 			cmd.Dir = dir
 			cmd.Env = append([]string{"APP_ENV=production", "HTTP_ADDR=127.0.0.1:0", "GRPC_ADDR=127.0.0.1:0"}, credentials...)
 			cmd.Env = append(cmd.Env, deployment...)
+			cmd.Env = append(cmd.Env, "DB_ADDR=db.acme.internal:5432")
 			cmd.Env = append(cmd.Env, tc.key+"="+tc.value)
 			out, err := cmd.CombinedOutput()
 			if err == nil || ctx.Err() != nil || !strings.Contains(string(out), tc.key) || strings.Contains(string(out), "private") || strings.Contains(string(out), jwt) {

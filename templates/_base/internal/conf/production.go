@@ -17,7 +17,9 @@ const mailpitPort = "1025"
 // connections, local frontends and mail capture, and reserved example
 // domains. Secrets are checked separately.
 func checkProduction(cfg *Config) error {
-	if cfg.DbSslmode == "disable" {
+	// Plaintext stays acceptable over loopback, where a sidecar or proxy
+	// such as the Cloud SQL Auth Proxy encrypts the onward connection.
+	if host, _, err := net.SplitHostPort(cfg.DbAddr); cfg.DbSslmode == "disable" && (err != nil || !loopbackHost(host)) {
 		return errors.New("DB_SSLMODE must encrypt database connections in production: use require or verify-full")
 	}
 	if app, err := url.Parse(cfg.WebAppUrl); err != nil || reservedHost(app.Hostname()) {
@@ -28,7 +30,7 @@ func checkProduction(cfg *Config) error {
 			return errors.New("CORS_ORIGINS must list deployed origins in production, not local or example hosts")
 		}
 	}
-	if host, port, err := net.SplitHostPort(cfg.SmtpAddr); err != nil || (port == mailpitPort && reservedHost(host)) {
+	if host, port, err := net.SplitHostPort(cfg.SmtpAddr); err != nil || (port == mailpitPort && loopbackHost(host)) {
 		return errors.New("SMTP_ADDR must name a mail server in production, not the local Mailpit")
 	}
 	if reservedMail(cfg.MailFrom) {
@@ -48,6 +50,15 @@ func reservedMail(address string) bool {
 	}
 	_, domain, _ := strings.Cut(addr.Address, "@")
 	return reservedHost(domain)
+}
+
+// loopbackHost reports whether host names this machine.
+func loopbackHost(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsLoopback()
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
 // reservedHost reports whether host is a loopback or unspecified address, or

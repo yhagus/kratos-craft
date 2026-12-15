@@ -219,7 +219,7 @@ take units such as `30s`, `15m`, `24h` or `30d`; limits are
 | `DB_USER` | `{{index .Environment "DB_USER"}}` | Database user |
 | `DB_NAME` | `{{index .Environment "DB_NAME"}}` | Database name |
 | `DB_PASSWORD` | required secret | Database password |
-| `DB_SSLMODE` | `{{index .Environment "DB_SSLMODE"}}` | Database TLS; production refuses `disable` |
+| `DB_SSLMODE` | `{{index .Environment "DB_SSLMODE"}}` | Database TLS; production refuses `disable` except over loopback |
 | `REDIS_ADDR` | `127.0.0.1:6379` | Redis host:port for revocation, throttling, cache and jobs |
 | `SEED_ADMIN_EMAIL` | none | Administrator that `make db-seed` creates |
 | `SEED_ADMIN_PASSWORD` | required secret for seeding | Initial administrator password, 8–128 characters |
@@ -251,7 +251,8 @@ take units such as `30s`, `15m`, `24h` or `30d`; limits are
 The generated `.env` enables metrics for the observability profile and
 widens `METRICS_ALLOWED_NETWORKS` to the Docker network. Under
 `APP_ENV=production` startup also refuses the development defaults that
-cannot work in a deployment: `DB_SSLMODE=disable`, a local or example host
+cannot work in a deployment: `DB_SSLMODE=disable` unless `DB_ADDR` is a
+loopback address such as a database proxy, a local or example host
 in `WEB_APP_URL` or `CORS_ORIGINS`, Mailpit on a loopback `SMTP_ADDR`, and
 an example domain (`example.test`, `example.com`, `localhost`) in
 `MAIL_FROM` or `SEED_ADMIN_EMAIL`.
