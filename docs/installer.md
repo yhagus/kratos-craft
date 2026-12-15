@@ -43,6 +43,8 @@ Ask for the target and module, transport, database, compatible data access optio
 
 Offer a shell installer, Go installation and direct GitHub Release downloads. Publish checksummed binaries for macOS, Linux and Windows on amd64 and arm64. The shell installer verifies the checksum before executing a downloaded binary.
 
+`scripts/release.sh VERSION DIST` builds `kratos-craft_<os>_<arch>.tar.gz` (`.zip` on Windows) with the version stamped into `internal/cli.Version`, `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES`, plus `checksums.txt`. Asset names carry no version, so `releases/latest/download/` serves the newest release. `install.sh` downloads the archive and checksums, rejects a mismatch before unpacking, and passes arguments after `sh -s --` to the installed binary. `go install module@vX.Y.Z` reports that version from the module's build information. `.github/workflows/release.yml` publishes on a `vX.Y.Z` tag after `release-gate.yml` and the installer scenarios pass, with the tag's CHANGELOG.md section as release notes.
+
 ## Ownership and secrets
 
 Version 1 creates projects only. It provides no add-on or upgrade commands and requires no ongoing installer metadata. Include the MIT license for starter code and preserve third-party notices.

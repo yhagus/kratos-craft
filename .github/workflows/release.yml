@@ -1,0 +1,73 @@
+# Publishes a release when a vX.Y.Z tag is pushed. The tag must be a
+# semantic version with notes in its CHANGELOG.md section. Publication waits
+# for the release gate (every application combo, all renders, image and
+# development container smoke tests) and the installer scenarios, which
+# install from locally built archives and reject a tampered one. It then
+# builds the six platform archives with checksums.txt, renders a project
+# offline from the Linux archive, and creates the GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: Version and release notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" >/dev/null
+
+  gate:
+    name: Release gate
+    uses: ./.github/workflows/release-gate.yml
+
+  installer:
+    name: Installer scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -timeout 40m ./...
+
+  publish:
+    name: Build and publish
+    needs: [notes, gate, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build archives and checksums
+        run: scripts/release.sh "${GITHUB_REF_NAME#v}" dist
+      - name: Render offline from the Linux archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/offline"
+          tar -xzf dist/kratos-craft_linux_amd64.tar.gz -C "$RUNNER_TEMP/offline"
+          cd "$RUNNER_TEMP/offline"
+          ./kratos-craft --version | grep -Fx "kratos-craft version ${GITHUB_REF_NAME#v}"
+          # A network namespace with no interfaces proves rendering needs
+          # no network.
+          sudo unshare --net sudo -u "$USER" ./kratos-craft app --yes --no-install --no-git
+          grep -F "kratos-craft version ${GITHUB_REF_NAME#v} " app/README.md
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release-notes.sh "${GITHUB_REF_NAME#v}" >"$RUNNER_TEMP/notes.md"
+          prerelease=
+          case $GITHUB_REF_NAME in *-*) prerelease=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $prerelease \
+            --title "kratos-craft ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/kratos-craft_* dist/checksums.txt dist/THIRD_PARTY_NOTICES

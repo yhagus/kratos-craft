@@ -12,15 +12,14 @@ import (
 	"github.com/yhagus/kratos-craft/internal/wizard"
 )
 
-var Version = "0.1.0-dev"
-
 func NewCommand() *cobra.Command {
+	version := installedVersion()
 	var modulePath, config string
 	answers := pflag.NewFlagSet("answers", pflag.ContinueOnError)
 	var yes, dryRun, force bool
 	settings := options.Defaults()
 	cmd := &cobra.Command{
-		Version:      Version,
+		Version:      version,
 		Use:          "kratos-craft [directory]",
 		Short:        "Create a standalone Kratos service",
 		Args:         cobra.MaximumNArgs(1),
@@ -64,7 +63,7 @@ func NewCommand() *cobra.Command {
 			if !interactive {
 				fmt.Fprintln(cmd.OutOrStdout(), opts.Settings.Summary())
 			}
-			opts.InstallerVersion = Version
+			opts.InstallerVersion = version
 			files, err := generate.Render(opts)
 			if err != nil {
 				return err

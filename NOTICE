@@ -1,0 +1,13 @@
+kratos-craft
+Copyright (c) 2026 kratos-craft contributors
+Licensed under the MIT License; see LICENSE.
+
+The HTTP contract of generated applications is adapted from
+create-nest-kit, also under the MIT License; docs/contract.md reproduces
+its license.
+
+Generated applications carry their own LICENSE and, in third_party/NOTICE,
+the notices of the files they vendor.
+
+Release archives include THIRD_PARTY_NOTICES with the license and notice
+files of the Go runtime and of every module linked into the binary.
