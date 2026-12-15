@@ -1,0 +1,182 @@
+package installer_test
+
+import (
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/yhagus/kratos-craft/tests/support"
+)
+
+func TestOfflineGenerationPlan(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	root := t.TempDir()
+	target := filepath.Join(root, "store")
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(installer, append([]string{dir, "--module", "example.org/store/v2"}, args...)...)
+		cmd.Env = append(os.Environ(), "PATH=", "GOPROXY=off")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	defaults := run(target, "--dry-run")
+	preview := run(target, "--dry-run", "--no-install", "--no-git")
+	for _, action := range []string{"go mod download", "git init"} {
+		if !strings.Contains(defaults, action) || strings.Contains(preview, action) {
+			t.Errorf("incorrect actions for %s: %s / %s", action, defaults, preview)
+		}
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("dry run changed directory: %v %v", entries, err)
+	}
+	render := func(dir string) map[string]string {
+		run(dir, "--yes", "--no-install", "--no-git")
+		files := map[string]string{}
+		err := fs.WalkDir(os.DirFS(dir), ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(filepath.Join(dir, path))
+			files[path] = string(data)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	files := render(target)
+	planned := map[string]bool{}
+	for line := range strings.SplitSeq(preview, "\n") {
+		if name, ok := strings.CutPrefix(line, "  file "); ok {
+			planned[name] = true
+		}
+	}
+	for name := range files {
+		if !planned[name] {
+			t.Errorf("missing %q in %s", name, preview)
+		}
+		delete(planned, name)
+	}
+	if len(planned) > 0 {
+		t.Errorf("unpublished files: %v", planned)
+	}
+	second := render(filepath.Join(t.TempDir(), "store"))
+	delete(files, ".env")
+	delete(second, ".env")
+	if !reflect.DeepEqual(files, second) {
+		t.Error("non-secret files vary across identical selections")
+	}
+}
+
+// Build the real installer against a small alternate embedded layer set.
+func fixtureInstaller(t *testing.T, extra map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, tree := range []string{"cmd", "internal"} {
+		if err := os.CopyFS(filepath.Join(root, tree), os.DirFS(filepath.Join("../..", tree))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"go.mod", "go.sum"} {
+		data, err := os.ReadFile(filepath.Join("../..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(root, file), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	embed, err := os.ReadFile("../../templates/embed.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra["embed.go"] = string(embed)
+	extra["_base/LICENSE"] = "fixture"
+	extra["_base/go.mod.tmpl"] = "module example.com/starter\n\ngo 1.26.1\n"
+	for name, body := range extra {
+		dest := filepath.Join(root, "templates", name)
+		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exe := filepath.Join(root, "installer.exe")
+	build := exec.Command("go", "build", "-o", exe, "./cmd/kratos-craft")
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("fixture installer: %v %s", err, out)
+	}
+	return exe
+}
+
+func TestConflictingLayerDestinations(t *testing.T) {
+	installer := fixtureInstaller(t, map[string]string{"_transport/both/LICENSE": "replacement"})
+	target := filepath.Join(t.TempDir(), "app")
+	out, err := exec.Command(installer, target, "--yes", "--no-install", "--no-git").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "LICENSE") {
+		t.Fatalf("expected ownership error: %v %s", err, out)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("project published: %v", err)
+	}
+}
+
+func TestSelectedLayersComposeOneProject(t *testing.T) {
+	installer := fixtureInstaller(t, map[string]string{
+		"_base/manifest.yaml":        "environment: {PORT: '8080'}\nsections: {start: Run}\ntargets: {run: go run ./cmd/server}\nservices: {mail: {image: mailpit}}",
+		"_db/postgres/manifest.yaml": "environment: {DB: postgres}\nsections: {db: Migrate}\ntargets: {db: ./migrate}\nservices: {db: {image: postgres}}\nrequire: {example.org/driver: v1.0.1}",
+		"_db/mysql/manifest.yaml":    "environment: {DB: mysql}",
+		"_base/.env.example.tmpl":    "{{range $k,$v:=.Environment}}{{$k}}={{$v}}\n{{end}}",
+		"_base/Makefile.tmpl":        "{{range $k,$v:=.Targets}}{{$k}}:\n\t{{$v}}\n{{end}}",
+		"_base/compose.yaml.tmpl":    "services:\n{{range $k,$v:=.Services}}  {{$k}}:\n    image: {{$v.image}}\n{{end}}",
+		"_base/README.md.tmpl":       "# {{.Name}}\n{{range .Sections}}{{.}}\n{{end}}",
+	})
+	target := filepath.Join(t.TempDir(), "store")
+	if out, err := exec.Command(installer, target, "--yes", "--no-install", "--no-git").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for name, want := range map[string]string{
+		".env.example": "DB=postgres\nPORT=8080\n", "README.md": "# store\nMigrate\nRun\n",
+		"Makefile":     "db:\n\t./migrate\nrun:\n\tgo run ./cmd/server\n",
+		"compose.yaml": "services:\n  db:\n    image: postgres\n  mail:\n    image: mailpit\n",
+		"go.mod":       "example.org/driver v1.0.1",
+	} {
+		data, err := os.ReadFile(filepath.Join(target, name))
+		if err != nil || !strings.Contains(string(data), want) {
+			t.Errorf("%s: %v, expected %q in %s", name, err, want, data)
+		}
+	}
+}
+
+func TestRelocatedGoPackages(t *testing.T) {
+	installer := fixtureInstaller(t, map[string]string{
+		"_layout/layer/manifest.yaml":  "relocate:\n  internal/biz: {dir: internal/user, package: user}",
+		"_base/internal/biz/domain.go": "package biz\nconst Marker = \"example.com/starter/internal/biz\"",
+		"_base/main.go": `package main
+ import "example.com/starter/internal/biz"
+ func main(){println(biz.Marker)}`,
+	})
+	target := filepath.Join(t.TempDir(), "store")
+	if out, err := exec.Command(installer, target, "--yes", "--no-install", "--no-git").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	data, err := os.ReadFile(filepath.Join(target, "internal/user/domain.go"))
+	if err != nil || !strings.HasPrefix(string(data), "package user\n") {
+		t.Fatalf("relocated domain: %v %s", err, data)
+	}
+	cmd := exec.Command("go", "run", ".")
+	cmd.Dir = target
+	if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "example.com/starter/internal/biz" {
+		t.Fatalf("relocated program: %v %s", err, out)
+	}
+}
