@@ -49,18 +49,23 @@ func NewCommand() *cobra.Command {
 			var err error
 			interactive := !yes && !dryRun
 			if interactive {
-				opts, err = wizard.Review(dir, modulePath, settings, answers.Changed)
+				opts, err = wizard.Locate(dir, modulePath, answers.Changed)
 			} else {
 				opts, err = options.NewProject(dir, modulePath)
-				if err == nil && !answers.Changed("ci") {
-					settings.CI = options.CIFromRemote(project.Remote(opts.Directory))
-				}
-				opts.Settings = settings
 			}
 			if err != nil {
 				return err
 			}
-			if !interactive {
+			if !answers.Changed("ci") {
+				// The wizard offers the inferred provider as its default.
+				settings.CI = options.CIFromRemote(project.Remote(opts.Directory))
+			}
+			if interactive {
+				if opts, err = wizard.Review(opts, settings, answers.Changed); err != nil {
+					return err
+				}
+			} else {
+				opts.Settings = settings
 				fmt.Fprintln(cmd.OutOrStdout(), opts.Settings.Summary())
 			}
 			opts.InstallerVersion = version
