@@ -17,39 +17,20 @@ import (
 	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
 	"example.com/starter/internal/data"
+	"example.com/starter/tests/support"
 
 	"github.com/moby/moby/client"
 	tc "github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 func TestDatabase(t *testing.T) {
 	ctx := t.Context()
-	pg, err := postgres.Run(ctx, "postgres:16-alpine",
-		postgres.WithUsername("starter"),
-		postgres.WithDatabase("starter"),
-		postgres.WithPassword("test-pg-secret"),
-		postgres.BasicWaitStrategies(),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := pg.Terminate(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
-	addr, err := pg.Endpoint(ctx, "")
-	if err != nil {
-		t.Fatal(err)
+	db := support.StartDatabase(t)
+	for key, value := range db.Env {
+		t.Setenv(key, value)
 	}
 	t.Setenv("APP_ENV", "test")
-	t.Setenv("DB_ADDR", addr)
-	t.Setenv("DB_PASSWORD", "test-pg-secret")
-	t.Setenv("DB_NAME", "starter")
-	t.Setenv("DB_USER", "starter")
-	t.Setenv("DB_SSLMODE", "disable")
 	t.Setenv("JWT_SECRET", "test-only-generated-project-migration-suite")
 	t.Setenv("OUTBOX_ENCRYPTION_KEY", "fff80767a763047985c08028be3f4c7a488a049aee555e67d098934c15933163")
 	t.Chdir("../..")
@@ -61,11 +42,7 @@ func TestDatabase(t *testing.T) {
 		}
 		return string(out)
 	}
-	migrations, err := filepath.Glob("migrations/*.sql")
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("no migrations: %v", err)
-	}
-	latest := filepath.Base(migrations[len(migrations)-1])
+	latest := support.LatestMigration(t)
 	status := func(want string) {
 		t.Helper()
 		out := run("db-status")
@@ -84,7 +61,7 @@ func TestDatabase(t *testing.T) {
 	}
 	t.Setenv("REDIS_ADDR", redisAddr)
 	t.Setenv("DOCS_ENABLED", "true")
-	checkServer(t, pg, redis, false)
+	checkServer(t, db.Container, redis, false)
 	t.Run("explicit cache", func(t *testing.T) {
 		r := data.OpenRedis(redisAddr)
 		defer r.Close()
@@ -102,7 +79,7 @@ func TestDatabase(t *testing.T) {
 	t.Setenv("SEED_ADMIN_EMAIL", " Admin@Example.Test ")
 	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
 	testSeed(t, run)
-	checkServer(t, pg, redis, true)
+	checkServer(t, db.Container, redis, true)
 	t.Run("browser and abuse controls", func(t *testing.T) { testSecurity(t, redis) })
 
 	t.Run("failed grants roll back role", testRoleTransaction)
@@ -113,16 +90,7 @@ func testRoleTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, err := data.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := data.NewStore(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	roles := biz.RoleUseCase{Store: store}
+	roles := biz.RoleUseCase{Store: support.OpenStore(t, cfg)}
 	if _, err := roles.Create(t.Context(), "auditor", "", []string{"users:read", "users:read"}); err == nil {
 		t.Fatal("duplicate grant accepted")
 	}
@@ -134,7 +102,7 @@ func testRoleTransaction(t *testing.T) {
 	}
 }
 
-func checkServer(t *testing.T, pg, redis tc.Container, seeded bool) {
+func checkServer(t *testing.T, database, redis tc.Container, seeded bool) {
 	// Generous limits keep the shared scenarios clear of throttling; security_test.go covers the defaults.
 	addr, rpcAddr, stop := startServer(t, "THROTTLE_LIMIT=100000", "AUTH_THROTTLE_LOGIN=100000/1m")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
@@ -186,7 +154,7 @@ func checkServer(t *testing.T, pg, redis tc.Container, seeded bool) {
 	if seeded {
 		token, secrets = testAuth(t, "http://"+addr, rpcAddr, redis)
 	}
-	for name, dep := range map[string]tc.Container{"postgres": pg, "redis": redis} {
+	for name, dep := range map[string]tc.Container{"database": database, "redis": redis} {
 		t.Run(name+" outage", func(t *testing.T) {
 			if _, err := docker.ContainerPause(ctx, dep.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
 				t.Fatal(err)

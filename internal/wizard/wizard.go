@@ -81,6 +81,17 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 			return options.Project{}, err
 		}
 	}
+	if !answered("db") && !answered("orm") {
+		var choices []huh.Option[options.Pairing]
+		for _, value := range options.Pairings() {
+			choices = append(choices, huh.NewOption(pairingLabels[value], value))
+		}
+		pairing := options.Pairing{DB: s.DB, ORM: s.ORM}
+		if err := run(huh.NewSelect[options.Pairing]().Title("Database").Options(choices...).Value(&pairing)); err != nil {
+			return options.Project{}, err
+		}
+		s.DB, s.ORM = pairing.DB, pairing.ORM
+	}
 	if !answered("dev-env") {
 		var choices []huh.Option[string]
 		for _, value := range options.DevEnvs() {
@@ -127,6 +138,12 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 
 // transportLabels describes each value of options.Transports.
 var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP only"}
+
+// pairingLabels describes each value of options.Pairings.
+var pairingLabels = map[options.Pairing]string{
+	{DB: "postgres", ORM: "gorm"}: "PostgreSQL with GORM",
+	{DB: "mysql", ORM: "gorm"}:    "MySQL with GORM",
+}
 
 // devEnvLabels describes each value of options.DevEnvs.
 var devEnvLabels = map[string]string{"local": "Local Go with Air", "docker": "Docker Compose with Air"}
