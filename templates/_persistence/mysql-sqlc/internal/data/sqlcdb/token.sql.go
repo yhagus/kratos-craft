@@ -50,6 +50,35 @@ func (q *Queries) DeleteUserTokens(ctx context.Context, arg DeleteUserTokensPara
 	return err
 }
 
+const findToken = `-- name: FindToken :one
+SELECT digest, user_id, purpose, expires_at FROM verification_tokens
+WHERE digest = ? AND purpose = ?
+`
+
+type FindTokenParams struct {
+	Digest  []byte
+	Purpose string
+}
+
+type FindTokenRow struct {
+	Digest    []byte
+	UserID    string
+	Purpose   string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) FindToken(ctx context.Context, arg FindTokenParams) (FindTokenRow, error) {
+	row := q.db.QueryRowContext(ctx, findToken, arg.Digest, arg.Purpose)
+	var i FindTokenRow
+	err := row.Scan(
+		&i.Digest,
+		&i.UserID,
+		&i.Purpose,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const insertToken = `-- name: InsertToken :exec
 INSERT INTO verification_tokens (digest, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)
 `

@@ -29,9 +29,18 @@ type OneTimeToken struct {
 // TokenWriter stores and redeems single-use tokens inside the caller's
 // business transaction. Data packages give it to producers together with
 // their business writer, as they do OutboxWriter.
+//
+// Transactions lock a user's row before its tokens, never the reverse, so
+// concurrent issuing and redeeming queue up instead of deadlocking.
+// RedeemToken keeps that order itself; callers of IssueToken lock the user
+// first.
 type TokenWriter interface {
 	// ReplaceTokens deletes the user's tokens with t's purpose and stores t.
 	ReplaceTokens(ctx context.Context, t OneTimeToken) error
+	// FindToken returns the token with digest and purpose, expired or not,
+	// without locking or spending it. found is false when no such token
+	// exists.
+	FindToken(ctx context.Context, purpose TokenPurpose, digest []byte) (t OneTimeToken, found bool, err error)
 	// TakeToken deletes the token with digest and purpose and returns it,
 	// expired or not. found is false when no such token exists.
 	TakeToken(ctx context.Context, purpose TokenPurpose, digest []byte) (t OneTimeToken, found bool, err error)
@@ -45,7 +54,8 @@ type TokenReader interface {
 
 // IssueToken stores a new single-use token for userID that expires after
 // ttl, voiding the user's earlier tokens with the same purpose. It returns
-// the token to mail and its expiry.
+// the token to mail and its expiry. Call it with the user locked or just
+// inserted.
 func IssueToken(ctx context.Context, w TokenWriter, userID string, purpose TokenPurpose, ttl time.Duration) (string, time.Time, error) {
 	token, digest := NewOpaqueToken()
 	expiresAt := time.Now().UTC().Add(ttl)
@@ -53,12 +63,38 @@ func IssueToken(ctx context.Context, w TokenWriter, userID string, purpose Token
 	return token, expiresAt, err
 }
 
-// RedeemToken spends raw and returns the ID of the user it was issued to. It
-// returns InvalidToken when raw is unknown, used or expired. The token is
-// spent only if the caller's transaction commits.
-func RedeemToken(ctx context.Context, w TokenWriter, purpose TokenPurpose, raw string) (string, error) {
+// TokenRedeemer spends single-use tokens inside a transaction that can also
+// lock the users they were issued to.
+type TokenRedeemer interface {
+	TokenWriter
+	// LockUser returns the user with id, locked until the transaction ends.
+	// found is false when there is none.
+	LockUser(ctx context.Context, id string) (u User, found bool, err error)
+}
+
+// RedeemToken spends raw and returns the ID of the user it was issued to,
+// leaving that user locked until the caller's transaction ends. It returns
+// InvalidToken when raw is unknown, used or expired. The token is spent only
+// if the caller's transaction commits.
+func RedeemToken(ctx context.Context, w TokenRedeemer, purpose TokenPurpose, raw string) (string, error) {
 	digest := sha256.Sum256([]byte(raw))
-	t, found, err := w.TakeToken(ctx, purpose, digest[:])
+	t, found, err := w.FindToken(ctx, purpose, digest[:])
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", InvalidToken
+	}
+	// Lock the owner before spending the token, the order issuing takes.
+	_, found, err = w.LockUser(ctx, t.UserID)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", InvalidToken
+	}
+	// A concurrent redeemer may have spent the token while this one waited.
+	t, found, err = w.TakeToken(ctx, purpose, digest[:])
 	if err != nil {
 		return "", err
 	}
