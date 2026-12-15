@@ -2,6 +2,7 @@ package options
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -45,6 +46,32 @@ func Layouts() []string {
 	return []string{"layer", "feature"}
 }
 
+// CIs lists the selectable pipeline providers, the default first: GitHub
+// Actions, GitLab CI/CD, or no pipeline.
+func CIs() []string {
+	return []string{"github", "gitlab", "none"}
+}
+
+// CIFromRemote infers the pipeline provider from a Git remote URL: GitLab
+// for a host whose name mentions gitlab, otherwise the default, GitHub
+// Actions.
+func CIFromRemote(remote string) string {
+	var host string
+	if u, err := url.Parse(remote); err == nil && u.Host != "" {
+		host = u.Hostname()
+	} else if _, after, ok := strings.Cut(remote, "@"); ok {
+		// An scp-like address: git@host:path.
+		host, _, _ = strings.Cut(after, ":")
+	} else {
+		// A local path or another scp-like address.
+		host, _, _ = strings.Cut(remote, ":")
+	}
+	if strings.Contains(strings.ToLower(host), "gitlab") {
+		return "gitlab"
+	}
+	return Defaults().CI
+}
+
 // Pairing is a database with the data access option that reaches it.
 type Pairing struct{ DB, ORM string }
 
@@ -71,7 +98,6 @@ func SoleORM(db string) (string, bool) {
 // Validate rejects selections outside the available choices. Keep unverified
 // layers unavailable until their generated projects work.
 func (s Settings) Validate() error {
-	defaults := Defaults()
 	var dbs, orms []string
 	for _, p := range Pairings() {
 		if !slices.Contains(dbs, p.DB) {
@@ -91,7 +117,7 @@ func (s Settings) Validate() error {
 		{"pattern", s.Pattern, Patterns()},
 		{"layout", s.Layout, Layouts()},
 		{"dev-env", s.DevEnv, DevEnvs()},
-		{"ci", s.CI, []string{defaults.CI}},
+		{"ci", s.CI, CIs()},
 	} {
 		if !slices.Contains(choice.available, choice.value) {
 			return fmt.Errorf("unsupported --%s selection (available: %s)", choice.name, strings.Join(choice.available, ", "))

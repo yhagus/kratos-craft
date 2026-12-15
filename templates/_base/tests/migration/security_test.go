@@ -57,7 +57,7 @@ func send(t *testing.T, method, url, body string, headers ...string) (*http.Resp
 func expect(t *testing.T, res *http.Response, body []byte, want int, code string) {
 	t.Helper()
 	var p struct{ ErrorCode string }
-	json.Unmarshal(body, &p)
+	_ = json.Unmarshal(body, &p) // a body without errorCode leaves it empty
 	if res.StatusCode != want || p.ErrorCode != code && code != "" {
 		t.Fatalf("%s %s = %d %q, want %d %q", res.Request.Method, res.Request.URL.Path, res.StatusCode, p.ErrorCode, want, code)
 	}

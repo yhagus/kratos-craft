@@ -189,10 +189,12 @@ func (s *SMTPSender) deliver(ctx context.Context, from, to string, msg []byte) e
 	}
 	defer conn.Close()
 	// net/smtp has no context support: expire the connection with ctx instead.
-	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
 	if deadline, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(deadline)
+		if err := conn.SetDeadline(deadline); err != nil {
+			return fmt.Errorf("smtp connect: %w", err)
+		}
 	}
 	c, err := smtp.NewClient(conn, host)
 	if err != nil {

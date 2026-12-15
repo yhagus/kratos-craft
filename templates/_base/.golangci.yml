@@ -1,0 +1,11 @@
+# golangci-lint v2 configuration, run by `make lint` with the version pinned
+# in the Makefile.
+version: "2"
+linters:
+  # errcheck, govet, ineffassign, staticcheck and unused.
+  default: standard
+  exclusions:
+    # Leave generated bindings to their generators.
+    generated: lax
+    # Unchecked Close, Flush and print calls; handle errors everywhere else.
+    presets: [std-error-handling]

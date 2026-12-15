@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 
 	"github.com/yhagus/kratos-craft/internal/generate"
 	"github.com/yhagus/kratos-craft/internal/options"
+	"github.com/yhagus/kratos-craft/internal/project"
 )
 
 func terminal() (*os.File, func()) {
@@ -119,6 +119,16 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 			return options.Project{}, err
 		}
 	}
+	if !answered("ci") {
+		s.CI = options.CIFromRemote(project.Remote(p.Directory))
+		var choices []huh.Option[string]
+		for _, value := range options.CIs() {
+			choices = append(choices, huh.NewOption(ciLabels[value], value))
+		}
+		if err := run(huh.NewSelect[string]().Title("CI provider").Options(choices...).Value(&s.CI)); err != nil {
+			return options.Project{}, err
+		}
+	}
 	for _, q := range []struct {
 		flag, title string
 		skip        *bool
@@ -175,6 +185,9 @@ var layoutLabels = map[string]string{"layer": "Layer-first (biz, data, service)"
 // devEnvLabels describes each value of options.DevEnvs.
 var devEnvLabels = map[string]string{"local": "Local Go with Air", "docker": "Docker Compose with Air"}
 
+// ciLabels describes each value of options.CIs.
+var ciLabels = map[string]string{"github": "GitHub Actions", "gitlab": "GitLab CI/CD", "none": "No pipeline"}
+
 func required(value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("a value is required")
@@ -183,19 +196,14 @@ func required(value string) error {
 }
 
 func suggestModule(dir string) string {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return filepath.Base(dir)
+	local := filepath.Base(dir)
+	if abs, err := filepath.Abs(dir); err == nil {
+		local = filepath.Base(abs)
 	}
-	local := filepath.Base(abs)
-	if _, err := os.Stat(filepath.Join(abs, ".git")); err != nil {
+	remote := project.Remote(dir)
+	if remote == "" {
 		return local
 	}
-	out, err := exec.Command("git", "-C", abs, "config", "--local", "--get", "remote.origin.url").Output()
-	if err != nil {
-		return local
-	}
-	remote := strings.TrimSpace(string(out))
 	var path string
 	if u, err := url.Parse(remote); err == nil && u.Hostname() != "" {
 		path = u.Hostname() + u.Path

@@ -54,5 +54,5 @@ func encodeError(w http.ResponseWriter, _ *http.Request, err error) {
 	p := describe(err)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(p.Status)
-	json.NewEncoder(w).Encode(p)
+	_ = json.NewEncoder(w).Encode(p) // the status is sent; the client went away
 }

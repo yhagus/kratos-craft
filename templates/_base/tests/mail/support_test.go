@@ -395,6 +395,8 @@ type process struct {
 	out    *syncBuffer
 	addr   string
 	exited chan error
+	// done closes once the process has exited.
+	done chan struct{}
 }
 
 func start(t *testing.T, binary, mode string) *process {
@@ -403,7 +405,7 @@ func start(t *testing.T, binary, mode string) *process {
 	if mode != "" {
 		args = append(args, mode)
 	}
-	p := &process{out: &syncBuffer{}, exited: make(chan error, 1)}
+	p := &process{out: &syncBuffer{}, exited: make(chan error, 1), done: make(chan struct{})}
 	p.cmd = exec.Command(binary, args...)
 	p.addr = freeAddr(t)
 	p.cmd.Env = append(p.cmd.Environ(), "HTTP_ADDR="+p.addr, "GRPC_ADDR="+freeAddr(t))
@@ -411,11 +413,16 @@ func start(t *testing.T, binary, mode string) *process {
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { p.exited <- p.cmd.Wait() }()
+	go func() {
+		p.exited <- p.cmd.Wait()
+		close(p.done)
+	}()
 	t.Cleanup(func() {
-		if p.cmd.ProcessState == nil {
-			p.cmd.Process.Kill()
-			<-p.exited
+		select {
+		case <-p.done:
+		default:
+			_ = p.cmd.Process.Kill()
+			<-p.done
 		}
 	})
 	return p
@@ -443,8 +450,8 @@ func (p *process) waitHealthy(t *testing.T) {
 
 func (p *process) kill(t *testing.T) {
 	t.Helper()
-	p.cmd.Process.Kill()
-	<-p.exited
+	_ = p.cmd.Process.Kill()
+	<-p.done
 }
 
 // shutdown stops the process with SIGTERM and requires a clean exit.

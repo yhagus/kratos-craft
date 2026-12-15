@@ -178,7 +178,7 @@ func do(t *testing.T, method, url, body, bearer string, want int, code string, o
 		t.Fatal(err)
 	}
 	var p struct{ ErrorCode string }
-	json.Unmarshal(data, &p)
+	_ = json.Unmarshal(data, &p) // a body without errorCode leaves it empty
 	if res.StatusCode != want || p.ErrorCode != code {
 		t.Fatalf("%s %s = %d %s, want %d %s", method, req.URL.Path, res.StatusCode, data, want, code)
 	}

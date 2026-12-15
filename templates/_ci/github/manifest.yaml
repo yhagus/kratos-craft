@@ -1,0 +1,19 @@
+sections:
+  ci: |
+    ## Continuous integration
+
+    `.github/workflows/ci.yml` runs GitHub Actions on pushes to `main` and
+    on pull requests. Its jobs run `make check`, `make cover` (Testcontainers
+    uses the runner's Docker), `make build` and `make image`, so `make ci`
+    reproduces the whole pipeline locally. The workflow needs no secrets.
+    To start it, push the repository to GitHub:
+
+    ```sh
+    git remote add origin git@github.com:OWNER/REPOSITORY.git
+    git push -u origin main
+    ```
+
+    If the default branch has another name, change `branches` in the
+    workflow. Each job's log ends with the make command that failed; run it
+    locally and see "Developer commands" for the fix. Rerun a job from the
+    run's page or with `gh run rerun --failed`.

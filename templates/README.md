@@ -95,10 +95,24 @@ included, in the relocated package.
 `_transport/both` and `_transport/http` each supply `internal/server/transports.go`
 (`NewTransports`), `internal/conf/transport.go` (listen addresses) and
 `tests/migration/transport_test.go` (`rpcEnabled`). Only `both` ships
-`internal/server/grpc.go`; both keep the Protobuf, HTTP and gRPC bindings. To
+`internal/server/grpc.go` and its request observer `observe_grpc.go`; both keep the Protobuf, HTTP and gRPC bindings. To
 add a service, add a field to `server.Services`, construct it in
 `cmd/server/main.go`, register it in `NewHTTPServer` and `NewGRPCServer`, and
 gate gRPC-only test steps on `rpcEnabled`.
+
+## Pipelines and developer commands
+
+`_base/Makefile.tmpl` pins goimports, golangci-lint and govulncheck and
+defines the checks every project shares; `make check` and `make ci` group
+them. `_ci/github` and `_ci/gitlab` ship a pipeline that only runs those
+Make targets, plus the README `ci` section; `_ci/none` ships the section
+alone. Keep checks in the Makefile so `make ci` reproduces any pipeline,
+and keep the pipelines' Go version (`1.26.x`, `golang:1.26`) on the minor
+version of `_base/go.mod.tmpl`. Templates pass `make lint` (`_base/.golangci.yml`)
+and `make imports-check`, which keeps the project's own imports in a
+last group: write `example.com/starter` imports after third-party ones.
+`tests/installer/pipeline_test.go` checks that every `make` step a pipeline
+runs exists.
 
 ## Development environments
 

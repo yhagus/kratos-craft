@@ -230,7 +230,7 @@ func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func()
 	stop = func() string {
 		once.Do(func() {
 			cancel()
-			cmd.Wait()
+			_ = cmd.Wait() // the server exits through the cancelled context
 		})
 		return logs.String()
 	}
