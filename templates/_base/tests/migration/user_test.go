@@ -203,12 +203,16 @@ func testUsers(t *testing.T, base string, conn *grpc.ClientConn, admin *v1.Login
 		}
 	}
 	final := login("changed-secret")
-	apiHTTP(t, base, "DELETE", path, "", token, 204, "")
+	if rpcEnabled {
+		_, err := users.DeleteUser(ctx, &v1.DeleteUserRequest{Id: u.Id})
+		check(err, codes.OK)
+	} else {
+		apiHTTP(t, base, "DELETE", path, "", token, 204, "")
+	}
 	authHTTP(t, base, "GET", "me", "", final.AccessToken, 401, "AUTH_UNAUTHENTICATED")
+	apiHTTP(t, base, "GET", path, "", token, 404, "NOT_FOUND")
 	if rpcEnabled {
 		_, err := users.GetUser(ctx, &v1.GetUserRequest{Id: u.Id})
 		check(err, codes.NotFound)
-	} else {
-		apiHTTP(t, base, "GET", path, "", token, 404, "NOT_FOUND")
 	}
 }

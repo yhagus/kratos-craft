@@ -198,12 +198,28 @@ func testSecurity(t *testing.T, redis tc.Container) {
 			}
 		}
 
-		for _, email := range []string{"throttled0@example.test", "nobody@example.test", "admin@example.test"} {
+		resend := func(email string) {
+			t.Helper()
 			res, body := send(t, "POST", base+"/email/resend", `{"email":"`+email+`"}`)
 			expect(t, res, body, 202, "")
 		}
+		resend("throttled0@example.test")
+		resend("nobody@example.test")
+		if rpcEnabled {
+			if _, err := rpcAuth(t, rpcAddr).ResendVerification(t.Context(), &v1.ResendVerificationRequest{Email: "admin@example.test"}); err != nil {
+				t.Fatalf("RPC resend: %v", err)
+			}
+		} else {
+			resend("admin@example.test")
+		}
 		res, body = send(t, "POST", base+"/email/resend", `{"email":"throttled1@example.test"}`)
 		expect(t, res, body, 429, "RATE_LIMITED")
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).ResendVerification(t.Context(), &v1.ResendVerificationRequest{Email: "throttled1@example.test"})
+			if status.Code(err) != codes.ResourceExhausted {
+				t.Errorf("RPC resend after limit: %v, want ResourceExhausted", err)
+			}
+		}
 		res, body = send(t, "POST", base+"/email/verify", `{"token":"not-a-real-token"}`)
 		expect(t, res, body, 400, "AUTH_INVALID_TOKEN")
 		if rpcEnabled {

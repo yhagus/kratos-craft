@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -218,6 +219,10 @@ func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func()
 	addr, rpcAddr = freeAddr(t), freeAddr(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, binary)
+	// Stopping with SIGTERM lets a coverage-instrumented server write its
+	// counters; a server that ignores it is killed after the delay.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = 10 * time.Second
 	cmd.Env = append(os.Environ(), "HTTP_ADDR="+addr, "GRPC_ADDR="+rpcAddr)
 	cmd.Env = append(cmd.Env, env...)
 	var logs bytes.Buffer
@@ -230,7 +235,7 @@ func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func()
 	stop = func() string {
 		once.Do(func() {
 			cancel()
-			_ = cmd.Wait() // the server exits through the cancelled context
+			_ = cmd.Wait() // the server stops through the cancelled context
 		})
 		return logs.String()
 	}

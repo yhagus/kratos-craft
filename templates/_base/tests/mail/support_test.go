@@ -421,8 +421,7 @@ func start(t *testing.T, binary, mode string) *process {
 		select {
 		case <-p.done:
 		default:
-			_ = p.cmd.Process.Kill()
-			<-p.done
+			p.stop()
 		}
 	})
 	return p
@@ -452,6 +451,18 @@ func (p *process) kill(t *testing.T) {
 	t.Helper()
 	_ = p.cmd.Process.Kill()
 	<-p.done
+}
+
+// stop ends a process the test left running: SIGTERM first, so a
+// coverage-instrumented server writes its counters, then a kill.
+func (p *process) stop() {
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-p.done:
+	case <-time.After(10 * time.Second):
+		_ = p.cmd.Process.Kill()
+		<-p.done
+	}
 }
 
 // shutdown stops the process with SIGTERM and requires a clean exit.
