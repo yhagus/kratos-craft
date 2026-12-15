@@ -81,6 +81,15 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 			return options.Project{}, err
 		}
 	}
+	if !answered("dev-env") {
+		var choices []huh.Option[string]
+		for _, value := range options.DevEnvs() {
+			choices = append(choices, huh.NewOption(devEnvLabels[value], value))
+		}
+		if err := run(huh.NewSelect[string]().Title("Development environment").Options(choices...).Value(&s.DevEnv)); err != nil {
+			return options.Project{}, err
+		}
+	}
 	for _, q := range []struct {
 		flag, title string
 		skip        *bool
@@ -118,6 +127,9 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 
 // transportLabels describes each value of options.Transports.
 var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP only"}
+
+// devEnvLabels describes each value of options.DevEnvs.
+var devEnvLabels = map[string]string{"local": "Local Go with Air", "docker": "Docker Compose with Air"}
 
 func required(value string) error {
 	if strings.TrimSpace(value) == "" {

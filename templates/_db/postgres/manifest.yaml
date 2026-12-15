@@ -7,6 +7,8 @@ environment:
   DB_USER: starter
   DB_NAME: starter
   DB_SSLMODE: disable
+container:
+  DB_ADDR: "postgres:5432"
 services:
   postgres:
     image: postgres:16-alpine

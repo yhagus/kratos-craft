@@ -1,4 +1,5 @@
 BUF := go run github.com/bufbuild/buf/cmd/buf@v1.76.0
+IMAGE ?= {{.Name}}:latest
 AGAINST ?= .git\#branch=main
 
 .PHONY: generate proto proto-lint proto-breaking generate-check
@@ -7,6 +8,11 @@ generate: proto
 .PHONY: test
 test:
 	go test -count=1 ./...
+
+# Build the production image (no Air, no Go toolchain).
+.PHONY: image
+image:
+	docker build -t "$(IMAGE)" .
 
 proto:
 	$(BUF) generate --path api --path internal/conf $(if $(OUT),--output "$(OUT)")

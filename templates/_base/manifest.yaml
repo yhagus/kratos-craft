@@ -1,6 +1,9 @@
 environment:
   REDIS_ADDR: "127.0.0.1:6379"
   SMTP_ADDR: "127.0.0.1:1025"
+container:
+  REDIS_ADDR: "redis:6379"
+  SMTP_ADDR: "mailpit:1025"
 services:
   redis:
     image: redis:7-alpine
