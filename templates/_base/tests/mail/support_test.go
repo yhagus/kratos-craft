@@ -27,7 +27,7 @@ import (
 
 const (
 	outboxKey = "6c0f3e1a9b2d4c58e7f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6"
-	webAppURL = "http://web.test"
+	webAppURL = "http://web.acme.internal"
 	recipient = "ada@example.test"
 )
 
@@ -77,8 +77,8 @@ func setup(t *testing.T) *suite {
 	for key, value := range map[string]string{
 		"APP_ENV": "test", "REDIS_ADDR": redisAddr,
 		"JWT_SECRET": "test-only-generated-project-outbox-suite", "OUTBOX_ENCRYPTION_KEY": outboxKey,
-		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": smtpAddr, "WEB_APP_URL": webAppURL,
-		"MAIL_FROM": "Starter <no-reply@example.test>",
+		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": smtpAddr, "WEB_APP_URL": webAppURL, "CORS_ORIGINS": webAppURL,
+		"MAIL_FROM": "Starter <no-reply@acme.internal>",
 	} {
 		t.Setenv(key, value)
 	}

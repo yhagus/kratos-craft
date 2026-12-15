@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,16 +27,25 @@ var persistence = []struct {
 	db, orm string
 	// container is the database address inside the Compose network.
 	container string
+	// sslmode is the strongest DB_SSLMODE the Compose database serves:
+	// production refuses disable, and the local PostgreSQL has no TLS.
+	sslmode string
 }{
-	{db: "postgres", orm: "gorm", container: "postgres:5432"},
-	{db: "mysql", orm: "gorm", container: "mysql:3306"},
-	{db: "postgres", orm: "sqlc", container: "postgres:5432"},
-	{db: "mysql", orm: "sqlc", container: "mysql:3306"},
-	{db: "mongodb", orm: "mongo-driver", container: "mongodb:27017"},
+	{db: "postgres", orm: "gorm", container: "postgres:5432", sslmode: "prefer"},
+	{db: "mysql", orm: "gorm", container: "mysql:3306", sslmode: "require"},
+	{db: "postgres", orm: "sqlc", container: "postgres:5432", sslmode: "prefer"},
+	{db: "mysql", orm: "sqlc", container: "mysql:3306", sslmode: "require"},
+	{db: "mongodb", orm: "mongo-driver", container: "mongodb:27017", sslmode: "require"},
 }
 
 // Dependencies inside the Compose network, shared by every pairing.
 var containerAddresses = []string{"REDIS_ADDR=redis:6379", "SMTP_ADDR=mailpit:1025"}
+
+// deployment replaces the development defaults that production refuses.
+var deployment = []string{"WEB_APP_URL=https://app.acme.internal", "CORS_ORIGINS=https://app.acme.internal", "MAIL_FROM=Accounts <no-reply@acme.internal>"}
+
+// deploymentAdmin replaces the example seed address that production refuses.
+const deploymentAdmin = "admin@acme.internal"
 
 const smokeModule = "example.org/smoke"
 
@@ -50,6 +60,7 @@ func TestProductionImage(t *testing.T) {
 		t.Run(p.db+"-"+p.orm, func(t *testing.T) {
 			t.Parallel()
 			dir := generateSmokeProject(t, installer, "local", p.db, p.orm)
+			setProjectEnv(t, dir, "SEED_ADMIN_EMAIL", deploymentAdmin)
 			s := startCompose(t, dir, map[string]string{"mailpit": "8025"})
 			image := "kratos-craft-smoke:" + s.project
 			docker(t, dir, "build", "-q", "-t", image, ".")
@@ -59,11 +70,15 @@ func TestProductionImage(t *testing.T) {
 			if err == nil || !strings.Contains(string(missing), "JWT_SECRET") {
 				t.Fatalf("started without secrets: %v %s", err, missing)
 			}
-			env := []string{"--network", s.project + "_default", "--env-file", filepath.Join(dir, ".env"), "-e", "DB_ADDR=" + p.container}
-			for _, addr := range containerAddresses {
-				env = append(env, "-e", addr)
+			env := []string{"--network", s.project + "_default", "--env-file", filepath.Join(dir, ".env"), "-e", "DB_ADDR=" + p.container, "-e", "DB_SSLMODE=" + p.sslmode}
+			for _, value := range slices.Concat(containerAddresses, deployment) {
+				env = append(env, "-e", value)
 			}
-			insecure, err := exec.Command("docker", append(append([]string{"run", "--rm"}, env...), "-e", "JWT_SECRET=replace-me-with-a-real-secret-value", image)...).CombinedOutput()
+			insecure, err := exec.Command("docker", append(append([]string{"run", "--rm"}, env...), "-e", "DB_SSLMODE=disable", image)...).CombinedOutput()
+			if err == nil || !strings.Contains(string(insecure), "DB_SSLMODE") {
+				t.Fatalf("accepted a plaintext database connection: %v %s", err, insecure)
+			}
+			insecure, err = exec.Command("docker", append(append([]string{"run", "--rm"}, env...), "-e", "JWT_SECRET=replace-me-with-a-real-secret-value", image)...).CombinedOutput()
 			if err == nil || !strings.Contains(string(insecure), "JWT_SECRET") || strings.Contains(string(insecure), "replace-me-with") {
 				t.Fatalf("accepted a placeholder secret: %v %s", err, insecure)
 			}
@@ -255,6 +270,26 @@ func waitStatus(t *testing.T, target string, want int, timeout time.Duration) {
 			t.Fatalf("GET %s = %d %s, want %d", target, status, body, want)
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// setProjectEnv replaces the value of key in the project's .env.
+func setProjectEnv(t *testing.T, dir, key, value string) {
+	t.Helper()
+	path := filepath.Join(dir, ".env")
+	var out strings.Builder
+	found := false
+	for line := range strings.Lines(projectFile(t, dir, ".env")) {
+		if strings.HasPrefix(line, key+"=") {
+			line, found = key+"="+value+"\n", true
+		}
+		out.WriteString(line)
+	}
+	if !found {
+		t.Fatalf("%s lacks %s", path, key)
+	}
+	if err := os.WriteFile(path, []byte(out.String()), 0600); err != nil {
+		t.Fatal(err)
 	}
 }
 
