@@ -18,14 +18,37 @@ var _ = new(context.Context)
 const _ = http.SupportPackageIsVersion3
 
 const OperationHealthServiceCheck = "/api.health.v1.HealthService/Check"
+const OperationHealthServiceLive = "/api.health.v1.HealthService/Live"
 
 type HealthServiceHTTPServer interface {
 	Check(context.Context, *CheckRequest) (*CheckResponse, error)
+	Live(context.Context, *LiveRequest) (*LiveResponse, error)
 }
 
 func RegisterHealthServiceHTTPServer(s *http.Server, srv HealthServiceHTTPServer) {
 	r := s.Route("/")
-	r.Handle("GET", "/health", _HealthService_Check0_HTTP_Handler(srv))
+	r.Handle("GET", "/livez", _HealthService_Live0_HTTP_Handler(srv))
+	r.Handle("GET", "/readyz", _HealthService_Check0_HTTP_Handler(srv))
+	r.Handle("GET", "/health", _HealthService_Check1_HTTP_Handler(srv))
+}
+
+func _HealthService_Live0_HTTP_Handler(srv HealthServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in LiveRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationHealthServiceLive)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.Live(ctx, req.(*LiveRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*LiveResponse)
+		return ctx.Result(200, reply)
+	}
 }
 
 func _HealthService_Check0_HTTP_Handler(srv HealthServiceHTTPServer) func(ctx http.Context) error {
@@ -47,8 +70,28 @@ func _HealthService_Check0_HTTP_Handler(srv HealthServiceHTTPServer) func(ctx ht
 	}
 }
 
+func _HealthService_Check1_HTTP_Handler(srv HealthServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in CheckRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationHealthServiceCheck)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.Check(ctx, req.(*CheckRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*CheckResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
 type HealthServiceHTTPClient interface {
 	Check(ctx context.Context, req *CheckRequest, opts ...http.CallOption) (rsp *CheckResponse, err error)
+	Live(ctx context.Context, req *LiveRequest, opts ...http.CallOption) (rsp *LiveResponse, err error)
 }
 
 type HealthServiceHTTPClientImpl struct {
@@ -66,6 +109,22 @@ func (c *HealthServiceHTTPClientImpl) Check(ctx context.Context, in *CheckReques
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
 		http.Operation(OperationHealthServiceCheck),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *HealthServiceHTTPClientImpl) Live(ctx context.Context, in *LiveRequest, opts ...http.CallOption) (*LiveResponse, error) {
+	var out LiveResponse
+	pattern := "/livez"
+	path := http.BuildPath(pattern, in, http.WithQueryParams())
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.Operation(OperationHealthServiceLive),
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)

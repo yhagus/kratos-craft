@@ -41,7 +41,9 @@ func run(cfg *conf.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	health := &service.HealthService{Database: pool.PingContext}
+	cache := data.OpenRedis(cfg.RedisAddr)
+	defer cache.Close()
+	health := &service.HealthService{Redis: cache.Ping, Database: pool.PingContext}
 	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, cfg.DocsEnabled)
 	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health)
 	app := kratos.New(

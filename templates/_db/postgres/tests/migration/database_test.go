@@ -2,6 +2,7 @@ package migration_test
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os/exec"
@@ -14,7 +15,10 @@ import (
 	"example.com/starter/internal/conf"
 	"example.com/starter/internal/data"
 
+	"github.com/moby/moby/client"
+	tc "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 func TestDatabase(t *testing.T) {
@@ -66,7 +70,23 @@ func TestDatabase(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
-	checkFreshServer(t)
+	redis, err := tc.Run(ctx, "redis:7-alpine", tc.WithExposedPorts("6379/tcp"), tc.WithWaitStrategy(wait.ForLog("Ready to accept connections")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc.CleanupContainer(t, redis)
+	redisAddr, err := redis.Endpoint(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REDIS_ADDR", redisAddr)
+	t.Setenv("DOCS_ENABLED", "true")
+	checkFreshServer(t, pg, redis)
+	t.Run("explicit cache", func(t *testing.T) {
+		r := data.OpenRedis(redisAddr)
+		defer r.Close()
+		testCache(t, r)
+	})
 	status("pending")
 	run("db-migrate")
 	run("db-migrate")
@@ -105,7 +125,7 @@ func testRoleTransaction(t *testing.T) {
 	}
 }
 
-func checkFreshServer(t *testing.T) {
+func checkFreshServer(t *testing.T, pg, redis tc.Container) {
 	binary := filepath.Join(t.TempDir(), "server.exe")
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -118,27 +138,91 @@ func checkFreshServer(t *testing.T) {
 	listener.Close()
 	t.Setenv("HTTP_ADDR", addr)
 	t.Setenv("GRPC_ADDR", "127.0.0.1:0")
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { cancel(); cmd.Wait() }()
-	req, err := http.NewRequestWithContext(ctx, "GET", "http://"+addr+"/health", nil)
+	docker, err := tc.NewDockerClientWithOpts(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for ctx.Err() == nil {
-		res, err := http.DefaultClient.Do(req)
-		if err == nil {
-			res.Body.Close()
-			if res.StatusCode != 200 {
-				t.Fatalf("health before migration: %s", res.Status)
+	defer docker.Close()
+	probe := func(t *testing.T, path string, want int) {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			req, err := http.NewRequestWithContext(ctx, "GET", "http://"+addr+path, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			return
+			res, err := http.DefaultClient.Do(req)
+			if err == nil {
+				var body struct{ Reason string }
+				if want == 503 && res.StatusCode == 503 {
+					err = json.NewDecoder(res.Body).Decode(&body)
+				}
+				res.Body.Close()
+				if res.StatusCode == want && (want != 503 || body.Reason == "SERVICE_UNAVAILABLE") {
+					return
+				}
+				if want == 503 || time.Now().After(deadline) {
+					t.Fatalf("%s: want %d, got %d %q %v", path, want, res.StatusCode, body.Reason, err)
+				}
+			} else if time.Now().After(deadline) {
+				t.Fatalf("%s: %v", path, err)
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatal("server did not start")
+	probe(t, "/health", 200)
+	probe(t, "/readyz", 200)
+	for name, dep := range map[string]tc.Container{"postgres": pg, "redis": redis} {
+		t.Run(name+" outage", func(t *testing.T) {
+			if _, err := docker.ContainerPause(ctx, dep.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if _, err := docker.ContainerUnpause(ctx, dep.GetContainerID(), client.ContainerUnpauseOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			}()
+			probe(t, "/health", 503)
+			probe(t, "/readyz", 503)
+			probe(t, "/livez", 200)
+			probe(t, "/openapi.json", 200)
+		})
+		probe(t, "/health", 200)
+		probe(t, "/readyz", 200)
+	}
+}
+
+func testCache(t *testing.T, cache biz.Cache) {
+	ctx := t.Context()
+	check := func(want string, found bool) {
+		t.Helper()
+		value, ok, err := cache.Get(ctx, "key")
+		if err != nil || ok != found || string(value) != want {
+			t.Fatalf("get: %q %t %v", value, ok, err)
+		}
+	}
+	check("", false)
+	if err := cache.Set(ctx, "key", []byte("value"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	check("value", true)
+	if err := cache.Delete(ctx, "key"); err != nil {
+		t.Fatal(err)
+	}
+	check("", false)
+	if err := cache.Set(ctx, "key", []byte("temporary"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Expire(ctx, "key", 50*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	check("", false)
 }

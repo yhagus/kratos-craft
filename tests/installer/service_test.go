@@ -143,6 +143,20 @@ func TestStandaloneService(t *testing.T) {
 				time.Sleep(50 * time.Millisecond)
 			}
 
+			for path, want := range map[string]int{"/livez": 200, "/readyz": 503} {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				res.Body.Close()
+				if res.StatusCode != want {
+					t.Errorf("%s: got %d, want %d", path, res.StatusCode, want)
+				}
+			}
 			if mode == "development" {
 				source, err := filepath.Abs("testdata/client.go")
 				if err != nil {
