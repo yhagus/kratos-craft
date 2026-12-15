@@ -37,6 +37,7 @@ type Config struct {
 	DbUser                   string                 `protobuf:"bytes,12,opt,name=db_user,json=dbUser,proto3" json:"db_user,omitempty"`
 	DbName                   string                 `protobuf:"bytes,13,opt,name=db_name,json=dbName,proto3" json:"db_name,omitempty"`
 	DbSslmode                string                 `protobuf:"bytes,14,opt,name=db_sslmode,json=dbSslmode,proto3" json:"db_sslmode,omitempty"`
+	RedisAddr                string                 `protobuf:"bytes,15,opt,name=redis_addr,json=redisAddr,proto3" json:"redis_addr,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -169,11 +170,18 @@ func (x *Config) GetDbSslmode() string {
 	return ""
 }
 
+func (x *Config) GetRedisAddr() string {
+	if x != nil {
+		return x.RedisAddr
+	}
+	return ""
+}
+
 var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xda\x03\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xf9\x03\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -192,7 +200,9 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\adb_user\x18\f \x01(\tR\x06dbUser\x12\x17\n" +
 	"\adb_name\x18\r \x01(\tR\x06dbName\x12\x1d\n" +
 	"\n" +
-	"db_sslmode\x18\x0e \x01(\tR\tdbSslmodeB\x0fZ\rinternal/confb\x06proto3"
+	"db_sslmode\x18\x0e \x01(\tR\tdbSslmode\x12\x1d\n" +
+	"\n" +
+	"redis_addr\x18\x0f \x01(\tR\tredisAddrB\x0fZ\rinternal/confb\x06proto3"
 
 var (
 	file_internal_conf_conf_proto_rawDescOnce sync.Once

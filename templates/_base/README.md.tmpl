@@ -17,7 +17,16 @@ Start dependencies with `docker compose up -d --wait`, then run
 `make db-migrate`. Start the service with `go run ./cmd/server`. In another terminal, run
 `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
 Use Ctrl+C to stop the service. Run `make test` (or `go test ./...`) with
-Docker running. Testcontainers starts an isolated database for the tests.
+Docker running. Testcontainers starts isolated PostgreSQL and Redis containers for the tests.
+
+## Health and caching
+
+Use `/livez` to check the process and `/readyz` to route traffic.
+Both `/readyz` and `/health` return 200 when PostgreSQL and Redis respond,
+or 503 with `SERVICE_UNAVAILABLE` if either dependency is down.
+Set `REDIS_ADDR` to override the local Redis address (`127.0.0.1:6379`).
+The local Redis container accepts unauthenticated connections on loopback.
+Inject `biz.Cache` only where needed. Queries bypass the cache by default.
 
 ## API documentation and generation
 

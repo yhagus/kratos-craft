@@ -102,6 +102,86 @@ func (x *CheckResponse) GetStatus() string {
 	return ""
 }
 
+type LiveRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LiveRequest) Reset() {
+	*x = LiveRequest{}
+	mi := &file_api_health_v1_health_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LiveRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LiveRequest) ProtoMessage() {}
+
+func (x *LiveRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_health_v1_health_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LiveRequest.ProtoReflect.Descriptor instead.
+func (*LiveRequest) Descriptor() ([]byte, []int) {
+	return file_api_health_v1_health_proto_rawDescGZIP(), []int{2}
+}
+
+type LiveResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LiveResponse) Reset() {
+	*x = LiveResponse{}
+	mi := &file_api_health_v1_health_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LiveResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LiveResponse) ProtoMessage() {}
+
+func (x *LiveResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_health_v1_health_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LiveResponse.ProtoReflect.Descriptor instead.
+func (*LiveResponse) Descriptor() ([]byte, []int) {
+	return file_api_health_v1_health_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *LiveResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 var File_api_health_v1_health_proto protoreflect.FileDescriptor
 
 const file_api_health_v1_health_proto_rawDesc = "" +
@@ -109,9 +189,13 @@ const file_api_health_v1_health_proto_rawDesc = "" +
 	"\x1aapi/health/v1/health.proto\x12\rapi.health.v1\x1a\x1cgoogle/api/annotations.proto\"\x0e\n" +
 	"\fCheckRequest\"'\n" +
 	"\rCheckResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status2d\n" +
-	"\rHealthService\x12S\n" +
-	"\x05Check\x12\x1b.api.health.v1.CheckRequest\x1a\x1c.api.health.v1.CheckResponse\"\x0f\x82\xd3\xe4\x93\x02\t\x12\a/healthB\x18Z\x16api/health/v1;healthv1b\x06proto3"
+	"\x06status\x18\x01 \x01(\tR\x06status\"\r\n" +
+	"\vLiveRequest\"&\n" +
+	"\fLiveResponse\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status2\xc0\x01\n" +
+	"\rHealthService\x12O\n" +
+	"\x04Live\x12\x1a.api.health.v1.LiveRequest\x1a\x1b.api.health.v1.LiveResponse\"\x0e\x82\xd3\xe4\x93\x02\b\x12\x06/livez\x12^\n" +
+	"\x05Check\x12\x1b.api.health.v1.CheckRequest\x1a\x1c.api.health.v1.CheckResponse\"\x1a\x82\xd3\xe4\x93\x02\x14Z\t\x12\a/readyz\x12\a/healthB\x18Z\x16api/health/v1;healthv1b\x06proto3"
 
 var (
 	file_api_health_v1_health_proto_rawDescOnce sync.Once
@@ -125,16 +209,20 @@ func file_api_health_v1_health_proto_rawDescGZIP() []byte {
 	return file_api_health_v1_health_proto_rawDescData
 }
 
-var file_api_health_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_api_health_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_api_health_v1_health_proto_goTypes = []any{
 	(*CheckRequest)(nil),  // 0: api.health.v1.CheckRequest
 	(*CheckResponse)(nil), // 1: api.health.v1.CheckResponse
+	(*LiveRequest)(nil),   // 2: api.health.v1.LiveRequest
+	(*LiveResponse)(nil),  // 3: api.health.v1.LiveResponse
 }
 var file_api_health_v1_health_proto_depIdxs = []int32{
-	0, // 0: api.health.v1.HealthService.Check:input_type -> api.health.v1.CheckRequest
-	1, // 1: api.health.v1.HealthService.Check:output_type -> api.health.v1.CheckResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	2, // 0: api.health.v1.HealthService.Live:input_type -> api.health.v1.LiveRequest
+	0, // 1: api.health.v1.HealthService.Check:input_type -> api.health.v1.CheckRequest
+	3, // 2: api.health.v1.HealthService.Live:output_type -> api.health.v1.LiveResponse
+	1, // 3: api.health.v1.HealthService.Check:output_type -> api.health.v1.CheckResponse
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -151,7 +239,7 @@ func file_api_health_v1_health_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_health_v1_health_proto_rawDesc), len(file_api_health_v1_health_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

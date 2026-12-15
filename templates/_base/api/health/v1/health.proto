@@ -7,13 +7,22 @@ import "google/api/annotations.proto";
 option go_package = "api/health/v1;healthv1";
 
 service HealthService {
+  rpc Live(LiveRequest) returns (LiveResponse) {
+    option (google.api.http) = {get: "/livez"};
+  }
   rpc Check(CheckRequest) returns (CheckResponse) {
-    option (google.api.http) = {get: "/health"};
+    option (google.api.http) = {get: "/health" additional_bindings: {get: "/readyz"}};
   }
 }
 
 message CheckRequest {}
 
 message CheckResponse {
+  string status = 1;
+}
+
+message LiveRequest {}
+
+message LiveResponse {
   string status = 1;
 }

@@ -19,4 +19,5 @@ message Config {
   string db_user = 12;
   string db_name = 13;
   string db_sslmode = 14;
+  string redis_addr = 15;
 }
