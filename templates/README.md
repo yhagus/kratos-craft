@@ -1,0 +1,47 @@
+# Embedded layers
+
+Keep shared Standard, layer-first Go files under `_base` with imports rooted at
+`example.com/starter`. To update common dependencies, copy the generated
+project's tidy go.mod back to `_base/go.mod.tmpl` with that module name and
+keep its checksums in `_base/go.sum`. Every project uses this checksum set.
+Include sums for optional requirements there too.
+
+Selected directories under `_transport`, `_db`, `_orm`, `_pattern`, `_layout`,
+`_dev` and `_ci` add files relative to their root. For example,
+`_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
+Each destination must have one owner. Put alternatives in mutually exclusive
+layers. Keep incomplete options disabled in options.Settings.Validate.
+
+A layer may also supply a manifest.yaml. For example, a layout layer could use
+
+```yaml
+relocate:
+  internal/biz: {dir: internal/user, package: user}
+```
+
+Relocation moves files directly in that package, updates package declarations
+and rewrites imports. Match the original package name to its directory name
+when using implicit imports. Use explicit import aliases otherwise.
+
+Other manifest keys contribute to shared files. For example
+
+```yaml
+require: {example.org/driver: v1.2.3}
+environment: {DB: postgres}
+services:
+  db: {image: postgres:16-alpine}
+targets: {db-status: go run ./cmd/migrate status}
+sections: {database: Run make db-status to check migration status.}
+```
+
+Requirements merge into go.mod. Configuration and documentation files with
+a `.tmpl` suffix use Go text/template with the project fields plus
+`.Environment`, `.Services`, `.Targets` and `.Sections`. The installer strips
+the suffix. Use one template per shared file, for example `_base/.env.example.tmpl`
+
+```
+{{range $key, $value := .Environment}}{{$key}}={{$value}}
+{{end}}
+```
+
+Conflicting contributions fail before publication. Keep manifests secret-free.

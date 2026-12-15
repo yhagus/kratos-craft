@@ -2,8 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -64,9 +62,7 @@ func NewCommand() *cobra.Command {
 			}
 			if dryRun {
 				fmt.Fprintf(cmd.OutOrStdout(), "Dry run for %s (module %s) in %s\n", opts.Name, opts.Module, opts.Directory)
-				for _, path := range slices.Sorted(maps.Keys(files)) {
-					fmt.Fprintln(cmd.OutOrStdout(), path)
-				}
+				generate.Review(cmd.OutOrStdout(), opts, files)
 				return nil
 			}
 			if err := project.Publish(opts.Directory, files); err != nil {

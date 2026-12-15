@@ -11,6 +11,7 @@ import (
 	"charm.land/huh/v2"
 	"golang.org/x/term"
 
+	"github.com/yhagus/kratos-craft/internal/generate"
 	"github.com/yhagus/kratos-craft/internal/options"
 )
 
@@ -71,6 +72,11 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 	}
 	p.Settings = s
 	fmt.Printf("Review %s (module %s) in %s\n%s\n", p.Name, p.Module, p.Directory, s.Summary())
+	files, err := generate.Render(p)
+	if err != nil {
+		return options.Project{}, err
+	}
+	generate.Review(os.Stdout, p, files)
 	var create bool
 	if err := run(huh.NewConfirm().Title("Create project?").Value(&create)); err != nil {
 		return options.Project{}, err

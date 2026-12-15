@@ -2,5 +2,5 @@ package templates
 
 import "embed"
 
-//go:embed all:_base
+//go:embed all:_*
 var Files embed.FS
