@@ -1,13 +1,51 @@
 package server
 
 import (
+	"context"
+	"strings"
+
+	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	healthv1 "example.com/starter/api/health/v1"
 )
 
 func NewGRPCServer(addr string, health healthv1.HealthServiceServer) *grpc.Server {
-	srv := grpc.NewServer(grpc.Address(addr))
+	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(rpcErrors, validate))
 	healthv1.RegisterHealthServiceServer(srv, health)
 	return srv
+}
+
+func rpcErrors(next middleware.Handler) middleware.Handler {
+	return func(ctx context.Context, req any) (any, error) {
+		result, err := next(ctx, req)
+		if err == nil {
+			return result, nil
+		}
+		p := describe(err)
+		code := map[int]codes.Code{
+			400: codes.InvalidArgument, 401: codes.Unauthenticated, 403: codes.PermissionDenied,
+			404: codes.NotFound, 409: codes.FailedPrecondition, 429: codes.ResourceExhausted,
+			500: codes.Internal, 503: codes.Unavailable,
+		}[p.Status]
+		if p.Code == "USER_EMAIL_TAKEN" || p.Code == "ROLE_NAME_TAKEN" {
+			code = codes.AlreadyExists
+		}
+		s := status.New(code, p.Message)
+		s, err = s.WithDetails(&errdetails.ErrorInfo{Reason: p.Code})
+		if err == nil && len(p.Details) > 0 {
+			bad := &errdetails.BadRequest{}
+			for _, d := range p.Details {
+				bad.FieldViolations = append(bad.FieldViolations, &errdetails.BadRequest_FieldViolation{Field: d.Field, Description: strings.Join(d.Errors, ", ")})
+			}
+			s, err = s.WithDetails(bad)
+		}
+		if err != nil {
+			return nil, status.Error(codes.Internal, "Internal server error")
+		}
+		return nil, s.Err()
+	}
 }

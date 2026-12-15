@@ -42,6 +42,21 @@ tools through Go. Run `make generate-check` to detect drift without
 overwriting files. Use `make proto-breaking` to compare against the local
 `main` branch or `make proto-breaking AGAINST=../baseline` for another checkout.
 
+## Request and response conventions
+
+Import `buf/validate/validate.proto` for request rules. The server normalizes
+email, name, description and search before validation. Use optional int32
+fields for `page` and `limit` so missing values default to 1 and 20.
+For updates, use optional scalars and wrap each repeated field in a message
+with a single repeated field called `values`. HTTP clients send a plain array.
+Omitting the field leaves it unchanged. Sending `[]` clears it.
+
+Responses containing only a repeated `items` field become bare JSON arrays.
+Use wrapper types for nullable fields. HTTP failures include `statusCode`,
+`errorCode` and `message`. Validation adds `details` sorted by field path.
+{{if eq .Transport "both"}}gRPC exposes the code in `google.rpc.ErrorInfo.reason` and field violations
+in `google.rpc.BadRequest`.
+{{end}}
 ## Project settings
 
 ```text

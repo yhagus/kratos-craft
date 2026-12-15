@@ -3,3 +3,7 @@ Copyright 2020-2021 SmartBear Software Inc.
 
 go-swagger-ui
 Copyright 2024 Alexander Liesenfeld
+
+Protovalidate v1.0.0 (buf/validate/validate.proto)
+https://github.com/bufbuild/protovalidate
+Copyright 2023-2025 Buf Technologies, Inc.
