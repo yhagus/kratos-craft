@@ -82,6 +82,9 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("%s must be a positive whole-second duration", key)
 		}
 	}
+	if err := loadWorker(cfg, lookup); err != nil {
+		return nil, err
+	}
 	cfg.DocsEnabled = mode != "production"
 	if value := lookup("DOCS_ENABLED"); value != "" {
 		cfg.DocsEnabled, err = strconv.ParseBool(value)
@@ -168,5 +171,20 @@ func (cfg *Config) ValidateSeed() error {
 	if n < 8 || n > 128 || placeholder(cfg.SeedAdminPassword) {
 		return errors.New("SEED_ADMIN_PASSWORD requires a non-default password of 8–128 characters")
 	}
+	return nil
+}
+
+// loadWorker reads the background processing settings into cfg.
+func loadWorker(cfg *Config, lookup func(string) string) error {
+	n, err := strconv.ParseInt(lookup("WORKER_CONCURRENCY"), 10, 32)
+	if err != nil || n < 1 || n > 1000 {
+		return errors.New("WORKER_CONCURRENCY must be a whole number from 1 to 1000")
+	}
+	cfg.WorkerConcurrency = int32(n)
+	d, err := time.ParseDuration(lookup("OUTBOX_DISPATCH_INTERVAL"))
+	if err != nil || d < time.Second || d > time.Hour || d%time.Second != 0 {
+		return errors.New("OUTBOX_DISPATCH_INTERVAL must be a whole-second duration from 1s to 1h")
+	}
+	cfg.OutboxDispatchIntervalSeconds = int32(d / time.Second)
 	return nil
 }

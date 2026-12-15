@@ -43,6 +43,9 @@ type Config struct {
 	AccessTokenSeconds       int32                  `protobuf:"varint,18,opt,name=access_token_seconds,json=accessTokenSeconds,proto3" json:"access_token_seconds,omitempty"`
 	RefreshTokenSeconds      int32                  `protobuf:"varint,19,opt,name=refresh_token_seconds,json=refreshTokenSeconds,proto3" json:"refresh_token_seconds,omitempty"`
 	SessionAbsoluteSeconds   int32                  `protobuf:"varint,20,opt,name=session_absolute_seconds,json=sessionAbsoluteSeconds,proto3" json:"session_absolute_seconds,omitempty"`
+	// Background processing.
+	WorkerConcurrency             int32 `protobuf:"varint,21,opt,name=worker_concurrency,json=workerConcurrency,proto3" json:"worker_concurrency,omitempty"`
+	OutboxDispatchIntervalSeconds int32 `protobuf:"varint,22,opt,name=outbox_dispatch_interval_seconds,json=outboxDispatchIntervalSeconds,proto3" json:"outbox_dispatch_interval_seconds,omitempty"`
 	// Browser and abuse controls. Numbered from 40 to leave room for other settings.
 	CorsOrigins   []string  `protobuf:"bytes,40,rep,name=cors_origins,json=corsOrigins,proto3" json:"cors_origins,omitempty"`
 	TrustProxy    bool      `protobuf:"varint,41,opt,name=trust_proxy,json=trustProxy,proto3" json:"trust_proxy,omitempty"`
@@ -221,6 +224,20 @@ func (x *Config) GetSessionAbsoluteSeconds() int32 {
 	return 0
 }
 
+func (x *Config) GetWorkerConcurrency() int32 {
+	if x != nil {
+		return x.WorkerConcurrency
+	}
+	return 0
+}
+
+func (x *Config) GetOutboxDispatchIntervalSeconds() int32 {
+	if x != nil {
+		return x.OutboxDispatchIntervalSeconds
+	}
+	return 0
+}
+
 func (x *Config) GetCorsOrigins() []string {
 	if x != nil {
 		return x.CorsOrigins
@@ -377,7 +394,7 @@ var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xe3\x06\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xdb\a\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -403,7 +420,9 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\x13seed_admin_password\x18\x11 \x01(\tR\x11seedAdminPassword\x120\n" +
 	"\x14access_token_seconds\x18\x12 \x01(\x05R\x12accessTokenSeconds\x122\n" +
 	"\x15refresh_token_seconds\x18\x13 \x01(\x05R\x13refreshTokenSeconds\x128\n" +
-	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSeconds\x12!\n" +
+	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSeconds\x12-\n" +
+	"\x12worker_concurrency\x18\x15 \x01(\x05R\x11workerConcurrency\x12G\n" +
+	" outbox_dispatch_interval_seconds\x18\x16 \x01(\x05R\x1doutboxDispatchIntervalSeconds\x12!\n" +
 	"\fcors_origins\x18( \x03(\tR\vcorsOrigins\x12\x1f\n" +
 	"\vtrust_proxy\x18) \x01(\bR\n" +
 	"trustProxy\x12*\n" +

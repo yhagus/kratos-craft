@@ -1,21 +1,39 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/go-kratos/kratos/v3"
+	"github.com/go-kratos/kratos/v3/transport"
 
 	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
 	"example.com/starter/internal/data"
+	"example.com/starter/internal/mail"
 	"example.com/starter/internal/server"
 	"example.com/starter/internal/service"
 )
 
+// Roles selected by the first argument: none runs both, "api" serves requests
+// only and "worker" runs background processing only.
+const (
+	roleAPI    = "api"
+	roleWorker = "worker"
+)
+
 func main() {
+	role, err := parseRole(os.Args[1:])
+	if err != nil {
+		slog.Error("invalid arguments", "error", err)
+		os.Exit(2)
+	}
 	cfg, err := conf.Load()
 	if err != nil {
 		logger := slog.Default()
@@ -29,14 +47,25 @@ func main() {
 	_ = level.UnmarshalText([]byte(cfg.LogLevel)) // Validated by conf.Load.
 	logger := newLogger(cfg.AppEnv, level)
 	slog.SetDefault(logger)
-	if err := run(cfg, logger); err != nil {
+	if err := run(cfg, logger, role); err != nil {
 		logger.Error("server failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(cfg *conf.Config, logger *slog.Logger) error {
-	logger.Debug("configuration loaded")
+func parseRole(args []string) (string, error) {
+	switch {
+	case len(args) == 0:
+		return "", nil
+	case len(args) == 1 && (args[0] == roleAPI || args[0] == roleWorker):
+		return args[0], nil
+	default:
+		return "", fmt.Errorf("usage: server [%s|%s]", roleAPI, roleWorker)
+	}
+}
+
+func run(cfg *conf.Config, logger *slog.Logger, role string) error {
+	logger.Debug("configuration loaded", "role", role)
 	pool, err := data.Open(cfg)
 	if err != nil {
 		return err
@@ -58,13 +87,53 @@ func run(cfg *conf.Config, logger *slog.Logger) error {
 	guard := server.NewGuard(cfg, cache)
 	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, roles, cfg.DocsEnabled, guard)
 	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth, roles, guard)
+	outbox, err := newOutbox(cfg, logger)
+	if err != nil {
+		return err
+	}
+	var servers []transport.Server
+	if role != roleWorker {
+		servers = append(servers, httpServer, grpcServer)
+	}
+	if role != roleAPI {
+		worker, cleanup := newWorker(cfg, logger, store, outbox)
+		defer cleanup()
+		servers = append(servers, worker)
+	}
 	app := kratos.New(
 		kratos.Name("starter"),
 		kratos.Logger(logger),
-		kratos.Server(httpServer, grpcServer),
+		kratos.Server(servers...),
 		kratos.StopTimeout(15*time.Second),
 	)
 	return app.Run()
+}
+
+// newOutbox uses the configured key. Development may run without one; it then
+// gets a key for this process only, so its pending mail is unreadable elsewhere.
+func newOutbox(cfg *conf.Config, logger *slog.Logger) (*biz.Outbox, error) {
+	key, err := hex.DecodeString(cfg.OutboxEncryptionKey)
+	if err != nil {
+		return nil, errors.New("invalid OUTBOX_ENCRYPTION_KEY")
+	}
+	if len(key) == 0 {
+		logger.Warn("OUTBOX_ENCRYPTION_KEY unset: pending mail will not survive a restart")
+		key = make([]byte, 32)
+		rand.Read(key)
+	}
+	return biz.NewOutbox(key)
+}
+
+// newWorker wires the outbox dispatcher and queue processor. The returned
+// cleanup closes the queue client after the worker stops.
+func newWorker(cfg *conf.Config, logger *slog.Logger, store *data.Store, outbox *biz.Outbox) (*server.Worker, func()) {
+	logger = logger.With("component", "worker")
+	queue := data.NewQueue(cfg.RedisAddr)
+	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: mail.LogSender{Logger: logger}, Logger: logger}
+	dispatcher := &biz.OutboxDispatcher{Store: store, Queue: queue, Logger: logger,
+		Interval: time.Duration(cfg.OutboxDispatchIntervalSeconds) * time.Second}
+	processor := data.NewQueueServer(cfg.RedisAddr, int(cfg.WorkerConcurrency), logger, deliveries.Deliver)
+	return server.NewWorker(dispatcher, processor), func() { queue.Close() }
 }
 
 func newLogger(mode string, level slog.Level) *slog.Logger {

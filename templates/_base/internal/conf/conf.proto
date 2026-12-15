@@ -26,6 +26,10 @@ message Config {
   int32 refresh_token_seconds = 19;
   int32 session_absolute_seconds = 20;
 
+  // Background processing.
+  int32 worker_concurrency = 21;
+  int32 outbox_dispatch_interval_seconds = 22;
+
   // Browser and abuse controls. Numbered from 40 to leave room for other settings.
   repeated string cors_origins = 40;
   bool trust_proxy = 41;
