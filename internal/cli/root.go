@@ -11,6 +11,7 @@ import (
 	"github.com/yhagus/kratos-craft/internal/generate"
 	"github.com/yhagus/kratos-craft/internal/options"
 	"github.com/yhagus/kratos-craft/internal/project"
+	"github.com/yhagus/kratos-craft/internal/wizard"
 )
 
 var Version = "0.1.0-dev"
@@ -38,19 +39,25 @@ func NewCommand() *cobra.Command {
 			if err := settings.Validate(); err != nil {
 				return err
 			}
-			dir := "."
+			var dir string
 			if len(args) > 0 {
 				dir = args[0]
 			}
-			opts, err := options.NewProject(dir, modulePath)
+			var opts options.Project
+			var err error
+			interactive := !yes && !dryRun
+			if interactive {
+				opts, err = wizard.Review(dir, modulePath, settings, answers.Changed)
+			} else {
+				opts, err = options.NewProject(dir, modulePath)
+				opts.Settings = settings
+			}
 			if err != nil {
 				return err
 			}
-			if !yes && !dryRun {
-				return fmt.Errorf("use --yes to accept defaults without a terminal")
+			if !interactive {
+				fmt.Fprintln(cmd.OutOrStdout(), opts.Settings.Summary())
 			}
-			opts.Settings = settings
-			fmt.Fprintln(cmd.OutOrStdout(), settings.Summary())
 			files, err := generate.Render(opts)
 			if err != nil {
 				return err
