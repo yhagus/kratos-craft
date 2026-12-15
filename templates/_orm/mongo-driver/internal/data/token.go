@@ -35,12 +35,25 @@ func (w tokenWriter) ReplaceTokens(ctx context.Context, t biz.OneTimeToken) erro
 	return err
 }
 
+func (w tokenWriter) FindToken(ctx context.Context, purpose biz.TokenPurpose, digest []byte) (biz.OneTimeToken, bool, error) {
+	var r verificationToken
+	err := w.collection(verificationTokensCollection).FindOne(w.in(ctx),
+		bson.D{{Key: "_id", Value: digest}, {Key: "purpose", Value: purpose}}).Decode(&r)
+	return tokenResult(r, err)
+}
+
 // TakeToken deletes and returns the token. Of concurrent redeemers, the
 // first deletion wins; the others conflict, retry and find it gone.
 func (w tokenWriter) TakeToken(ctx context.Context, purpose biz.TokenPurpose, digest []byte) (biz.OneTimeToken, bool, error) {
 	var r verificationToken
 	err := w.collection(verificationTokensCollection).FindOneAndDelete(w.in(ctx),
 		bson.D{{Key: "_id", Value: digest}, {Key: "purpose", Value: purpose}}).Decode(&r)
+	return tokenResult(r, err)
+}
+
+// tokenResult maps a decoded token document and the error of its lookup to
+// the biz token, reporting a missing document as not found.
+func tokenResult(r verificationToken, err error) (biz.OneTimeToken, bool, error) {
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return biz.OneTimeToken{}, false, nil
 	}
