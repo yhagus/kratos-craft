@@ -86,9 +86,7 @@ func TestPasswordRecovery(t *testing.T) {
 		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Late"}`, 201, "", nil)
 		call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
 		token := s.resetToken(t, addr, 1)
-		if _, err := s.db.ExecContext(t.Context(), "UPDATE verification_tokens SET expires_at = now() - interval '1 second' WHERE purpose = 'password_reset'"); err != nil {
-			t.Fatal(err)
-		}
+		s.state.ExpireTokens(t, biz.PurposePasswordReset)
 		call(t, "POST", auth+"/password/reset", `{"token":"`+token+`","password":"second-password"}`, 400, "AUTH_INVALID_TOKEN", nil)
 	})
 

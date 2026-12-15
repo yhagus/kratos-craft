@@ -72,3 +72,19 @@ production `Dockerfile`, which builds all of `cmd/` and copies `configs/` and
 When a persistence pairing becomes selectable, add it to `persistence` in
 `tests/installer/image_test.go` to smoke-test its image and container
 development.
+
+## Persistence
+
+`_db/<db>` owns what every access option shares for one database: `Open`
+in `internal/data`, `cmd/migrate`, Goose migrations, Compose service and
+settings. `_orm/<orm>` owns the stores and keeps their SQL portable across
+databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
+such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
+`options.Pairings` (with a wizard label) once its suite passes.
+
+The feature suite under `_base/tests` is shared by every pairing. Each
+`_db` layer supplies `tests/support` with the same API: `StartDatabase`,
+`LatestMigration`, `OpenStore` and `OpenState`, whose `State` reads and
+adjusts stored records the suite cannot reach through public interfaces.
+Keep SQL and driver calls out of the shared tests; add a `State` method to
+every `_db` layer instead.

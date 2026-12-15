@@ -7,7 +7,7 @@ import (
 
 	v1 "example.com/starter/api/auth/v1"
 	"example.com/starter/internal/conf"
-	"example.com/starter/internal/data"
+	"example.com/starter/tests/support"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -62,18 +62,8 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := data.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	fixture := func(query string, args ...any) {
-		t.Helper()
-		if _, err := db.ExecContext(ctx, query, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	fixture("UPDATE users SET email_verified=true WHERE email='other@example.test'")
+	state := support.OpenState(t, cfg)
+	state.SetEmailVerified(t, "other@example.test", true)
 	login := func(email string) *v1.LoginResponse {
 		t.Helper()
 		return signIn(t, base, auth, email, "test-admin-secret")
@@ -114,7 +104,7 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 		t.Fatal("unexpected surviving logins")
 	}
 	// Age the other account's session without waiting for the 90-day deadline.
-	fixture("UPDATE sessions SET created_at=now()-interval '89 days' WHERE id=$1", foreign)
+	state.BackdateSession(t, foreign, 89*24*time.Hour)
 	b, _ := authHTTP(t, base, "POST", "refresh", `{"refreshToken":"`+other.RefreshToken+`"}`, "", 200, "")
 	var pair v1.TokenPair
 	if protojson.Unmarshal(b, &pair) != nil {
@@ -124,7 +114,7 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 	if aged.ExpiresAt.AsTime().Sub(aged.CreatedAt.AsTime()) != 90*24*time.Hour || !aged.LastUsedAt.AsTime().After(aged.CreatedAt.AsTime()) {
 		t.Fatal("absolute cap ignored")
 	}
-	fixture("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE id=$1", foreign)
+	state.ExpireSession(t, foreign)
 	authHTTP(t, base, "POST", "refresh", `{"refreshToken":"`+pair.RefreshToken+`"}`, "", 401, "AUTH_INVALID_REFRESH_TOKEN")
 	authHTTP(t, base, "GET", "me", "", pair.AccessToken, 401, "AUTH_UNAUTHENTICATED")
 }

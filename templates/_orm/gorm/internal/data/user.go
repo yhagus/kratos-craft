@@ -18,7 +18,7 @@ func NewUserRepo(s *Store) biz.UserRepo { return userRepo{s} }
 func (r userRepo) List(ctx context.Context, search string, offset, limit int) ([]biz.Profile, int64, error) {
 	db := r.db.WithContext(ctx).Model(&user{})
 	if search != "" {
-		db = db.Where("strpos(lower(email),lower(?)) > 0 OR strpos(lower(name),lower(?)) > 0", search, search)
+		db = db.Where("POSITION(LOWER(?) IN LOWER(email)) > 0 OR POSITION(LOWER(?) IN LOWER(name)) > 0", search, search)
 	}
 	var count int64
 	if err := db.Count(&count).Error; err != nil {
@@ -64,8 +64,7 @@ func loadProfiles(db *gorm.DB, users []user) ([]biz.Profile, error) {
 }
 
 func userError(err error) error {
-	var sqlErr interface{ SQLState() string }
-	if errors.As(err, &sqlErr) && sqlErr.SQLState() == "23505" {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return biz.Failure("USER_EMAIL_TAKEN")
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -81,7 +80,7 @@ func replaceRoles(tx *gorm.DB, id string, roles []string) error {
 	if len(roles) == 0 {
 		return nil
 	}
-	result := tx.Exec("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE id IN ? FOR KEY SHARE", id, roles)
+	result := tx.Exec("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE id IN ? FOR SHARE", id, roles)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -109,9 +108,7 @@ func (r userRepo) Create(ctx context.Context, u biz.User, roles []string) (biz.P
 }
 
 func revokeAll(tx *gorm.DB, id string) ([]string, error) {
-	var ids []string
-	err := tx.Raw("UPDATE sessions SET revoked_at=now(),refresh_digest=NULL WHERE user_id=? AND revoked_at IS NULL RETURNING id", id).Scan(&ids).Error
-	return ids, err
+	return revokeSessions(tx, "user_id = ?", id)
 }
 
 func (r userRepo) Update(ctx context.Context, id string, p biz.UserPatch) (biz.Profile, []string, error) {

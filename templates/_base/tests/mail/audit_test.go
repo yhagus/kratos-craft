@@ -7,13 +7,12 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
-	"time"
+
+	"example.com/starter/tests/support"
 )
 
 // auditRow is one stored audit event, with absent values as empty strings.
-type auditRow struct {
-	Action, Outcome, Reason, Actor, Session, TargetType, Target, IP, RequestID, TraceID, Details string
-}
+type auditRow = support.AuditEvent
 
 // TestAudit drives every audited event family through the running API in
 // the text and JSON log formats, then checks the stored records and the log
@@ -34,10 +33,7 @@ func TestAudit(t *testing.T) {
 	for _, mode := range []string{"test", "production"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("APP_ENV", mode)
-			var since time.Time
-			if err := s.db.QueryRowContext(t.Context(), "SELECT now()").Scan(&since); err != nil {
-				t.Fatal(err)
-			}
+			since := s.state.Now(t)
 			api := start(t, s.binary, "api")
 			worker := start(t, s.binary, "worker")
 			api.waitHealthy(t)
@@ -103,7 +99,7 @@ func TestAudit(t *testing.T) {
 
 			api.shutdown(t)
 			worker.shutdown(t)
-			rows := s.auditRows(t, since)
+			rows := s.state.AuditEvents(t, since)
 			want := []auditRow{
 				{Action: "auth.login", Outcome: "failure", Reason: "AUTH_INVALID_CREDENTIALS", TargetType: "user", Target: owner.ID},
 				{Action: "auth.login", Outcome: "failure", Reason: "AUTH_INVALID_CREDENTIALS"},
@@ -188,32 +184,6 @@ func send(t *testing.T, method, url, body string, header http.Header, want int, 
 	if err := json.Unmarshal(data, out); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// auditRows returns the audit events stored since since, oldest first.
-func (s *suite) auditRows(t *testing.T, since time.Time) []auditRow {
-	t.Helper()
-	rows, err := s.db.QueryContext(t.Context(), `SELECT action, outcome, coalesce(reason, ''),
-		coalesce(actor_id::text, ''), coalesce(session_id::text, ''), coalesce(target_type, ''),
-		coalesce(target_id, ''), coalesce(ip, ''), coalesce(request_id, ''), coalesce(trace_id, ''), details::text
-		FROM audit_events WHERE occurred_at >= $1 ORDER BY occurred_at, id`, since)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var out []auditRow
-	for rows.Next() {
-		var r auditRow
-		if err := rows.Scan(&r.Action, &r.Outcome, &r.Reason, &r.Actor, &r.Session, &r.TargetType,
-			&r.Target, &r.IP, &r.RequestID, &r.TraceID, &r.Details); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return out
 }
 
 // findAudit returns the first row agreeing with every non-empty field of want.

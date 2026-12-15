@@ -11,6 +11,8 @@ import (
 
 	"github.com/moby/moby/client"
 	tc "github.com/testcontainers/testcontainers-go"
+
+	"example.com/starter/internal/biz"
 )
 
 // TestRegistration registers accounts and verifies their email addresses
@@ -84,9 +86,7 @@ func TestRegistration(t *testing.T) {
 	t.Run("expired link", func(t *testing.T) {
 		call(t, "POST", auth+"/register", `{"email":"late@example.test","password":"correct-horse","name":"Late"}`, 201, "", nil)
 		token := s.verificationToken(t, "late@example.test", 1)
-		if _, err := s.db.ExecContext(t.Context(), "UPDATE verification_tokens SET expires_at = now() - interval '1 second'"); err != nil {
-			t.Fatal(err)
-		}
+		s.state.ExpireTokens(t, biz.PurposeEmailVerification)
 		call(t, "POST", auth+"/email/verify", `{"token":"`+token+`"}`, 400, "AUTH_INVALID_TOKEN", nil)
 	})
 

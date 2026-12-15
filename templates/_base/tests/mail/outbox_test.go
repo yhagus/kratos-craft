@@ -21,7 +21,7 @@ import (
 func TestOutbox(t *testing.T) {
 	ctx := t.Context()
 	s := setup(t)
-	pool, store, outbox, binary, redis, redisAddr := s.db, s.store, s.outbox, s.binary, s.redis, s.redisAddr
+	store, outbox, binary, redis, redisAddr := s.store, s.outbox, s.binary, s.redis, s.redisAddr
 
 	t.Run("rollback discards the delivery request", func(t *testing.T) {
 		var id string
@@ -36,17 +36,15 @@ func TestOutbox(t *testing.T) {
 		if !errors.Is(err, failed) || id == "" {
 			t.Fatalf("WithOutboxTransaction() = %v, want %v after recording", err, failed)
 		}
-		if state := s.state(t, id); state != "" {
+		if state := s.eventState(t, id); state != "" {
 			t.Fatalf("rolled back event persisted with state %q", state)
 		}
 	})
 
 	t.Run("payload is encrypted at rest", func(t *testing.T) {
 		id := s.record(t, "plain-text-reset-link")
-		var payload []byte
-		if err := pool.QueryRowContext(ctx, "SELECT payload FROM outbox_events WHERE id=$1", id).Scan(&payload); err != nil {
-			t.Fatal(err)
-		}
+		e, _ := s.state.OutboxEvent(t, id)
+		payload := e.Payload
 		if len(payload) == 0 || bytes.Contains(payload, []byte("plain-text-reset-link")) {
 			t.Fatalf("payload stored as %q, want ciphertext", payload)
 		}
@@ -81,7 +79,7 @@ func TestOutbox(t *testing.T) {
 	pending := s.record(t, "api only")
 	api.waitHealthy(t)
 	time.Sleep(2500 * time.Millisecond)
-	if state := s.state(t, pending); state != "pending" {
+	if state := s.eventState(t, pending); state != "pending" {
 		t.Fatalf("api-only process changed event state to %q", state)
 	}
 
@@ -102,7 +100,7 @@ func TestOutbox(t *testing.T) {
 		}
 		id := s.record(t, "during outage")
 		time.Sleep(3 * time.Second)
-		state := s.state(t, id)
+		state := s.eventState(t, id)
 		if _, err := docker.ContainerUnpause(ctx, redis.GetContainerID(), client.ContainerUnpauseOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +142,7 @@ func TestOutbox(t *testing.T) {
 		worker.kill(t)
 		id := s.record(t, "after crash")
 		time.Sleep(1500 * time.Millisecond)
-		if state := s.state(t, id); state != "pending" {
+		if state := s.eventState(t, id); state != "pending" {
 			t.Fatalf("state without worker = %q, want pending", state)
 		}
 		restarted := start(t, binary, "worker")

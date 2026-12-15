@@ -29,6 +29,8 @@ func Resolve(s options.Settings) (Plan, error) {
 	}
 	roots := []string{
 		"_base", "_transport/" + s.Transport, "_db/" + s.DB, "_orm/" + s.ORM,
+		// Code an access option needs for one database only, such as its GORM dialect.
+		"_persistence/" + s.DB + "-" + s.ORM,
 		"_pattern/" + s.Pattern, "_layout/" + s.Layout, "_dev/" + s.DevEnv, "_ci/" + s.CI,
 	}
 	// Layout rules apply to files in every selected layer.

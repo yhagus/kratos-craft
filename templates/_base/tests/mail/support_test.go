@@ -2,10 +2,8 @@ package mail_test
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"os/exec"
@@ -19,12 +17,12 @@ import (
 
 	"github.com/google/uuid"
 	tc "github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
 	"example.com/starter/internal/data"
+	"example.com/starter/tests/support"
 )
 
 const (
@@ -33,10 +31,10 @@ const (
 	recipient = "ada@example.test"
 )
 
-// suite holds real PostgreSQL, Redis and Mailpit instances, a migrated
+// suite holds real database, Redis and Mailpit instances, a migrated
 // database and a built server binary configured through the environment.
 type suite struct {
-	db        *sql.DB
+	state     *support.State
 	store     *data.Store
 	outbox    *biz.Outbox
 	cfg       *conf.Config
@@ -49,20 +47,7 @@ type suite struct {
 func setup(t *testing.T) *suite {
 	t.Helper()
 	ctx := t.Context()
-	pg, err := postgres.Run(ctx, "postgres:16-alpine",
-		postgres.WithUsername("starter"),
-		postgres.WithDatabase("starter"),
-		postgres.WithPassword("test-pg-secret"),
-		postgres.BasicWaitStrategies(),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tc.CleanupContainer(t, pg)
-	pgAddr, err := pg.Endpoint(ctx, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := support.StartDatabase(t)
 	redis, err := tc.Run(ctx, "redis:7-alpine", tc.WithExposedPorts("6379/tcp"), tc.WithWaitStrategy(wait.ForLog("Ready to accept connections")))
 	if err != nil {
 		t.Fatal(err)
@@ -86,9 +71,11 @@ func setup(t *testing.T) *suite {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for key, value := range db.Env {
+		t.Setenv(key, value)
+	}
 	for key, value := range map[string]string{
-		"APP_ENV": "test", "DB_ADDR": pgAddr, "DB_PASSWORD": "test-pg-secret", "DB_NAME": "starter",
-		"DB_USER": "starter", "DB_SSLMODE": "disable", "REDIS_ADDR": redisAddr,
+		"APP_ENV": "test", "REDIS_ADDR": redisAddr,
 		"JWT_SECRET": "test-only-generated-project-outbox-suite", "OUTBOX_ENCRYPTION_KEY": outboxKey,
 		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": smtpAddr, "WEB_APP_URL": webAppURL,
 		"MAIL_FROM": "Starter <no-reply@example.test>",
@@ -107,21 +94,12 @@ func setup(t *testing.T) *suite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, err := data.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pool.Close() })
-	store, err := data.NewStore(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
 	key, _ := hex.DecodeString(outboxKey)
 	outbox, err := biz.NewOutbox(key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &suite{db: pool, store: store, outbox: outbox, cfg: cfg, binary: binary,
+	return &suite{state: support.OpenState(t, cfg), store: support.OpenStore(t, cfg), outbox: outbox, cfg: cfg, binary: binary,
 		redis: redis, redisAddr: redisAddr, mailpit: mailpit{url: apiURL}}
 }
 
@@ -151,12 +129,10 @@ func (s *suite) recordMail(t *testing.T, m biz.OutboxMessage) string {
 func (s *suite) issueToken(t *testing.T, purpose biz.TokenPurpose) string {
 	t.Helper()
 	id := uuid.NewString()
-	_, err := s.db.ExecContext(t.Context(), "INSERT INTO users(id, email, name, password_digest) VALUES ($1, $2, 'Holder', 'unused')", id, id+"@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
+	s.state.InsertUser(t, support.User{ID: id, Email: id + "@example.test", Name: "Holder", PasswordDigest: "unused"})
 	var token string
-	err = s.store.WithAccountTransaction(t.Context(), func(w biz.AccountWriter) error {
+	err := s.store.WithAccountTransaction(t.Context(), func(w biz.AccountWriter) error {
+		var err error
 		token, _, err = biz.IssueToken(t.Context(), w, id, purpose, time.Hour)
 		return err
 	})
@@ -166,23 +142,20 @@ func (s *suite) issueToken(t *testing.T, purpose biz.TokenPurpose) string {
 	return token
 }
 
-func (s *suite) state(t *testing.T, id string) string {
+// eventState returns the event's delivery state, empty when it is absent.
+func (s *suite) eventState(t *testing.T, id string) string {
 	t.Helper()
-	var state string
-	err := s.db.QueryRowContext(t.Context(), "SELECT state FROM outbox_events WHERE id=$1", id).Scan(&state)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal(err)
-	}
-	return state
+	e, _ := s.state.OutboxEvent(t, id)
+	return e.State
 }
 
 func (s *suite) updatedAt(t *testing.T, id string) time.Time {
 	t.Helper()
-	var at time.Time
-	if err := s.db.QueryRowContext(t.Context(), "SELECT updated_at FROM outbox_events WHERE id=$1", id).Scan(&at); err != nil {
-		t.Fatal(err)
+	e, ok := s.state.OutboxEvent(t, id)
+	if !ok {
+		t.Fatalf("event %s missing", id)
 	}
-	return at
+	return e.UpdatedAt
 }
 
 // row is the stored delivery state of one event.
@@ -198,17 +171,12 @@ type row struct {
 
 func (s *suite) row(t *testing.T, id string) row {
 	t.Helper()
-	var r row
-	var lastError sql.NullString
-	var available, updated time.Time
-	err := s.db.QueryRowContext(t.Context(), `SELECT state, attempts, last_error, payload IS NULL, available_at, updated_at
-		FROM outbox_events WHERE id=$1`, id).Scan(&r.State, &r.Attempts, &lastError, &r.Erased, &available, &updated)
-	if err != nil {
-		t.Fatal(err)
+	e, ok := s.state.OutboxEvent(t, id)
+	if !ok {
+		t.Fatalf("event %s missing", id)
 	}
-	r.LastError = lastError.String
-	r.Backoff = available.Sub(updated)
-	return r
+	return row{State: e.State, Attempts: e.Attempts, LastError: e.LastError, Erased: e.Payload == nil,
+		Backoff: e.AvailableAt.Sub(e.UpdatedAt)}
 }
 
 // waitRow polls the event until done accepts its state.
@@ -239,9 +207,7 @@ func (s *suite) waitDelivered(t *testing.T, id string) {
 // due makes a pending retry due now instead of after its backoff.
 func (s *suite) due(t *testing.T, id string) {
 	t.Helper()
-	if _, err := s.db.ExecContext(t.Context(), "UPDATE outbox_events SET available_at=now() WHERE id=$1 AND state='pending'", id); err != nil {
-		t.Fatal(err)
-	}
+	s.state.MakeOutboxDue(t, id)
 }
 
 // waitMail waits until Mailpit captured want messages for the event, and
@@ -337,13 +303,7 @@ func (s *suite) tokenExpiry(t *testing.T, addr string) time.Time {
 // pendingExpiry returns when addr's pending single-use token with purpose expires.
 func (s *suite) pendingExpiry(t *testing.T, addr string, purpose biz.TokenPurpose) time.Time {
 	t.Helper()
-	var at time.Time
-	err := s.db.QueryRowContext(t.Context(), `SELECT expires_at FROM verification_tokens
-		JOIN users ON users.id = user_id WHERE email = $1 AND purpose = $2`, addr, string(purpose)).Scan(&at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return at
+	return s.state.TokenExpiry(t, addr, purpose)
 }
 
 // mailpit reads captured mail and injects SMTP failures through Mailpit's API.

@@ -23,6 +23,7 @@ import (
 	"example.com/starter/internal/data"
 	"example.com/starter/internal/server"
 	"example.com/starter/internal/service"
+	"example.com/starter/tests/support"
 )
 
 func testRoles(t *testing.T, base string, conn *grpc.ClientConn, token string) {
@@ -159,15 +160,7 @@ func testCurrentGrants(t *testing.T, base string, conn *grpc.ClientConn, admin, 
 }
 
 func testMissingPolicy(t *testing.T, cfg *conf.Config, token string) {
-	pool, err := data.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := data.NewStore(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := support.OpenStore(t, cfg)
 	cache := data.OpenRedis(cfg.RedisAddr)
 	defer cache.Close()
 	services := server.Services{

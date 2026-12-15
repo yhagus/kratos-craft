@@ -6,7 +6,6 @@ import (
 	"errors"
 	"time"
 
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
@@ -14,12 +13,16 @@ import (
 	"example.com/starter/internal/biz"
 )
 
+// Store keeps business data in the relational database. Its SQL runs on
+// PostgreSQL and MySQL alike; dialect.go holds what differs.
 type Store struct{ db *gorm.DB }
 
 func NewStore(pool *sql.DB) (*Store, error) {
-	db, err := gorm.Open(postgres.New(postgres.Config{Conn: pool}), &gorm.Config{
+	db, err := gorm.Open(dialect(pool), &gorm.Config{
 		DisableAutomaticPing: true,
-		Logger:               logger.Default.LogMode(logger.Silent),
+		// Report unique violations as gorm.ErrDuplicatedKey on every database.
+		TranslateError: true,
+		Logger:         logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {
 		return nil, err
@@ -98,8 +101,7 @@ func readRoles(db *gorm.DB, id string) ([]biz.Role, error) {
 }
 
 func roleWriteError(err error) error {
-	var sqlErr interface{ SQLState() string }
-	if errors.As(err, &sqlErr) && sqlErr.SQLState() == "23505" {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return biz.Failure("ROLE_NAME_TAKEN")
 	}
 	return err

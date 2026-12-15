@@ -73,15 +73,22 @@ func (s *Store) ReleaseOutboxEvents(ctx context.Context, ids []string) error {
 
 func (s *Store) ClaimOutboxEvent(ctx context.Context, id string, c biz.OutboxClaim) (biz.OutboxRecord, bool, error) {
 	var row outboxEvent
-	// A single conditional update decides the race between duplicate tasks.
-	result := s.db.WithContext(ctx).Raw(`UPDATE outbox_events
-		SET state = 'processing', claim_token = ?, claimed_until = ?, attempts = attempts + 1, updated_at = ?
-		WHERE id = ? AND available_at <= ?
-		  AND (state IN ('pending', 'queued') OR (state = 'processing' AND claimed_until < ?))
-		RETURNING id, kind, payload, attempts, expires_at, created_at`,
-		c.Token, c.Until, c.Now, id, c.Now, c.Now).Scan(&row)
-	if result.Error != nil || result.RowsAffected == 0 {
-		return biz.OutboxRecord{}, false, result.Error
+	claimed := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// A single conditional update decides the race between duplicate tasks.
+		result := tx.Exec(`UPDATE outbox_events
+			SET state = 'processing', claim_token = ?, claimed_until = ?, attempts = attempts + 1, updated_at = ?
+			WHERE id = ? AND available_at <= ?
+			  AND (state IN ('pending', 'queued') OR (state = 'processing' AND claimed_until < ?))`,
+			c.Token, c.Until, c.Now, id, c.Now, c.Now)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
+		}
+		claimed = true
+		return tx.Select("id", "kind", "payload", "attempts", "expires_at", "created_at").Where("id = ?", id).Take(&row).Error
+	})
+	if err != nil || !claimed {
+		return biz.OutboxRecord{}, false, err
 	}
 	r := biz.OutboxRecord{ID: row.ID, Kind: row.Kind, Ciphertext: row.Payload, Attempts: row.Attempts, CreatedAt: row.CreatedAt}
 	if row.ExpiresAt != nil {
