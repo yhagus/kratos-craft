@@ -7,7 +7,7 @@ sections:
     bindings to `internal/data/sqlcdb`; the `internal/data` stores map them
     to business types and own the transactions. After changing a query or
     adding a migration, run `make generate` and commit the regenerated
-    bindings. sqlc is pinned in the Makefile and runs through Go; its
-    PostgreSQL parser needs a C compiler (cgo). `make generate-check` reports
+    bindings. sqlc is pinned in the Makefile and runs through Go; building
+    it needs a C compiler (cgo). `make generate-check` reports
     bindings that drift from their queries. Building and testing need only
     the committed bindings.

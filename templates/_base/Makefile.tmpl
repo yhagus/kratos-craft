@@ -2,7 +2,8 @@ BUF := go run github.com/bufbuild/buf/cmd/buf@v1.76.0
 IMAGE ?= {{.Name}}:latest
 AGAINST ?= .git\#branch=main
 {{- if eq .ORM "sqlc"}}
-# sqlc's PostgreSQL parser uses cgo: generating needs a C compiler.
+# sqlc links its PostgreSQL parser through cgo whatever the database:
+# generating needs a C compiler.
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 {{- end}}
 
