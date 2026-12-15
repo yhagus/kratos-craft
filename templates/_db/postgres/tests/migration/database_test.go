@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -101,6 +103,7 @@ func TestDatabase(t *testing.T) {
 	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
 	testSeed(t, run)
 	checkServer(t, pg, redis, true)
+	t.Run("browser and abuse controls", func(t *testing.T) { testSecurity(t, redis) })
 
 	t.Run("failed grants roll back role", testRoleTransaction)
 }
@@ -132,38 +135,15 @@ func testRoleTransaction(t *testing.T) {
 }
 
 func checkServer(t *testing.T, pg, redis tc.Container, seeded bool) {
-	binary := filepath.Join(t.TempDir(), "server.exe")
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	listener.Close()
-	t.Setenv("HTTP_ADDR", addr)
-	rpcListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rpcAddr := rpcListener.Addr().String()
-	rpcListener.Close()
-	t.Setenv("GRPC_ADDR", rpcAddr)
+	// Generous limits keep the shared scenarios clear of throttling; security_test.go covers the defaults.
+	addr, rpcAddr, stop := startServer(t, "THROTTLE_LIMIT=100000", "AUTH_THROTTLE_LOGIN=100000/1m")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary)
-	var logs bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &logs, &logs
 	var secrets []string
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
 	defer func() {
-		cancel()
-		cmd.Wait()
+		logs := stop()
 		for _, secret := range secrets {
-			if secret != "" && strings.Contains(logs.String(), secret) {
+			if secret != "" && strings.Contains(logs, secret) {
 				t.Error("server logged credentials")
 			}
 		}
@@ -256,4 +236,57 @@ func testCache(t *testing.T, cache biz.Cache) {
 	}
 	time.Sleep(100 * time.Millisecond)
 	check("", false)
+}
+
+// startServer builds and runs the server with the test environment plus env,
+// waits until it is live, and stops it when the test ends. stop ends the
+// process early and returns its combined output.
+func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func() string) {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "server.exe")
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	addr, rpcAddr = freeAddr(t), freeAddr(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, binary)
+	cmd.Env = append(os.Environ(), "HTTP_ADDR="+addr, "GRPC_ADDR="+rpcAddr)
+	cmd.Env = append(cmd.Env, env...)
+	var logs bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &logs, &logs
+	if err := cmd.Start(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	var once sync.Once
+	stop = func() string {
+		once.Do(func() {
+			cancel()
+			cmd.Wait()
+		})
+		return logs.String()
+	}
+	t.Cleanup(func() { stop() })
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		res, err := http.Get("http://" + addr + "/livez")
+		if err == nil {
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return addr, rpcAddr, stop
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("server did not start: %v\n%s", err, stop())
+		}
+	}
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	return listener.Addr().String()
 }

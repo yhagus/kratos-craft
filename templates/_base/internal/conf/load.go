@@ -77,18 +77,10 @@ func Load() (*Config, error) {
 		SeedAdminPassword:   lookup("SEED_ADMIN_PASSWORD"),
 	}
 	for key, target := range map[string]*int32{"ACCESS_TOKEN_TTL": &cfg.AccessTokenSeconds, "REFRESH_TOKEN_TTL": &cfg.RefreshTokenSeconds, "SESSION_ABSOLUTE_TTL": &cfg.SessionAbsoluteSeconds} {
-		value := lookup(key)
-		if strings.HasSuffix(value, "d") {
-			days, err := strconv.ParseInt(strings.TrimSuffix(value, "d"), 10, 32)
-			if err == nil {
-				value = fmt.Sprintf("%dh", days*24)
-			}
-		}
-		d, err := time.ParseDuration(value)
-		if err != nil || d < time.Second || d%time.Second != 0 || d/time.Second > 1<<31-1 {
+		*target, err = parseSeconds(lookup(key))
+		if err != nil {
 			return nil, fmt.Errorf("%s must be a positive whole-second duration", key)
 		}
-		*target = int32(d / time.Second)
 	}
 	cfg.DocsEnabled = mode != "production"
 	if value := lookup("DOCS_ENABLED"); value != "" {
@@ -104,6 +96,9 @@ func Load() (*Config, error) {
 	cfg.CsrfEnabled, err = strconv.ParseBool(lookup("CSRF_ENABLED"))
 	if err != nil {
 		return nil, errors.New("CSRF_ENABLED must be true or false")
+	}
+	if err := loadSecurity(cfg, lookup); err != nil {
+		return nil, err
 	}
 	for key, addr := range map[string]string{"REDIS_ADDR": cfg.RedisAddr, "DB_ADDR": cfg.DbAddr, "HTTP_ADDR": cfg.HttpAddr, "GRPC_ADDR": cfg.GrpcAddr} {
 		_, port, err := net.SplitHostPort(addr)
@@ -132,6 +127,21 @@ func Load() (*Config, error) {
 		return nil, errors.New("DB_PASSWORD requires a non-default password of at least 8 characters")
 	}
 	return cfg, nil
+}
+
+// parseSeconds reads a positive whole-second duration such as 15m or 30d.
+func parseSeconds(value string) (int32, error) {
+	if strings.HasSuffix(value, "d") {
+		days, err := strconv.ParseInt(strings.TrimSuffix(value, "d"), 10, 32)
+		if err == nil {
+			value = fmt.Sprintf("%dh", days*24)
+		}
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d < time.Second || d%time.Second != 0 || d/time.Second > 1<<31-1 {
+		return 0, errors.New("invalid duration")
+	}
+	return int32(d / time.Second), nil
 }
 
 func placeholder(value string) bool {
