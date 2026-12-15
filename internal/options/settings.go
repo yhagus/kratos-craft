@@ -56,13 +56,14 @@ func CIs() []string {
 // for a host whose name mentions gitlab, otherwise the default, GitHub
 // Actions.
 func CIFromRemote(remote string) string {
-	host := remote
+	var host string
 	if u, err := url.Parse(remote); err == nil && u.Host != "" {
 		host = u.Hostname()
 	} else if _, after, ok := strings.Cut(remote, "@"); ok {
 		// An scp-like address: git@host:path.
 		host, _, _ = strings.Cut(after, ":")
 	} else {
+		// A local path or another scp-like address.
 		host, _, _ = strings.Cut(remote, ":")
 	}
 	if strings.Contains(strings.ToLower(host), "gitlab") {
