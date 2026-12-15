@@ -2,7 +2,6 @@ package wizard
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,15 +40,28 @@ func ConfirmOverwrite(names []string) error {
 	return nil
 }
 
-func Review(dir, module string, s options.Settings, answered func(string) bool) (options.Project, error) {
+// prompter opens the terminal for a run of questions and returns a function
+// that asks one, and the cleanup the caller owes. It fails without a terminal.
+func prompter() (run func(huh.Field) error, closeTTY func(), err error) {
 	input, closeTTY := terminal()
-	defer closeTTY()
 	if !term.IsTerminal(int(input.Fd())) {
-		return options.Project{}, fmt.Errorf("use --yes to accept defaults without a terminal")
+		closeTTY()
+		return nil, nil, fmt.Errorf("use --yes to accept defaults without a terminal")
 	}
-	run := func(field huh.Field) error {
+	run = func(field huh.Field) error {
 		return huh.NewForm(huh.NewGroup(field)).WithInput(input).WithOutput(os.Stdout).Run()
 	}
+	return run, closeTTY, nil
+}
+
+// Locate asks for the project directory and module path that the flags left
+// open, and returns the project they name, without settings.
+func Locate(dir, module string, answered func(string) bool) (options.Project, error) {
+	run, closeTTY, err := prompter()
+	if err != nil {
+		return options.Project{}, err
+	}
+	defer closeTTY()
 	if dir == "" {
 		dir = "."
 		if err := run(huh.NewInput().Title("Project directory").Value(&dir).Validate(required)); err != nil {
@@ -68,64 +80,47 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 			return options.Project{}, err
 		}
 	}
-	p, err := options.NewProject(dir, module)
+	return options.NewProject(dir, module)
+}
+
+// Review asks for the settings that the flags left open, starting from s,
+// shows the files p would get, and returns p with its settings once the user
+// confirms creation.
+func Review(p options.Project, s options.Settings, answered func(string) bool) (options.Project, error) {
+	run, closeTTY, err := prompter()
 	if err != nil {
 		return options.Project{}, err
 	}
+	defer closeTTY()
 	if !answered("transport") {
-		var choices []huh.Option[string]
-		for _, value := range options.Transports() {
-			choices = append(choices, huh.NewOption(transportLabels[value], value))
-		}
-		if err := run(huh.NewSelect[string]().Title("Transport").Options(choices...).Value(&s.Transport)); err != nil {
+		if err := choose(run, "Transport", options.TransportChoices(), &s.Transport); err != nil {
 			return options.Project{}, err
 		}
 	}
 	if !answered("db") && !answered("orm") {
-		var choices []huh.Option[options.Pairing]
-		for _, value := range options.Pairings() {
-			choices = append(choices, huh.NewOption(pairingLabels[value], value))
-		}
 		pairing := options.Pairing{DB: s.DB, ORM: s.ORM}
-		if err := run(huh.NewSelect[options.Pairing]().Title("Database").Options(choices...).Value(&pairing)); err != nil {
+		if err := choose(run, "Database", options.PairingChoices(), &pairing); err != nil {
 			return options.Project{}, err
 		}
 		s.DB, s.ORM = pairing.DB, pairing.ORM
 	}
 	if !answered("pattern") {
-		var choices []huh.Option[string]
-		for _, value := range options.Patterns() {
-			choices = append(choices, huh.NewOption(patternLabels[value], value))
-		}
-		if err := run(huh.NewSelect[string]().Title("Pattern").Options(choices...).Value(&s.Pattern)); err != nil {
+		if err := choose(run, "Pattern", options.PatternChoices(), &s.Pattern); err != nil {
 			return options.Project{}, err
 		}
 	}
 	if !answered("layout") {
-		var choices []huh.Option[string]
-		for _, value := range options.Layouts() {
-			choices = append(choices, huh.NewOption(layoutLabels[value], value))
-		}
-		if err := run(huh.NewSelect[string]().Title("Layout").Options(choices...).Value(&s.Layout)); err != nil {
+		if err := choose(run, "Layout", options.LayoutChoices(), &s.Layout); err != nil {
 			return options.Project{}, err
 		}
 	}
 	if !answered("dev-env") {
-		var choices []huh.Option[string]
-		for _, value := range options.DevEnvs() {
-			choices = append(choices, huh.NewOption(devEnvLabels[value], value))
-		}
-		if err := run(huh.NewSelect[string]().Title("Development environment").Options(choices...).Value(&s.DevEnv)); err != nil {
+		if err := choose(run, "Development environment", options.DevEnvChoices(), &s.DevEnv); err != nil {
 			return options.Project{}, err
 		}
 	}
 	if !answered("ci") {
-		s.CI = options.CIFromRemote(project.Remote(p.Directory))
-		var choices []huh.Option[string]
-		for _, value := range options.CIs() {
-			choices = append(choices, huh.NewOption(ciLabels[value], value))
-		}
-		if err := run(huh.NewSelect[string]().Title("CI provider").Options(choices...).Value(&s.CI)); err != nil {
+		if err := choose(run, "CI provider", options.CIChoices(), &s.CI); err != nil {
 			return options.Project{}, err
 		}
 	}
@@ -164,29 +159,14 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 	return p, nil
 }
 
-// transportLabels describes each value of options.Transports.
-var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP only"}
-
-// pairingLabels describes each value of options.Pairings.
-var pairingLabels = map[options.Pairing]string{
-	{DB: "postgres", ORM: "gorm"}:        "PostgreSQL with GORM",
-	{DB: "mysql", ORM: "gorm"}:           "MySQL with GORM",
-	{DB: "postgres", ORM: "sqlc"}:        "PostgreSQL with sqlc",
-	{DB: "mysql", ORM: "sqlc"}:           "MySQL with sqlc",
-	{DB: "mongodb", ORM: "mongo-driver"}: "MongoDB with the official driver",
+// choose asks for one of choices under title, starting from *value.
+func choose[T comparable](run func(huh.Field) error, title string, choices []options.Choice[T], value *T) error {
+	opts := make([]huh.Option[T], len(choices))
+	for i, c := range choices {
+		opts[i] = huh.NewOption(c.Label, c.Value)
+	}
+	return run(huh.NewSelect[T]().Title(title).Options(opts...).Value(value))
 }
-
-// patternLabels describes each value of options.Patterns.
-var patternLabels = map[string]string{"standard": "Standard use cases", "cqrs": "CQRS command and query handlers"}
-
-// layoutLabels describes each value of options.Layouts.
-var layoutLabels = map[string]string{"layer": "Layer-first (biz, data, service)", "feature": "Feature-first (internal/user)"}
-
-// devEnvLabels describes each value of options.DevEnvs.
-var devEnvLabels = map[string]string{"local": "Local Go with Air", "docker": "Docker Compose with Air"}
-
-// ciLabels describes each value of options.CIs.
-var ciLabels = map[string]string{"github": "GitHub Actions", "gitlab": "GitLab CI/CD", "none": "No pipeline"}
 
 func required(value string) error {
 	if strings.TrimSpace(value) == "" {
@@ -200,17 +180,7 @@ func suggestModule(dir string) string {
 	if abs, err := filepath.Abs(dir); err == nil {
 		local = filepath.Base(abs)
 	}
-	remote := project.Remote(dir)
-	if remote == "" {
-		return local
-	}
-	var path string
-	if u, err := url.Parse(remote); err == nil && u.Hostname() != "" {
-		path = u.Hostname() + u.Path
-	} else if _, hostPath, ok := strings.Cut(remote, "@"); ok {
-		path = strings.Replace(hostPath, ":", "/", 1)
-	}
-	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
+	path := options.ModuleFromRemote(project.Remote(dir))
 	if _, err := options.NewProject(dir, path); path != "" && err == nil {
 		return path
 	}
