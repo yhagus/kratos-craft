@@ -22,7 +22,7 @@ const rpcEnabled = true
 // declares no policy, as the HTTP server does.
 func testRPCMissingPolicy(t *testing.T, services server.Services, token string) {
 	t.Helper()
-	g := server.NewGRPCServer("127.0.0.1:0", services, server.Guard{})
+	g := server.NewGRPCServer("127.0.0.1:0", services, server.Guard{}, server.Observer{})
 	endpoint, err := g.Endpoint()
 	if err != nil {
 		t.Fatal(err)

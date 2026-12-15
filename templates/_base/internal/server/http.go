@@ -15,11 +15,13 @@ import (
 	"example.com/starter/internal/service"
 )
 
-func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard) *khttp.Server {
+// NewHTTPServer serves services at addr. observer runs outermost, then the
+// guard's browser controls.
+func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard, observer Observer) *khttp.Server {
 	health, auth, roles := services.Health, services.Auth, services.Roles
 	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.Failure("NOT_FOUND")) })
 	srv := khttp.NewServer(
-		khttp.Address(addr), khttp.Filter(guard.filters()...), khttp.Middleware(guard.clientAddress, guard.throttle, authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
+		khttp.Address(addr), khttp.Filter(append([]khttp.FilterFunc{observer.http}, guard.filters()...)...), khttp.Middleware(observer.operation, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
 		khttp.RequestDecoder(decodeBody), khttp.RequestVarsDecoder(decodeVars), khttp.RequestQueryDecoder(decodeQuery),
 		khttp.NotFoundHandler(missing), khttp.MethodNotAllowedHandler(missing),
 	)
@@ -31,6 +33,9 @@ func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard
 	healthv1.RegisterHealthServiceHTTPServer(srv, health)
 	if docsEnabled {
 		registerDocs(srv)
+	}
+	if observer.ExposeMetrics {
+		srv.Handle("/metrics", observer.metrics())
 	}
 	return srv
 }
