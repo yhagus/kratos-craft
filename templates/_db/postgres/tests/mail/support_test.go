@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	tc "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -144,6 +146,26 @@ func (s *suite) recordMail(t *testing.T, m biz.OutboxMessage) string {
 	return id
 }
 
+// issueToken stores a single-use token for a new user and returns it, so the
+// worker's link check accepts mail that carries it.
+func (s *suite) issueToken(t *testing.T, purpose biz.TokenPurpose) string {
+	t.Helper()
+	id := uuid.NewString()
+	_, err := s.db.ExecContext(t.Context(), "INSERT INTO users(id, email, name, password_digest) VALUES ($1, $2, 'Holder', 'unused')", id, id+"@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var token string
+	err = s.store.WithAccountTransaction(t.Context(), func(w biz.AccountWriter) error {
+		token, _, err = biz.IssueToken(t.Context(), w, id, purpose, time.Hour)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
 func (s *suite) state(t *testing.T, id string) string {
 	t.Helper()
 	var state string
@@ -242,6 +264,70 @@ func (s *suite) waitMail(t *testing.T, id string, want int) []message {
 	}
 }
 
+// waitMailTo waits until Mailpit captured want messages for the address, and
+// fails on more.
+func (s *suite) waitMailTo(t *testing.T, addr string, want int) []message {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got := s.mailpit.forRecipient(t, addr)
+		if len(got) > want || len(got) < want && time.Now().After(deadline) {
+			t.Fatalf("mail to %s = %d, want %d", addr, len(got), want)
+		}
+		if len(got) == want {
+			return got
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// verificationToken waits for the n-th mail to addr, which must be a
+// verification mail, and returns the token from its link.
+func (s *suite) verificationToken(t *testing.T, addr string, n int) string {
+	t.Helper()
+	return s.linkToken(t, addr, n, "/verify-email")
+}
+
+// resetToken waits for the n-th mail to addr, which must be a password reset
+// mail, and returns the token from its link.
+func (s *suite) resetToken(t *testing.T, addr string, n int) string {
+	t.Helper()
+	return s.linkToken(t, addr, n, "/reset-password")
+}
+
+// linkToken waits for the n-th mail to addr and returns the token from its
+// link to the web application page at path.
+func (s *suite) linkToken(t *testing.T, addr string, n int, path string) string {
+	t.Helper()
+	msg := s.waitMailTo(t, addr, n)[n-1]
+	prefix := webAppURL + path + "?token="
+	_, rest, found := strings.Cut(msg.Text, prefix)
+	token, _, _ := strings.Cut(rest, "\n")
+	token = strings.TrimSpace(token)
+	if !found || token == "" || !strings.Contains(msg.HTML, prefix+token) {
+		t.Fatalf("mail %q lacks a %s link:\n%s", msg.Subject, prefix, msg.Text)
+	}
+	return token
+}
+
+// tokenExpiry returns when the pending verification link for addr expires.
+func (s *suite) tokenExpiry(t *testing.T, addr string) time.Time {
+	t.Helper()
+	return s.pendingExpiry(t, addr, biz.PurposeEmailVerification)
+}
+
+// pendingExpiry returns when addr's pending single-use token with purpose expires.
+func (s *suite) pendingExpiry(t *testing.T, addr string, purpose biz.TokenPurpose) time.Time {
+	t.Helper()
+	var at time.Time
+	err := s.db.QueryRowContext(t.Context(), `SELECT expires_at FROM verification_tokens
+		JOIN users ON users.id = user_id WHERE email = $1 AND purpose = $2`, addr, string(purpose)).Scan(&at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
 // mailpit reads captured mail and injects SMTP failures through Mailpit's API.
 type mailpit struct{ url string }
 
@@ -264,6 +350,22 @@ func (m mailpit) forEvent(t *testing.T, id string) []message {
 	var found []message
 	for _, summary := range list.Messages {
 		if strings.Contains(summary.MessageID, id) {
+			var full message
+			m.call(t, "GET", "/api/v1/message/"+summary.ID, nil, &full)
+			found = append(found, full)
+		}
+	}
+	return found
+}
+
+// forRecipient returns the captured messages addressed to addr, oldest first.
+func (m mailpit) forRecipient(t *testing.T, addr string) []message {
+	t.Helper()
+	var list struct{ Messages []message }
+	m.call(t, "GET", "/api/v1/messages?limit=1000", nil, &list)
+	var found []message
+	for _, summary := range slices.Backward(list.Messages) {
+		if len(summary.To) == 1 && summary.To[0].Address == addr {
 			var full message
 			m.call(t, "GET", "/api/v1/message/"+summary.ID, nil, &full)
 			found = append(found, full)

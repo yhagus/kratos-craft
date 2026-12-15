@@ -63,7 +63,9 @@ func (s *Store) CreateSession(ctx context.Context, session biz.Session, expected
 		if result.Error != nil {
 			return result.Error
 		}
-		if result.RowsAffected == 0 || current.PasswordDigest != expected.PasswordDigest || current.Email != expected.Email || current.EmailVerified != expected.EmailVerified {
+		// Verifying the email meanwhile cannot invalidate the checked credentials.
+		unverified := expected.EmailVerified && !current.EmailVerified
+		if result.RowsAffected == 0 || current.PasswordDigest != expected.PasswordDigest || current.Email != expected.Email || unverified {
 			return nil
 		}
 		row := sessionRow(session)

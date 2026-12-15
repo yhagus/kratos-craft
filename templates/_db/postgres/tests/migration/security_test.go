@@ -163,6 +163,123 @@ func testSecurity(t *testing.T, redis tc.Container) {
 		expect(t, res, body, 401, "AUTH_INVALID_REFRESH_TOKEN")
 	})
 
+	t.Run("default registration and resend limits", func(t *testing.T) {
+		flush(t)
+		addr, rpcAddr, _ := startServer(t)
+		base := "http://" + addr + "/api/v1/auth"
+		register := func(n int) string {
+			return `{"email":"throttled` + strconv.Itoa(n) + `@example.test","password":"test-user-secret","name":"Throttled"}`
+		}
+		for i := range 3 {
+			res, body := send(t, "POST", base+"/register", register(i))
+			expect(t, res, body, 201, "")
+		}
+		if rpcEnabled {
+			rpc := rpcAuth(t, rpcAddr)
+			if _, err := rpc.Register(t.Context(), &v1.RegisterRequest{Email: "throttled-rpc@example.test", Password: "test-user-secret", Name: "RPC"}); err != nil {
+				t.Fatalf("RPC register: %v", err)
+			}
+			_, err := rpc.Register(t.Context(), &v1.RegisterRequest{Email: "Throttled0@example.test", Password: "test-user-secret", Name: "Again"})
+			if status.Code(err) != codes.AlreadyExists {
+				t.Errorf("RPC duplicate register: %v, want AlreadyExists", err)
+			}
+		} else {
+			res, body := send(t, "POST", base+"/register", register(3))
+			expect(t, res, body, 201, "")
+			res, body = send(t, "POST", base+"/register", register(0))
+			expect(t, res, body, 409, "USER_EMAIL_TAKEN")
+		}
+		res, body := send(t, "POST", base+"/register", register(4))
+		expect(t, res, body, 429, "RATE_LIMITED")
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).Register(t.Context(), &v1.RegisterRequest{Email: "throttled5@example.test", Password: "test-user-secret", Name: "RPC"})
+			if status.Code(err) != codes.ResourceExhausted {
+				t.Errorf("RPC register after limit: %v, want ResourceExhausted", err)
+			}
+		}
+
+		for _, email := range []string{"throttled0@example.test", "nobody@example.test", "admin@example.test"} {
+			res, body := send(t, "POST", base+"/email/resend", `{"email":"`+email+`"}`)
+			expect(t, res, body, 202, "")
+		}
+		res, body = send(t, "POST", base+"/email/resend", `{"email":"throttled1@example.test"}`)
+		expect(t, res, body, 429, "RATE_LIMITED")
+		res, body = send(t, "POST", base+"/email/verify", `{"token":"not-a-real-token"}`)
+		expect(t, res, body, 400, "AUTH_INVALID_TOKEN")
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).VerifyEmail(t.Context(), &v1.VerifyEmailRequest{Token: "not-a-real-token"})
+			if status.Code(err) != codes.InvalidArgument {
+				t.Errorf("RPC verify with unknown token: %v, want InvalidArgument", err)
+			}
+		}
+	})
+
+	t.Run("default password recovery limits", func(t *testing.T) {
+		flush(t)
+		addr, rpcAddr, _ := startServer(t)
+		base := "http://" + addr + "/api/v1/auth"
+		forgot := func(email string) {
+			t.Helper()
+			res, body := send(t, "POST", base+"/password/forgot", `{"email":"`+email+`"}`)
+			expect(t, res, body, 202, "")
+		}
+		forgot("admin@example.test")
+		forgot("nobody@example.test")
+		if rpcEnabled {
+			if _, err := rpcAuth(t, rpcAddr).ForgotPassword(t.Context(), &v1.ForgotPasswordRequest{Email: "nobody-rpc@example.test"}); err != nil {
+				t.Fatalf("RPC forgot: %v", err)
+			}
+		} else {
+			forgot("nobody-http@example.test")
+		}
+		res, body := send(t, "POST", base+"/password/forgot", `{"email":"admin@example.test"}`)
+		expect(t, res, body, 429, "RATE_LIMITED")
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).ForgotPassword(t.Context(), &v1.ForgotPasswordRequest{Email: "admin@example.test"})
+			if status.Code(err) != codes.ResourceExhausted {
+				t.Errorf("RPC forgot after limit: %v, want ResourceExhausted", err)
+			}
+		}
+
+		const badReset = `{"token":"not-a-real-token","password":"another-secret"}`
+		for range 9 {
+			res, body := send(t, "POST", base+"/password/reset", badReset)
+			expect(t, res, body, 400, "AUTH_INVALID_TOKEN")
+		}
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).ResetPassword(t.Context(), &v1.ResetPasswordRequest{Token: "not-a-real-token", Password: "another-secret"})
+			if status.Code(err) != codes.InvalidArgument {
+				t.Errorf("RPC reset with unknown token: %v, want InvalidArgument", err)
+			}
+		} else {
+			res, body := send(t, "POST", base+"/password/reset", badReset)
+			expect(t, res, body, 400, "AUTH_INVALID_TOKEN")
+		}
+		res, body = send(t, "POST", base+"/password/reset", badReset)
+		expect(t, res, body, 429, "RATE_LIMITED")
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).ResetPassword(t.Context(), &v1.ResetPasswordRequest{Token: "not-a-real-token", Password: "another-secret"})
+			if status.Code(err) != codes.ResourceExhausted {
+				t.Errorf("RPC reset after limit: %v, want ResourceExhausted", err)
+			}
+
+			rpc := rpcAuth(t, rpcAddr)
+			login, err := rpc.Login(t.Context(), &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
+			if err != nil {
+				t.Fatalf("RPC login: %v", err)
+			}
+			bearer := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+login.AccessToken)
+			_, err = rpc.ChangePassword(bearer, &v1.ChangePasswordRequest{CurrentPassword: "wrong-password", NewPassword: "another-secret"})
+			if status.Code(err) != codes.InvalidArgument {
+				t.Errorf("RPC change with wrong password: %v, want InvalidArgument", err)
+			}
+			_, err = rpc.ChangePassword(t.Context(), &v1.ChangePasswordRequest{CurrentPassword: "test-admin-secret", NewPassword: "another-secret"})
+			if status.Code(err) != codes.Unauthenticated {
+				t.Errorf("RPC anonymous change: %v, want Unauthenticated", err)
+			}
+		}
+	})
+
 	t.Run("global limit", func(t *testing.T) {
 		flush(t)
 		addr, _, _ := startServer(t, "THROTTLE_LIMIT=3", "THROTTLE_TTL=1m")
