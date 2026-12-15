@@ -1,0 +1,32 @@
+# kratos-craft installer
+
+Project creation is the default command. Cobra handles flags, help, version and the optional target directory. Huh handles terminal prompts. Keep the generation engine independent of both.
+
+```sh
+kratos-craft billing-api --module github.com/acme/billing-api --db postgres --orm sqlc --transport both --pattern standard --layout feature --yes
+```
+
+## Input
+
+Resolve explicit flags first, then a secret-free YAML preset supplied with `--config`, then interactive answers, then defaults. Skip answered questions and single-choice prompts. With `--yes`, use defaults for remaining questions. Reject incompatible selections.
+
+Keep the directory, application name and Go module path distinct. Derive the application name from the directory. Suggest an editable module path from an available Git remote or use the directory name as a fallback.
+
+Ask for the target and module, transport, database, compatible data access option, pattern, layout, email verification, CSRF, development environment, CI provider, dependency installation and Git initialization. Show a summary for confirmation before writing.
+
+## Execution
+
+- Resolve base, transport, database, persistence, pattern, layout, CI and development layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
+- Print the plan and exit without writing on `--dry-run`. Support `--help` and `--version` independently of generation.
+- Allow non-empty targets with `--force`. This flag alone does not authorize overwrites. Follow the [staging and merge policy](adr/0016-stage-generation-before-updating-the-target.md).
+- Install dependencies and initialize Git by default, subject to `--no-install` and `--no-git`. Rendering itself requires no network access.
+
+## Distribution
+
+Offer a shell installer, Go installation and direct GitHub Release downloads. Publish checksummed binaries for macOS, Linux and Windows on amd64 and arm64. The shell installer verifies the checksum before executing a downloaded binary.
+
+## Ownership and secrets
+
+Version 1 creates projects only. It provides no add-on or upgrade commands and requires no ongoing installer metadata. Include the MIT license for starter code and preserve third-party notices.
+
+For a new local environment, generate independent JWT, outbox encryption, database and seed administrator secrets using cryptographically secure randomness. Keep them in a Git-ignored `.env`. Always preserve existing environment files. Commit only placeholders in `.env.example`. Never include secret values in a summary, dry run or log. The planned file set is reproducible while development credentials vary per installation.

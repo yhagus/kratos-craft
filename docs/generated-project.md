@@ -1,0 +1,55 @@
+# Generated project conventions
+
+Every combination uses the same tooling. The installer does not prompt for these choices.
+
+## Runtime
+
+- Target Kratos v3 with explicit constructor wiring and cleanup in `cmd/server`.
+- Define typed configuration in `internal/conf/conf.proto`. Load non-sensitive defaults from `configs/config.yaml` and allow environment overrides. Support local `.env` files and ship a secret-free `.env.example`. Validate configuration before starting and report actionable errors without exposing secrets.
+- Use `log/slog` with readable development logs, JSON production logs, configurable levels and sensitive field redaction. Log HTTP and gRPC requests with request IDs and trace IDs when available.
+- Apply Protovalidate to requests. Keep business rules independent of transport and map errors centrally as described in [ADR 0010](adr/0010-share-validation-and-map-errors-at-transport-boundaries.md).
+
+## Development
+
+- Use Buf with `buf.yaml`, `buf.gen.yaml` and pinned plugins. Generate Go messages, Kratos HTTP bindings, OpenAPI documentation and gRPC bindings when selected. Commit generated source with its inputs.
+- Provide `make generate`, `make proto`, `make proto-lint` and `make proto-breaking`.
+- Run Air through `make dev` for local rebuilds and restarts. Keep Air out of production builds.
+- Provide consistent Make targets for formatting with gofmt, import organization with goimports, linting with golangci-lint, static checks with go vet, vulnerability scanning with govulncheck, and Go tests with race detection and coverage.
+
+## Authentication and authorization
+
+- Use established cryptographic libraries. Hash passwords with Argon2id. Require a securely generated JWT secret of at least 32 bytes and accept only HS256. Access tokens carry user and session IDs and default to 15 minutes.
+- Accept bearer tokens in HTTP headers and gRPC authorization metadata. HTTP returns refresh tokens in JSON and a protected cookie and accepts either on refresh. Native gRPC uses the request and response messages. Both transports share sessions and revocation state.
+- Generate random 256-bit refresh, verification and password reset tokens. Store SHA-256 digests for lookup. Rotate refresh tokens on every use and revoke the session on reuse. Default to a sliding 30-day refresh lifetime and a 90-day absolute session limit.
+- Enable email verification and browser CSRF protection by default. The installer flags `--no-email-verification` and `--no-csrf` change runtime defaults without adding source variants. Browser CSRF checks do not apply to native gRPC.
+- Apply [shared session checks](adr/0011-share-sessions-across-transports.md) and [method access policies](adr/0012-declare-access-on-protobuf-methods.md). Combine grants across all current roles. Report unhealthy dependencies at `/health`.
+- Log authentication successes and failures, refresh-token reuse, session revocations, password changes and resets, role and permission changes, and administrative actions as structured events. Exclude credentials and raw tokens.
+- Defer OAuth, social login, MFA, API keys and a separate audit database beyond the first release.
+
+## Background work and mail
+
+- Use the [transactional outbox](adr/0013-record-mail-in-a-transactional-outbox.md) and [combined or separate processes](adr/0014-run-api-and-workers-from-one-binary.md). Run jobs through Redis and Asynq.
+- Allow five total delivery attempts with exponential backoff starting at ten seconds. Remove completed jobs immediately and retain sanitized failure metadata for seven days. Skip expired verification and reset links.
+- Embed HTML and plain-text templates under `internal/mail/templates` for verification, password reset and password change notifications. Use SMTP with Mailpit locally.
+- Provide a small Redis cache interface for get, set, delete and expiry. Business queries require explicit caching and invalidation decisions.
+
+## Operations
+
+- Run migrations explicitly before deployment. Never run them automatically on server startup by default. Local setup uses `make db-migrate`, `make db-seed`, then `make dev`.
+- Keep `/health` compatible with the Nest contract by checking the database and Redis. Expose `/livez` for process liveness and `/readyz` for traffic readiness. Serve Swagger UI at `/docs` and the specification at `/openapi.json`. Allow disabling documentation in production.
+- Make OpenTelemetry trace export over OTLP and restricted Prometheus `/metrics` exposure configurable. Starting the application requires no telemetry backend. Shut down HTTP, gRPC, workers and database clients gracefully.
+- Default Docker Compose services are the selected database, Redis and Mailpit. The optional `observability` profile adds Prometheus, Grafana, OpenTelemetry Collector and Jaeger. Include a dashboard for request rates, latency, errors and background jobs.
+
+## Environments
+
+| Mode | Behavior |
+| --- | --- |
+| Development | Local configuration, readable logs, documentation and hot reload |
+| Test | Isolated infrastructure and deterministic test settings |
+| Production | Strict startup checks, secure cookies, structured logs and restricted operational endpoints |
+
+Production rejects missing secrets, known placeholders and insecure development defaults. Keep the outbox encryption key independent of the JWT secret. Preserve the key across restarts so pending mail remains readable.
+
+## Generated artifacts
+
+Run `make generate-check` in generated-project CI and the kit verification pipelines. Regenerate Protobuf bindings, OpenAPI specifications and applicable sqlc output with pinned tools and fail on differences, including added or missing files. Ordinary builds use committed artifacts.
