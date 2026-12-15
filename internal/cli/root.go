@@ -56,6 +56,7 @@ func NewCommand() *cobra.Command {
 			if !interactive {
 				fmt.Fprintln(cmd.OutOrStdout(), opts.Settings.Summary())
 			}
+			opts.InstallerVersion = Version
 			files, err := generate.Render(opts)
 			if err != nil {
 				return err
@@ -65,6 +66,9 @@ func NewCommand() *cobra.Command {
 				generate.Review(cmd.OutOrStdout(), opts, files)
 				return nil
 			}
+			if example, ok := files[".env.example"]; ok {
+				files[".env"] = generate.LocalEnvironment(example)
+			}
 			var confirm func([]string) error
 			if interactive {
 				confirm = wizard.ConfirmOverwrite
@@ -73,6 +77,15 @@ func NewCommand() *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Created %s (module %s) in %s\n", opts.Name, opts.Module, opts.Directory)
+			if err := project.Setup(opts); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "From the project directory:")
+			if opts.NoInstall {
+				fmt.Fprintln(cmd.OutOrStdout(), "  go mod download")
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "  go run ./cmd/server")
+			fmt.Fprintln(cmd.OutOrStdout(), "See README.md for setup and health checks.")
 			return nil
 		},
 	}

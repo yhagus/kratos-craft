@@ -57,6 +57,12 @@ func Render(opts options.Project) (map[string][]byte, error) {
 		}
 		files[name] = body
 	}
+	if _, ok := files[".env.example"]; ok {
+		if _, exists := files[".env"]; exists {
+			return nil, fmt.Errorf("duplicate destination .env reserved for local credentials")
+		}
+		files[".env"] = nil
+	}
 	return files, nil
 }
 
