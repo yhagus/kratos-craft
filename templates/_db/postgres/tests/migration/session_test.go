@@ -10,7 +10,6 @@ import (
 	"example.com/starter/internal/data"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -34,24 +33,24 @@ func testRotation(t *testing.T, base string, rpc v1.AuthServiceClient) {
 	}
 	type result struct {
 		pair *v1.TokenPair
-		err  error
+		code codes.Code
 	}
 	results := make(chan result, 2)
 	start := make(chan struct{})
 	for range 2 {
 		go func() {
 			<-start
-			next, err := rpc.Refresh(t.Context(), &v1.RefreshRequest{RefreshToken: &pair.RefreshToken})
-			results <- result{next, err}
+			next, code := tryRefresh(t.Context(), base, rpc, pair.RefreshToken)
+			results <- result{next, code}
 		}()
 	}
 	close(start)
 	a, bad := <-results, <-results
-	if a.err != nil {
+	if a.code != codes.OK {
 		a, bad = bad, a
 	}
-	if a.err != nil || status.Code(bad.err) != codes.Unauthenticated || a.pair.RefreshToken == pair.RefreshToken {
-		t.Fatalf("expected one winner, one rejection: %v / %v", a.err, bad.err)
+	if a.code != codes.OK || bad.code != codes.Unauthenticated || a.pair.RefreshToken == pair.RefreshToken {
+		t.Fatalf("expected one winner, one rejection: %v / %v", a.code, bad.code)
 	}
 	authHTTP(t, base, "GET", "me", "", a.pair.AccessToken, 401, "AUTH_UNAUTHENTICATED")
 	authHTTP(t, base, "POST", "refresh", `{"refreshToken":"`+a.pair.RefreshToken+`"}`, "", 401, "AUTH_INVALID_REFRESH_TOKEN")
@@ -77,15 +76,18 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 	fixture("UPDATE users SET email_verified=true WHERE email='other@example.test'")
 	login := func(email string) *v1.LoginResponse {
 		t.Helper()
-		user, err := auth.Login(ctx, &v1.LoginRequest{Email: email, Password: "test-admin-secret"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return user
+		return signIn(t, base, auth, email, "test-admin-secret")
 	}
 	list := func(token string) []*v1.SessionView {
 		t.Helper()
-		resp, err := devices.ListMySessions(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token), &v1.ListMySessionsRequest{})
+		resp := &v1.ListMySessionsResponse{}
+		var err error
+		if rpcEnabled {
+			resp, err = devices.ListMySessions(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token), &v1.ListMySessionsRequest{})
+		} else {
+			b, _ := authHTTP(t, base, "GET", "sessions", "", token, 200, "")
+			err = protojson.Unmarshal([]byte(`{"items":`+string(b)+`}`), resp)
+		}
 		if err != nil || len(resp.Items) == 0 {
 			t.Fatalf("list sessions: %v", err)
 		}
@@ -97,12 +99,14 @@ func testRevocation(t *testing.T, base string, auth v1.AuthServiceClient, device
 	first := login("admin@example.test")
 	id := list(first.AccessToken)[0].Id
 	authHTTP(t, base, "DELETE", "sessions/"+id, "", access, 204, "")
-	if _, err := auth.Refresh(ctx, &v1.RefreshRequest{RefreshToken: &first.RefreshToken}); status.Code(err) != codes.Unauthenticated {
+	if _, code := tryRefresh(ctx, base, auth, first.RefreshToken); code != codes.Unauthenticated {
 		t.Fatal("revoked token accepted")
 	}
 	second := login("admin@example.test")
 	bearer := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+access)
-	if _, err := devices.RevokeOtherSessions(bearer, &v1.RevokeOtherSessionsRequest{}); err != nil {
+	if !rpcEnabled {
+		authHTTP(t, base, "DELETE", "sessions", "", access, 204, "")
+	} else if _, err := devices.RevokeOtherSessions(bearer, &v1.RevokeOtherSessionsRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	authHTTP(t, base, "GET", "me", "", second.AccessToken, 401, "AUTH_UNAUTHENTICATED")

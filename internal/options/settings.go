@@ -1,6 +1,10 @@
 package options
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 type Settings struct {
 	Transport, DB, ORM, Pattern, Layout, DevEnv, CI string
@@ -15,20 +19,30 @@ func (s Settings) Summary() string {
 	return fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s\nemail verification=%t csrf=%t install=%t git=%t", s.Transport, s.DB, s.ORM, s.Pattern, s.Layout, s.DevEnv, s.CI, !s.NoEmailVerification, !s.NoCSRF, !s.NoInstall, !s.NoGit)
 }
 
-// Keep unverified layers unavailable until their generated projects work.
+// Transports lists the selectable transports, the default first: HTTP with
+// gRPC, or HTTP alone.
+func Transports() []string {
+	return []string{"both", "http"}
+}
+
+// Validate rejects selections outside the available choices. Keep unverified
+// layers unavailable until their generated projects work.
 func (s Settings) Validate() error {
 	defaults := Defaults()
-	for _, choice := range []struct{ name, value, available string }{
-		{"transport", s.Transport, defaults.Transport},
-		{"db", s.DB, defaults.DB},
-		{"orm", s.ORM, defaults.ORM},
-		{"pattern", s.Pattern, defaults.Pattern},
-		{"layout", s.Layout, defaults.Layout},
-		{"dev-env", s.DevEnv, defaults.DevEnv},
-		{"ci", s.CI, defaults.CI},
+	for _, choice := range []struct {
+		name, value string
+		available   []string
+	}{
+		{"transport", s.Transport, Transports()},
+		{"db", s.DB, []string{defaults.DB}},
+		{"orm", s.ORM, []string{defaults.ORM}},
+		{"pattern", s.Pattern, []string{defaults.Pattern}},
+		{"layout", s.Layout, []string{defaults.Layout}},
+		{"dev-env", s.DevEnv, []string{defaults.DevEnv}},
+		{"ci", s.CI, []string{defaults.CI}},
 	} {
-		if choice.value != choice.available {
-			return fmt.Errorf("unsupported --%s selection (available: %s)", choice.name, choice.available)
+		if !slices.Contains(choice.available, choice.value) {
+			return fmt.Errorf("unsupported --%s selection (available: %s)", choice.name, strings.Join(choice.available, ", "))
 		}
 	}
 	return nil

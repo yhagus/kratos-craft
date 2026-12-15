@@ -1,7 +1,7 @@
 # Non-sensitive defaults. Process variables take precedence over local files.
 HTTP_ADDR: ":8000"
-GRPC_ADDR: ":9000"
-LOG_LEVEL: info
+{{if eq .Transport "both"}}GRPC_ADDR: ":9000"
+{{end}}LOG_LEVEL: info
 EMAIL_VERIFICATION_ENABLED: {{not .NoEmailVerification}}
 CSRF_ENABLED: {{not .NoCSRF}}
 DB_ADDR: "127.0.0.1:5432"

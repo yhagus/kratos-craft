@@ -85,15 +85,14 @@ func run(cfg *conf.Config, logger *slog.Logger, role string) error {
 	auth.Users = biz.UserUsecase{Repo: data.NewUserRepo(store), Auth: auth.Auth}
 	roles := &service.RoleService{Roles: biz.RoleUseCase{Store: store}}
 	guard := server.NewGuard(cfg, cache)
-	httpServer := server.NewHTTPServer(cfg.HttpAddr, health, auth, roles, cfg.DocsEnabled, guard)
-	grpcServer := server.NewGRPCServer(cfg.GrpcAddr, health, auth, roles, guard)
+	services := server.Services{Health: health, Auth: auth, Roles: roles}
 	outbox, err := newOutbox(cfg, logger)
 	if err != nil {
 		return err
 	}
 	var servers []transport.Server
 	if role != roleWorker {
-		servers = append(servers, httpServer, grpcServer)
+		servers = append(servers, server.NewTransports(cfg, services, guard)...)
 	}
 	if role != roleAPI {
 		worker, cleanup := newWorker(cfg, logger, store, outbox)

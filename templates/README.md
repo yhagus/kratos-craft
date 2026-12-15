@@ -45,3 +45,13 @@ the suffix. Use one template per shared file, for example `_base/.env.example.tm
 ```
 
 Conflicting contributions fail before publication. Keep manifests secret-free.
+
+## Transports
+
+`_transport/both` and `_transport/http` each supply `internal/server/transports.go`
+(`NewTransports`), `internal/conf/transport.go` (listen addresses) and
+`tests/migration/transport_test.go` (`rpcEnabled`). Only `both` ships
+`internal/server/grpc.go`; both keep the Protobuf, HTTP and gRPC bindings. To
+add a service, add a field to `server.Services`, construct it in
+`cmd/server/main.go`, register it in `NewHTTPServer` and `NewGRPCServer`, and
+gate gRPC-only test steps on `rpcEnabled`.
