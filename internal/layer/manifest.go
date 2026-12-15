@@ -18,9 +18,12 @@ type Manifest struct {
 	Relocate    map[string]Relocation
 	Require     map[string]string
 	Environment map[string]string
-	Services    map[string]map[string]any
-	Targets     map[string]string
-	Sections    map[string]string
+	// Container replaces Environment entries when the application runs as a
+	// Compose service and reaches its dependencies by service name.
+	Container map[string]string
+	Services  map[string]map[string]any
+	Targets   map[string]string
+	Sections  map[string]string
 }
 
 func (m *Manifest) include(root string) error {
@@ -41,6 +44,7 @@ func (m *Manifest) include(root string) error {
 		merge("relocate", &m.Relocate, next.Relocate),
 		merge("require", &m.Require, next.Require),
 		merge("environment", &m.Environment, next.Environment),
+		merge("container", &m.Container, next.Container),
 		merge("services", &m.Services, next.Services),
 		merge("targets", &m.Targets, next.Targets),
 		merge("sections", &m.Sections, next.Sections),

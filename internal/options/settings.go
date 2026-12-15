@@ -25,6 +25,13 @@ func Transports() []string {
 	return []string{"both", "http"}
 }
 
+// DevEnvs lists the selectable development environments, the default first:
+// Go on the host, or the application in a Compose container. Both reload
+// with Air.
+func DevEnvs() []string {
+	return []string{"local", "docker"}
+}
+
 // Validate rejects selections outside the available choices. Keep unverified
 // layers unavailable until their generated projects work.
 func (s Settings) Validate() error {
@@ -38,7 +45,7 @@ func (s Settings) Validate() error {
 		{"orm", s.ORM, []string{defaults.ORM}},
 		{"pattern", s.Pattern, []string{defaults.Pattern}},
 		{"layout", s.Layout, []string{defaults.Layout}},
-		{"dev-env", s.DevEnv, []string{defaults.DevEnv}},
+		{"dev-env", s.DevEnv, DevEnvs()},
 		{"ci", s.CI, []string{defaults.CI}},
 	} {
 		if !slices.Contains(choice.available, choice.value) {

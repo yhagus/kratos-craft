@@ -44,6 +44,11 @@ the suffix. Use one template per shared file, for example `_base/.env.example.tm
 {{end}}
 ```
 
+`container` lists the addresses the application uses when it runs as a
+Compose service, keyed like `environment`, for example
+`container: {DB_ADDR: "postgres:5432"}`. Each layer that adds a Compose
+service adds its address there.
+
 Conflicting contributions fail before publication. Keep manifests secret-free.
 
 ## Transports
@@ -55,3 +60,15 @@ Conflicting contributions fail before publication. Keep manifests secret-free.
 add a service, add a field to `server.Services`, construct it in
 `cmd/server/main.go`, register it in `NewHTTPServer` and `NewGRPCServer`, and
 gate gRPC-only test steps on `rpcEnabled`.
+
+## Development environments
+
+`_dev/local` and `_dev/docker` each supply the `dev` Make target. Docker mode
+also ships `Dockerfile.dev` and `compose.override.yaml`, which runs the
+application with Air using the `container` addresses. Every project gets the
+production `Dockerfile`, which builds all of `cmd/` and copies `configs/` and
+`migrations/` when present, without Air. `README.md.tmpl` and
+`quickStart` in `internal/cli/root.go` keep the per-mode commands in step.
+When a persistence pairing becomes selectable, add it to `persistence` in
+`tests/installer/image_test.go` to smoke-test its image and container
+development.

@@ -81,12 +81,9 @@ func NewCommand() *cobra.Command {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "From the project directory:")
-			if opts.NoInstall {
-				fmt.Fprintln(cmd.OutOrStdout(), "  go mod download")
+			for _, step := range quickStart(opts.Settings) {
+				fmt.Fprintln(cmd.OutOrStdout(), "  "+step)
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "  docker compose up -d --wait")
-			fmt.Fprintln(cmd.OutOrStdout(), "  make db-migrate")
-			fmt.Fprintln(cmd.OutOrStdout(), "  go run ./cmd/server")
 			fmt.Fprintln(cmd.OutOrStdout(), "See README.md for setup and health checks.")
 			return nil
 		},
@@ -110,4 +107,23 @@ func NewCommand() *cobra.Command {
 	flags.BoolVar(&force, "force", false, "Allow a non-empty directory without authorizing overwrites")
 	flags.AddFlagSet(answers)
 	return cmd
+}
+
+// quickStart lists the commands that take a new project to a running service
+// in the selected development environment. Keep it in step with README.md.tmpl.
+func quickStart(s options.Settings) []string {
+	if s.DevEnv == "docker" {
+		// Compose builds the application container, which downloads modules.
+		return []string{
+			"docker compose up -d --wait",
+			"docker compose exec app make db-migrate",
+			"docker compose exec app make db-seed",
+			"docker compose logs -f app",
+		}
+	}
+	var steps []string
+	if s.NoInstall {
+		steps = append(steps, "go mod download")
+	}
+	return append(steps, "docker compose up -d --wait", "make db-migrate", "make db-seed", "make dev")
 }

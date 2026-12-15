@@ -114,7 +114,7 @@ func TestQuickStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range []string{"go mod download", "go run ./cmd/server"} {
+	for _, step := range []string{"go mod download", "make dev"} {
 		if !strings.Contains(string(out), step) {
 			t.Errorf("missing next step %s", step)
 		}
