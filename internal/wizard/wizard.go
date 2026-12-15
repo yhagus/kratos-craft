@@ -1,0 +1,116 @@
+package wizard
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"charm.land/huh/v2"
+	"golang.org/x/term"
+
+	"github.com/yhagus/kratos-craft/internal/options"
+)
+
+func Review(dir, module string, s options.Settings, answered func(string) bool) (options.Project, error) {
+	input := os.Stdin
+	if !term.IsTerminal(int(input.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+		// A piped shell installer leaves the script on stdin.
+		if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
+			defer tty.Close()
+			input = tty
+		}
+	}
+	if !term.IsTerminal(int(input.Fd())) {
+		return options.Project{}, fmt.Errorf("use --yes to accept defaults without a terminal")
+	}
+	run := func(field huh.Field) error {
+		return huh.NewForm(huh.NewGroup(field)).WithInput(input).WithOutput(os.Stdout).Run()
+	}
+	if dir == "" {
+		dir = "."
+		if err := run(huh.NewInput().Title("Project directory").Value(&dir).Validate(required)); err != nil {
+			return options.Project{}, err
+		}
+	}
+	if !answered("module") {
+		module = suggestModule(dir)
+		if err := run(huh.NewInput().Title("Module path").Value(&module).Validate(func(value string) error {
+			if err := required(value); err != nil {
+				return err
+			}
+			_, err := options.NewProject(dir, value)
+			return err
+		})); err != nil {
+			return options.Project{}, err
+		}
+	}
+	p, err := options.NewProject(dir, module)
+	if err != nil {
+		return options.Project{}, err
+	}
+	for _, q := range []struct {
+		flag, title string
+		skip        *bool
+	}{
+		{"no-email-verification", "Require email verification?", &s.NoEmailVerification},
+		{"no-csrf", "Enable CSRF checks?", &s.NoCSRF},
+		{"no-install", "Install dependencies?", &s.NoInstall},
+		{"no-git", "Initialize Git?", &s.NoGit},
+	} {
+		if answered(q.flag) {
+			continue
+		}
+		enabled := !*q.skip
+		if err := run(huh.NewConfirm().Title(q.title).Value(&enabled)); err != nil {
+			return options.Project{}, err
+		}
+		*q.skip = !enabled
+	}
+	p.Settings = s
+	fmt.Printf("Review %s (module %s) in %s\n%s\n", p.Name, p.Module, p.Directory, s.Summary())
+	var create bool
+	if err := run(huh.NewConfirm().Title("Create project?").Value(&create)); err != nil {
+		return options.Project{}, err
+	}
+	if !create {
+		return options.Project{}, fmt.Errorf("creation cancelled")
+	}
+	return p, nil
+}
+
+func required(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return fmt.Errorf("a value is required")
+	}
+	return nil
+}
+
+func suggestModule(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return filepath.Base(dir)
+	}
+	local := filepath.Base(abs)
+	if _, err := os.Stat(filepath.Join(abs, ".git")); err != nil {
+		return local
+	}
+	out, err := exec.Command("git", "-C", abs, "config", "--local", "--get", "remote.origin.url").Output()
+	if err != nil {
+		return local
+	}
+	remote := strings.TrimSpace(string(out))
+	var path string
+	if u, err := url.Parse(remote); err == nil && u.Hostname() != "" {
+		path = u.Hostname() + u.Path
+	} else if _, hostPath, ok := strings.Cut(remote, "@"); ok {
+		path = strings.Replace(hostPath, ":", "/", 1)
+	}
+	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
+	if _, err := options.NewProject(dir, path); path != "" && err == nil {
+		return path
+	}
+	return local
+}
