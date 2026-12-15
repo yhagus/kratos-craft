@@ -30,6 +30,13 @@ message Config {
   int32 worker_concurrency = 21;
   int32 outbox_dispatch_interval_seconds = 22;
 
+  // Mail delivery.
+  string smtp_addr = 23;
+  string smtp_username = 24;
+  string smtp_password = 25;
+  string mail_from = 26;
+  string web_app_url = 27;
+
   // Browser and abuse controls. Numbered from 40 to leave room for other settings.
   repeated string cors_origins = 40;
   bool trust_proxy = 41;

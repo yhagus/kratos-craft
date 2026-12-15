@@ -128,7 +128,9 @@ func newOutbox(cfg *conf.Config, logger *slog.Logger) (*biz.Outbox, error) {
 func newWorker(cfg *conf.Config, logger *slog.Logger, store *data.Store, outbox *biz.Outbox) (*server.Worker, func()) {
 	logger = logger.With("component", "worker")
 	queue := data.NewQueue(cfg.RedisAddr)
-	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: mail.LogSender{Logger: logger}, Logger: logger}
+	sender := &mail.SMTPSender{Addr: cfg.SmtpAddr, Username: cfg.SmtpUsername, Password: cfg.SmtpPassword,
+		From: cfg.MailFrom, WebAppURL: cfg.WebAppUrl}
+	deliveries := &biz.OutboxWorker{Store: store, Outbox: outbox, Sender: sender, Logger: logger}
 	dispatcher := &biz.OutboxDispatcher{Store: store, Queue: queue, Logger: logger,
 		Interval: time.Duration(cfg.OutboxDispatchIntervalSeconds) * time.Second}
 	processor := data.NewQueueServer(cfg.RedisAddr, int(cfg.WorkerConcurrency), logger, deliveries.Deliver)

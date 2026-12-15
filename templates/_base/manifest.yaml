@@ -1,11 +1,20 @@
 environment:
   REDIS_ADDR: "127.0.0.1:6379"
+  SMTP_ADDR: "127.0.0.1:1025"
 services:
   redis:
     image: redis:7-alpine
     ports: ["127.0.0.1:6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.28
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
       timeout: 2s
       retries: 20
@@ -23,3 +32,21 @@ sections:
     OUTBOX_ENCRYPTION_KEY stable: pending mail encrypted with an old key is
     unreadable. Tune WORKER_CONCURRENCY and OUTBOX_DISPATCH_INTERVAL in
     configs/config.yaml. Finished events are deleted after seven days.
+  mail: |
+    ## Mail
+
+    Workers send verification, password reset and password change mail over
+    SMTP. Compose runs Mailpit, which captures every message at
+    http://localhost:8025 instead of delivering it. For a real provider set
+    SMTP_ADDR (host:port), SMTP_USERNAME and SMTP_PASSWORD; the connection
+    upgrades with STARTTLS when the server offers it, and credentials are
+    sent only over TLS or to localhost. MAIL_FROM sets the sender and
+    WEB_APP_URL the frontend that mailed links open
+    (`/verify-email?token=...`, `/reset-password?token=...`).
+    Templates live in internal/mail/templates as plain-text and HTML pairs.
+
+    Each mail gets five attempts, 10s apart and doubling. A rejected
+    recipient fails at once, and links that expired or were replaced are
+    never sent. Delivery is at least once: if a worker stops after the SMTP
+    server accepted a message but before recording it, the message is sent
+    again. Duplicates share a Message-ID derived from the outbox event ID.

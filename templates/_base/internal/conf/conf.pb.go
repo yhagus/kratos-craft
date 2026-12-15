@@ -46,6 +46,12 @@ type Config struct {
 	// Background processing.
 	WorkerConcurrency             int32 `protobuf:"varint,21,opt,name=worker_concurrency,json=workerConcurrency,proto3" json:"worker_concurrency,omitempty"`
 	OutboxDispatchIntervalSeconds int32 `protobuf:"varint,22,opt,name=outbox_dispatch_interval_seconds,json=outboxDispatchIntervalSeconds,proto3" json:"outbox_dispatch_interval_seconds,omitempty"`
+	// Mail delivery.
+	SmtpAddr     string `protobuf:"bytes,23,opt,name=smtp_addr,json=smtpAddr,proto3" json:"smtp_addr,omitempty"`
+	SmtpUsername string `protobuf:"bytes,24,opt,name=smtp_username,json=smtpUsername,proto3" json:"smtp_username,omitempty"`
+	SmtpPassword string `protobuf:"bytes,25,opt,name=smtp_password,json=smtpPassword,proto3" json:"smtp_password,omitempty"`
+	MailFrom     string `protobuf:"bytes,26,opt,name=mail_from,json=mailFrom,proto3" json:"mail_from,omitempty"`
+	WebAppUrl    string `protobuf:"bytes,27,opt,name=web_app_url,json=webAppUrl,proto3" json:"web_app_url,omitempty"`
 	// Browser and abuse controls. Numbered from 40 to leave room for other settings.
 	CorsOrigins   []string  `protobuf:"bytes,40,rep,name=cors_origins,json=corsOrigins,proto3" json:"cors_origins,omitempty"`
 	TrustProxy    bool      `protobuf:"varint,41,opt,name=trust_proxy,json=trustProxy,proto3" json:"trust_proxy,omitempty"`
@@ -238,6 +244,41 @@ func (x *Config) GetOutboxDispatchIntervalSeconds() int32 {
 	return 0
 }
 
+func (x *Config) GetSmtpAddr() string {
+	if x != nil {
+		return x.SmtpAddr
+	}
+	return ""
+}
+
+func (x *Config) GetSmtpUsername() string {
+	if x != nil {
+		return x.SmtpUsername
+	}
+	return ""
+}
+
+func (x *Config) GetSmtpPassword() string {
+	if x != nil {
+		return x.SmtpPassword
+	}
+	return ""
+}
+
+func (x *Config) GetMailFrom() string {
+	if x != nil {
+		return x.MailFrom
+	}
+	return ""
+}
+
+func (x *Config) GetWebAppUrl() string {
+	if x != nil {
+		return x.WebAppUrl
+	}
+	return ""
+}
+
 func (x *Config) GetCorsOrigins() []string {
 	if x != nil {
 		return x.CorsOrigins
@@ -394,7 +435,7 @@ var File_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"\x18internal/conf/conf.proto\x12\x04conf\"\xdb\a\n" +
+	"\x18internal/conf/conf.proto\x12\x04conf\"\xff\b\n" +
 	"\x06Config\x12\x17\n" +
 	"\aapp_env\x18\x01 \x01(\tR\x06appEnv\x12\x1b\n" +
 	"\thttp_addr\x18\x02 \x01(\tR\bhttpAddr\x12\x1b\n" +
@@ -422,7 +463,12 @@ const file_internal_conf_conf_proto_rawDesc = "" +
 	"\x15refresh_token_seconds\x18\x13 \x01(\x05R\x13refreshTokenSeconds\x128\n" +
 	"\x18session_absolute_seconds\x18\x14 \x01(\x05R\x16sessionAbsoluteSeconds\x12-\n" +
 	"\x12worker_concurrency\x18\x15 \x01(\x05R\x11workerConcurrency\x12G\n" +
-	" outbox_dispatch_interval_seconds\x18\x16 \x01(\x05R\x1doutboxDispatchIntervalSeconds\x12!\n" +
+	" outbox_dispatch_interval_seconds\x18\x16 \x01(\x05R\x1doutboxDispatchIntervalSeconds\x12\x1b\n" +
+	"\tsmtp_addr\x18\x17 \x01(\tR\bsmtpAddr\x12#\n" +
+	"\rsmtp_username\x18\x18 \x01(\tR\fsmtpUsername\x12#\n" +
+	"\rsmtp_password\x18\x19 \x01(\tR\fsmtpPassword\x12\x1b\n" +
+	"\tmail_from\x18\x1a \x01(\tR\bmailFrom\x12\x1e\n" +
+	"\vweb_app_url\x18\x1b \x01(\tR\twebAppUrl\x12!\n" +
 	"\fcors_origins\x18( \x03(\tR\vcorsOrigins\x12\x1f\n" +
 	"\vtrust_proxy\x18) \x01(\bR\n" +
 	"trustProxy\x12*\n" +
