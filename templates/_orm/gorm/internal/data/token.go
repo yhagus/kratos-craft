@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"example.com/starter/internal/biz"
 )
@@ -31,14 +32,17 @@ func (w tokenWriter) ReplaceTokens(ctx context.Context, t biz.OneTimeToken) erro
 }
 
 func (w tokenWriter) TakeToken(ctx context.Context, purpose biz.TokenPurpose, digest []byte) (biz.OneTimeToken, bool, error) {
-	var rows []verificationToken
-	// Deleting and returning in one statement lets only one redeemer win.
-	err := w.tx.WithContext(ctx).Raw(`DELETE FROM verification_tokens WHERE digest = ? AND purpose = ?
-		RETURNING digest, user_id, purpose, expires_at`, digest, purpose).Scan(&rows).Error
-	if err != nil || len(rows) == 0 {
+	tx := w.tx.WithContext(ctx)
+	var r verificationToken
+	// The row lock lets only one redeemer win: the others wait, then find it deleted.
+	result := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("digest = ? AND purpose = ?", digest, purpose).Limit(1).Find(&r)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return biz.OneTimeToken{}, false, result.Error
+	}
+	if err := tx.Where("digest = ?", digest).Delete(&verificationToken{}).Error; err != nil {
 		return biz.OneTimeToken{}, false, err
 	}
-	r := rows[0]
 	return biz.OneTimeToken{Digest: r.Digest, UserID: r.UserID, Purpose: r.Purpose, ExpiresAt: r.ExpiresAt}, true, nil
 }
 

@@ -59,12 +59,15 @@ func (w seedWriter) EnsureAdministrator(u biz.User, roleID string) error {
 		return w.tx.Create(&userRole{UserID: u.ID, RoleID: roleID}).Error
 	}
 	// A pre-registered address must never receive administrator privileges.
-	result = w.tx.Model(&user{}).Where("email = ? AND id IN (?)", u.Email, w.tx.Model(&userRole{}).Select("user_id").Where("role_id = ?", roleID)).Update("email_verified", true)
+	var admin user
+	result = w.tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("email = ? AND id IN (?)", u.Email, w.tx.Model(&userRole{}).Select("user_id").Where("role_id = ?", roleID)).
+		Limit(1).Find(&admin)
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
 		return errors.New("seed email belongs to a non-administrator")
 	}
-	return nil
+	return w.tx.Model(&user{}).Where("id = ?", admin.ID).Update("email_verified", true).Error
 }

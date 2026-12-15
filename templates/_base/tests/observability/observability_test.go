@@ -17,7 +17,6 @@ import (
 	"time"
 
 	tc "github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 	collectortrace "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonv1 "go.opentelemetry.io/proto/otlp/common/v1"
@@ -26,7 +25,7 @@ import (
 
 	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
-	"example.com/starter/internal/data"
+	"example.com/starter/tests/support"
 )
 
 const (
@@ -189,22 +188,12 @@ func TestObservability(t *testing.T) {
 	})
 }
 
-// setup starts PostgreSQL and Redis, migrates, builds the server and returns
+// setup starts the database and Redis, migrates, builds the server and returns
 // it with a function that commits one outbox mail and returns its event ID.
 func setup(t *testing.T) (binary string, record func(*testing.T) string) {
 	t.Helper()
 	ctx := t.Context()
-	pg, err := postgres.Run(ctx, "postgres:16-alpine",
-		postgres.WithUsername("starter"), postgres.WithDatabase("starter"),
-		postgres.WithPassword("test-pg-secret"), postgres.BasicWaitStrategies())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tc.CleanupContainer(t, pg)
-	pgAddr, err := pg.Endpoint(ctx, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := support.StartDatabase(t)
 	redis, err := tc.Run(ctx, "redis:7-alpine", tc.WithExposedPorts("6379/tcp"), tc.WithWaitStrategy(wait.ForLog("Ready to accept connections")))
 	if err != nil {
 		t.Fatal(err)
@@ -214,9 +203,11 @@ func setup(t *testing.T) (binary string, record func(*testing.T) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for key, value := range db.Env {
+		t.Setenv(key, value)
+	}
 	for key, value := range map[string]string{
-		"APP_ENV": "test", "DB_ADDR": pgAddr, "DB_PASSWORD": "test-pg-secret", "DB_NAME": "starter",
-		"DB_USER": "starter", "DB_SSLMODE": "disable", "REDIS_ADDR": redisAddr,
+		"APP_ENV": "test", "REDIS_ADDR": redisAddr,
 		"JWT_SECRET": "test-only-generated-project-observability-suite", "OUTBOX_ENCRYPTION_KEY": outboxKey,
 		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": closedAddr(t), "LOG_LEVEL": "debug",
 	} {
@@ -234,15 +225,7 @@ func setup(t *testing.T) (binary string, record func(*testing.T) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, err := data.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pool.Close() })
-	store, err := data.NewStore(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := support.OpenStore(t, cfg)
 	key, _ := hex.DecodeString(outboxKey)
 	outbox, err := biz.NewOutbox(key)
 	if err != nil {

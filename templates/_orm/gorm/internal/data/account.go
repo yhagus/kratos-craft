@@ -31,7 +31,7 @@ func (w accountWriter) InsertUser(ctx context.Context, u biz.User, role string) 
 	if err := tx.Create(&row).Error; err != nil {
 		return userError(err)
 	}
-	result := tx.Exec("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE name = ? FOR KEY SHARE", u.ID, role)
+	result := tx.Exec("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE name = ? FOR SHARE", u.ID, role)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -64,10 +64,7 @@ func (w accountWriter) RevokeSessions(ctx context.Context, userID, except string
 	if except == "" {
 		return revokeAll(w.tx.WithContext(ctx), userID)
 	}
-	var ids []string
-	err := w.tx.WithContext(ctx).Raw(`UPDATE sessions SET revoked_at=now(), refresh_digest=NULL
- WHERE user_id=? AND id<>? AND revoked_at IS NULL RETURNING id`, userID, except).Scan(&ids).Error
-	return ids, err
+	return revokeSessions(w.tx.WithContext(ctx), "user_id = ? AND id <> ?", userID, except)
 }
 
 func (w accountWriter) MarkEmailVerified(ctx context.Context, userID string) error {

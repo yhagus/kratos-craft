@@ -1,0 +1,1 @@
+require: {gorm.io/driver/postgres: v1.6.3}

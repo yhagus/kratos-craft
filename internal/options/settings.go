@@ -32,23 +32,34 @@ func DevEnvs() []string {
 	return []string{"local", "docker"}
 }
 
-// ORMs lists the selectable database access options, the default first:
-// GORM models, or sqlc queries compiled to typed Go.
-func ORMs() []string {
-	return []string{"gorm", "sqlc"}
+// Pairing is a database with the data access option that reaches it.
+type Pairing struct{ DB, ORM string }
+
+// Pairings lists the selectable persistence pairings, the default first.
+func Pairings() []Pairing {
+	return []Pairing{{DB: "postgres", ORM: "gorm"}, {DB: "mysql", ORM: "gorm"}, {DB: "postgres", ORM: "sqlc"}}
 }
 
 // Validate rejects selections outside the available choices. Keep unverified
 // layers unavailable until their generated projects work.
 func (s Settings) Validate() error {
 	defaults := Defaults()
+	var dbs, orms []string
+	for _, p := range Pairings() {
+		if !slices.Contains(dbs, p.DB) {
+			dbs = append(dbs, p.DB)
+		}
+		if !slices.Contains(orms, p.ORM) {
+			orms = append(orms, p.ORM)
+		}
+	}
 	for _, choice := range []struct {
 		name, value string
 		available   []string
 	}{
 		{"transport", s.Transport, Transports()},
-		{"db", s.DB, []string{defaults.DB}},
-		{"orm", s.ORM, ORMs()},
+		{"db", s.DB, dbs},
+		{"orm", s.ORM, orms},
 		{"pattern", s.Pattern, []string{defaults.Pattern}},
 		{"layout", s.Layout, []string{defaults.Layout}},
 		{"dev-env", s.DevEnv, DevEnvs()},
@@ -57,6 +68,9 @@ func (s Settings) Validate() error {
 		if !slices.Contains(choice.available, choice.value) {
 			return fmt.Errorf("unsupported --%s selection (available: %s)", choice.name, strings.Join(choice.available, ", "))
 		}
+	}
+	if !slices.Contains(Pairings(), Pairing{DB: s.DB, ORM: s.ORM}) {
+		return fmt.Errorf("unsupported --db %s with --orm %s", s.DB, s.ORM)
 	}
 	return nil
 }

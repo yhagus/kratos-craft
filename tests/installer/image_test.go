@@ -28,6 +28,7 @@ var persistence = []struct {
 	container string
 }{
 	{db: "postgres", orm: "gorm", container: "postgres:5432"},
+	{db: "mysql", orm: "gorm", container: "mysql:3306"},
 	{db: "postgres", orm: "sqlc", container: "postgres:5432"},
 }
 

@@ -6,7 +6,7 @@ EMAIL_VERIFICATION_ENABLED: {{not .NoEmailVerification}}
 CSRF_ENABLED: {{not .NoCSRF}}
 EMAIL_VERIFICATION_TTL: 24h
 PASSWORD_RESET_TTL: 1h
-DB_ADDR: "127.0.0.1:5432"
+DB_ADDR: "{{index .Environment "DB_ADDR"}}"
 DB_USER: starter
 DB_NAME: starter
 DB_SSLMODE: disable

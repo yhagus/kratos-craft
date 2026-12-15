@@ -56,7 +56,7 @@ if a custom role occupies a system name or the email belongs to a non-admin.
 
 In another terminal, run `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
 Use Ctrl+C to stop the service. Run `make test` (or `go test ./...`) with
-Docker running. Testcontainers starts isolated PostgreSQL and Redis containers for the tests.
+Docker running. Testcontainers starts isolated database, Redis and Mailpit containers for the tests.
 
 ## Production image
 
@@ -126,7 +126,7 @@ check returns `SERVICE_UNAVAILABLE`. Declare access on each RPC with
 ## Health and caching
 
 Use `/livez` to check the process and `/readyz` to route traffic.
-Both `/readyz` and `/health` return 200 when PostgreSQL and Redis respond,
+Both `/readyz` and `/health` return 200 when the database and Redis respond,
 or 503 with `SERVICE_UNAVAILABLE` if either dependency is down.
 Set `REDIS_ADDR` to override the local Redis address (`127.0.0.1:6379`).
 The local Redis container accepts unauthenticated connections on loopback.
