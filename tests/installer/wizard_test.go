@@ -106,3 +106,48 @@ func TestWizardShellPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWizardOverwrite(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	for _, answer := range []string{"n", "y"} {
+		t.Run(answer, func(t *testing.T) {
+			dir := existingProject(t, "notes", ".env")
+			path := filepath.Join(dir, "go.mod")
+			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := dialogue(t, dir, []string{installer, ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false"},
+				response{"Create project?", "y"}, response{"Overwrite existing files?", answer})
+			body, readErr := os.ReadFile(path)
+			if readErr != nil || !strings.Contains(out, "go.mod") {
+				t.Fatalf("review: %v %q", readErr, out)
+			}
+			if answer == "n" {
+				entries, _ := os.ReadDir(dir)
+				if err == nil || len(entries) != 3 || string(body) != "original" {
+					t.Fatalf("cancelled merge: %v %v %s", err, entries, body)
+				}
+			} else if err != nil || !strings.HasPrefix(string(body), "module shop\n") {
+				t.Fatalf("merge: %v %s", err, out)
+			}
+		})
+	}
+}
+
+func TestFailedMergeRollsBack(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permissions")
+	}
+	dir := existingProject(t, "go.mod", "internal/notes")
+	blocked := filepath.Join(dir, "internal")
+	if err := os.Chmod(blocked, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(blocked, 0755)
+	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false"},
+		response{"Create project?", "y"}, response{"Overwrite existing files?", "y"})
+	entries, readErr := os.ReadDir(dir)
+	if err == nil || !strings.Contains(out, "permission denied") || readErr != nil || len(entries) != 2 {
+		t.Fatalf("rollback: %v %v %v %q", entries, readErr, err, out)
+	}
+}

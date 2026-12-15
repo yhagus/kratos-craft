@@ -15,15 +15,35 @@ import (
 	"github.com/yhagus/kratos-craft/internal/options"
 )
 
-func Review(dir, module string, s options.Settings, answered func(string) bool) (options.Project, error) {
+func terminal() (*os.File, func()) {
 	input := os.Stdin
 	if !term.IsTerminal(int(input.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
 		// A piped shell installer leaves the script on stdin.
 		if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
-			defer tty.Close()
-			input = tty
+			return tty, func() { tty.Close() }
 		}
 	}
+	return input, func() {}
+}
+
+func ConfirmOverwrite(names []string) error {
+	input, closeTTY := terminal()
+	defer closeTTY()
+	fmt.Println("Existing files:", strings.Join(names, ", "))
+	var overwrite bool
+	field := huh.NewConfirm().Title("Overwrite existing files?").Value(&overwrite)
+	if err := huh.NewForm(huh.NewGroup(field)).WithInput(input).WithOutput(os.Stdout).Run(); err != nil {
+		return err
+	}
+	if !overwrite {
+		return fmt.Errorf("overwrite cancelled")
+	}
+	return nil
+}
+
+func Review(dir, module string, s options.Settings, answered func(string) bool) (options.Project, error) {
+	input, closeTTY := terminal()
+	defer closeTTY()
 	if !term.IsTerminal(int(input.Fd())) {
 		return options.Project{}, fmt.Errorf("use --yes to accept defaults without a terminal")
 	}
