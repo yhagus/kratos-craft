@@ -1,6 +1,7 @@
 package migration_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -84,18 +85,22 @@ func testAuth(t *testing.T, base, rpcAddr string, redis tc.Container) (string, [
 		t.Fatal("invalid refresh cookie")
 	}
 	bearer := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+login.AccessToken)
-	view, err := rpc.GetProfile(bearer, &v1.GetProfileRequest{})
-	if err != nil || !proto.Equal(view, login.User) {
-		t.Fatalf("RPC profile mismatch: %v", err)
+	if rpcEnabled {
+		view, err := rpc.GetProfile(bearer, &v1.GetProfileRequest{})
+		if err != nil || !proto.Equal(view, login.User) {
+			t.Fatalf("RPC profile mismatch: %v", err)
+		}
 	}
 	testRoles(t, base, conn, login.AccessToken)
 	testUsers(t, base, conn, &login, sid)
-	second, err := rpc.Login(ctx, &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
-	if err != nil || second.AccessToken == login.AccessToken {
-		t.Fatalf("second login: %v", err)
+	second := signIn(t, base, rpc, "admin@example.test", "test-admin-secret")
+	if second.AccessToken == login.AccessToken {
+		t.Fatal("second login reused the access token")
 	}
 	testDeviceList(t, base, login.AccessToken, sid)
-	if _, err := rpc.Logout(bearer, &v1.LogoutRequest{}); err != nil {
+	if !rpcEnabled {
+		authHTTP(t, base, "POST", "logout", "", login.AccessToken, 204, "")
+	} else if _, err := rpc.Logout(bearer, &v1.LogoutRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	authHTTP(t, base, "POST", "refresh", `{"refreshToken":"`+login.RefreshToken+`"}`, "", 401, "AUTH_INVALID_REFRESH_TOKEN")
@@ -110,15 +115,79 @@ func testAuth(t *testing.T, base, rpcAddr string, redis tc.Container) (string, [
 	if len(b) != 0 || len(cookies) != 1 || cookies[0].MaxAge >= 0 || cookies[0].Value != "" {
 		t.Fatal("logout did not clear cookie")
 	}
-	revoked := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+second.AccessToken)
-	if _, err := rpc.GetProfile(revoked, &v1.GetProfileRequest{}); status.Code(err) != codes.Unauthenticated {
-		t.Fatalf("RPC accepted logged-out session: %v", err)
+	if rpcEnabled {
+		revoked := metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+second.AccessToken)
+		if _, err := rpc.GetProfile(revoked, &v1.GetProfileRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("RPC accepted logged-out session: %v", err)
+		}
 	}
-	third, err := rpc.Login(ctx, &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	third := signIn(t, base, rpc, "admin@example.test", "test-admin-secret")
 	testRotation(t, base, rpc)
 	testRevocation(t, base, rpc, v1.NewSessionServiceClient(conn), third.AccessToken)
 	return third.AccessToken, []string{"wrong-password", "test-admin-secret", login.AccessToken, login.RefreshToken, second.AccessToken, second.RefreshToken, third.AccessToken, third.RefreshToken}
+}
+
+// signIn logs in over gRPC when the project serves it, otherwise over HTTP.
+func signIn(t *testing.T, base string, rpc v1.AuthServiceClient, email, password string) *v1.LoginResponse {
+	t.Helper()
+	login, code := tryLogin(t.Context(), base, rpc, email, password)
+	if code != codes.OK {
+		t.Fatalf("login %s: %v", email, code)
+	}
+	return login
+}
+
+// tryLogin logs in like signIn but reports failure as a gRPC code instead of
+// failing the test, so goroutines can call it.
+func tryLogin(ctx context.Context, base string, rpc v1.AuthServiceClient, email, password string) (*v1.LoginResponse, codes.Code) {
+	if rpcEnabled {
+		login, err := rpc.Login(ctx, &v1.LoginRequest{Email: email, Password: password})
+		return login, status.Code(err)
+	}
+	body, err := json.Marshal(map[string]string{"email": email, "password": password})
+	if err != nil {
+		return nil, codes.Internal
+	}
+	login := &v1.LoginResponse{}
+	return login, post(ctx, base+"/api/v1/auth/login", string(body), login)
+}
+
+// tryRefresh rotates a refresh token over gRPC when the project serves it,
+// otherwise over HTTP, and reports failure as a gRPC code.
+func tryRefresh(ctx context.Context, base string, rpc v1.AuthServiceClient, token string) (*v1.TokenPair, codes.Code) {
+	if rpcEnabled {
+		pair, err := rpc.Refresh(ctx, &v1.RefreshRequest{RefreshToken: &token})
+		return pair, status.Code(err)
+	}
+	body, err := json.Marshal(map[string]string{"refreshToken": token})
+	if err != nil {
+		return nil, codes.Internal
+	}
+	pair := &v1.TokenPair{}
+	return pair, post(ctx, base+"/api/v1/auth/refresh", string(body), pair)
+}
+
+// post sends a JSON body and decodes a successful reply into out. It maps
+// 401 to codes.Unauthenticated and other failures to codes.Unknown.
+func post(ctx context.Context, url, body string, out proto.Message) codes.Code {
+	req, err := http.NewRequestWithContext(ctx, "POST", url, strings.NewReader(body))
+	if err != nil {
+		return codes.Internal
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return codes.Unavailable
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	switch {
+	case err != nil:
+		return codes.Unavailable
+	case res.StatusCode == http.StatusUnauthorized:
+		return codes.Unauthenticated
+	case res.StatusCode != http.StatusOK || protojson.Unmarshal(b, out) != nil:
+		return codes.Unknown
+	}
+	return codes.OK
 }

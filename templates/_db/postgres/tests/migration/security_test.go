@@ -128,9 +128,11 @@ func testSecurity(t *testing.T, redis tc.Container) {
 		res, body = send(t, "GET", base+"/api/v1/auth/me", "", "Authorization", "Bearer "+login.AccessToken, "Origin", hostileOrigin, "Sec-Fetch-Site", "cross-site")
 		expect(t, res, body, 200, "")
 
-		ctx := metadata.AppendToOutgoingContext(t.Context(), "origin", hostileOrigin, "sec-fetch-site", "cross-site")
-		if _, err := rpcAuth(t, rpcAddr).Login(ctx, &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"}); err != nil {
-			t.Errorf("native RPC login: %v", err)
+		if rpcEnabled {
+			ctx := metadata.AppendToOutgoingContext(t.Context(), "origin", hostileOrigin, "sec-fetch-site", "cross-site")
+			if _, err := rpcAuth(t, rpcAddr).Login(ctx, &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"}); err != nil {
+				t.Errorf("native RPC login: %v", err)
+			}
 		}
 	})
 
@@ -151,9 +153,11 @@ func testSecurity(t *testing.T, redis tc.Container) {
 		}
 		res, body := send(t, "POST", base+"/api/v1/auth/login", adminLogin, "X-Forwarded-For", "198.51.100.7")
 		expect(t, res, body, 429, "RATE_LIMITED")
-		_, err := rpcAuth(t, rpcAddr).Login(t.Context(), &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
-		if status.Code(err) != codes.ResourceExhausted {
-			t.Errorf("RPC login after limit: %v, want ResourceExhausted", err)
+		if rpcEnabled {
+			_, err := rpcAuth(t, rpcAddr).Login(t.Context(), &v1.LoginRequest{Email: "admin@example.test", Password: "test-admin-secret"})
+			if status.Code(err) != codes.ResourceExhausted {
+				t.Errorf("RPC login after limit: %v, want ResourceExhausted", err)
+			}
 		}
 		res, body = send(t, "POST", base+"/api/v1/auth/refresh", badRefresh)
 		expect(t, res, body, 401, "AUTH_INVALID_REFRESH_TOKEN")

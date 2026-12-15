@@ -72,6 +72,15 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 	if err != nil {
 		return options.Project{}, err
 	}
+	if !answered("transport") {
+		var choices []huh.Option[string]
+		for _, value := range options.Transports() {
+			choices = append(choices, huh.NewOption(transportLabels[value], value))
+		}
+		if err := run(huh.NewSelect[string]().Title("Transport").Options(choices...).Value(&s.Transport)); err != nil {
+			return options.Project{}, err
+		}
+	}
 	for _, q := range []struct {
 		flag, title string
 		skip        *bool
@@ -106,6 +115,9 @@ func Review(dir, module string, s options.Settings, answered func(string) bool) 
 	}
 	return p, nil
 }
+
+// transportLabels describes each value of options.Transports.
+var transportLabels = map[string]string{"both": "HTTP and gRPC", "http": "HTTP only"}
 
 func required(value string) error {
 	if strings.TrimSpace(value) == "" {

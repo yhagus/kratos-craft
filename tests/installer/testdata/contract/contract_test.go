@@ -37,8 +37,8 @@ func (probe) Update(_ context.Context, in *v1.UpdateRequest) (*v1.UpdateResponse
 const id = "0190c69b-5145-77ac-a247-708f931ce9b1"
 
 func TestTransport(t *testing.T) {
-	health := &service.HealthService{}
-	h := server.NewHTTPServer("127.0.0.1:0", health, &service.AuthService{}, &service.RoleService{}, false, server.Guard{})
+	services := server.Services{Health: &service.HealthService{}, Auth: &service.AuthService{}, Roles: &service.RoleService{}}
+	h := server.NewHTTPServer("127.0.0.1:0", services, false, server.Guard{})
 	v1.RegisterProbeServiceHTTPServer(h, probe{})
 	ts := httptest.NewServer(h)
 	defer ts.Close()
@@ -73,7 +73,7 @@ func TestTransport(t *testing.T) {
 	if p.StatusCode != 400 || p.ErrorCode != "VALIDATION_FAILED" || len(p.Details) != 1 || p.Details[0].Field != "email" {
 		t.Fatalf("%+v", p)
 	}
-	g := server.NewGRPCServer("127.0.0.1:0", health, &service.AuthService{}, &service.RoleService{}, server.Guard{})
+	g := server.NewGRPCServer("127.0.0.1:0", services, server.Guard{})
 	v1.RegisterProbeServiceServer(g, probe{})
 	endpoint, err := g.Endpoint()
 	if err != nil {

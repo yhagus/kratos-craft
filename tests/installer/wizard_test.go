@@ -56,8 +56,8 @@ func dialogue(t *testing.T, dir string, command []string, steps ...response) (st
 func TestWizardAccept(t *testing.T) {
 	dir := t.TempDir()
 	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), "billing", "--no-git", "--no-install", "--no-csrf=false", "--no-email-verification=false"},
-		response{"Module path", "\r"}, response{"Create project?", "y"})
-	if err != nil || !strings.Contains(out, "db=postgres") || !strings.Contains(out, "git=false") {
+		response{"Module path", "\r"}, response{"Transport", "\r"}, response{"Create project?", "y"})
+	if err != nil || !strings.Contains(out, "transport=both db=postgres") || !strings.Contains(out, "git=false") {
 		t.Fatalf("review: %v %q", err, out)
 	}
 	mod, err := os.ReadFile(filepath.Join(dir, "billing", "go.mod"))
@@ -79,10 +79,11 @@ func TestWizardCorrectModuleAndOptions(t *testing.T) {
 		response{"Project directory", "\x15billing\r"},
 		response{"gitlab.com/acme/accounts", "\x15bad+module\r"},
 		response{"invalid module path", "\x15example.org/team/service\r"},
+		response{"HTTP only", "j\r"},
 		response{"Require email verification?", "y"}, response{"Enable CSRF checks?", "n"},
 		response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},
 		response{"Create project?", "n"})
-	if err == nil || !strings.Contains(out, "Review billing (module example.org/team/service)") || !strings.Contains(out, "email verification=true csrf=false install=false git=false") || !strings.Contains(out, "cancelled") {
+	if err == nil || !strings.Contains(out, "Review billing (module example.org/team/service)") || !strings.Contains(out, "transport=http") || !strings.Contains(out, "email verification=true csrf=false install=false git=false") || !strings.Contains(out, "cancelled") {
 		t.Fatalf("cancel: %v %q", err, out)
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "billing"))
@@ -98,7 +99,7 @@ func TestWizardShellPipe(t *testing.T) {
 	}
 	launcher := `printf '%s\n' 'exec "$@"' | sh -s -- "$@"`
 	out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", support.BuildInstaller(t), "shop", "--config", "settings.yml", "--no-install", "--no-git"},
-		response{"Create project?", "y"})
+		response{"Transport", "\r"}, response{"Create project?", "y"})
 	if err != nil || !strings.Contains(out, "module example.org/team/shop") || !strings.Contains(out, "email verification=false csrf=true") {
 		t.Fatalf("shell launch: %v %q", err, out)
 	}
@@ -116,7 +117,7 @@ func TestWizardOverwrite(t *testing.T) {
 			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			out, err := dialogue(t, dir, []string{installer, ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false"},
+			out, err := dialogue(t, dir, []string{installer, ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false", "--transport", "both"},
 				response{"Create project?", "y"}, response{"Overwrite existing files?", answer})
 			body, readErr := os.ReadFile(path)
 			if readErr != nil || !strings.Contains(out, "go.mod") {
@@ -144,7 +145,7 @@ func TestFailedMergeRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(blocked, 0755)
-	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false"},
+	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false", "--transport", "both"},
 		response{"Create project?", "y"}, response{"Overwrite existing files?", "y"})
 	entries, readErr := os.ReadDir(dir)
 	if err == nil || !strings.Contains(out, "permission denied") || readErr != nil || len(entries) != 2 {

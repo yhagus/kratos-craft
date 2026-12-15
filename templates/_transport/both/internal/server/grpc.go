@@ -16,7 +16,8 @@ import (
 	"example.com/starter/internal/service"
 )
 
-func NewGRPCServer(addr string, health healthv1.HealthServiceServer, auth *service.AuthService, roles *service.RoleService, guard Guard) *grpc.Server {
+func NewGRPCServer(addr string, services Services, guard Guard) *grpc.Server {
+	health, auth, roles := services.Health, services.Auth, services.Roles
 	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(rpcErrors, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate))
 	rolev1.RegisterRoleServiceServer(srv, roles)
 	rolev1.RegisterPermissionServiceServer(srv, &service.PermissionService{})

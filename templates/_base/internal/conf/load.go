@@ -63,7 +63,6 @@ func Load() (*Config, error) {
 	cfg := &Config{
 		AppEnv:              mode,
 		HttpAddr:            lookup("HTTP_ADDR"),
-		GrpcAddr:            lookup("GRPC_ADDR"),
 		LogLevel:            lookup("LOG_LEVEL"),
 		JwtSecret:           lookup("JWT_SECRET"),
 		OutboxEncryptionKey: lookup("OUTBOX_ENCRYPTION_KEY"),
@@ -103,7 +102,9 @@ func Load() (*Config, error) {
 	if err := loadSecurity(cfg, lookup); err != nil {
 		return nil, err
 	}
-	for key, addr := range map[string]string{"REDIS_ADDR": cfg.RedisAddr, "DB_ADDR": cfg.DbAddr, "HTTP_ADDR": cfg.HttpAddr, "GRPC_ADDR": cfg.GrpcAddr} {
+	addresses := loadTransport(cfg, lookup)
+	addresses["REDIS_ADDR"], addresses["DB_ADDR"] = cfg.RedisAddr, cfg.DbAddr
+	for key, addr := range addresses {
 		_, port, err := net.SplitHostPort(addr)
 		if err != nil || port == "" {
 			return nil, fmt.Errorf("%s must be a host:port address", key)
