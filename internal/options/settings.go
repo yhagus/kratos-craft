@@ -32,6 +32,12 @@ func DevEnvs() []string {
 	return []string{"local", "docker"}
 }
 
+// Patterns lists the selectable application patterns, the default first:
+// Standard use cases, or CQRS with dedicated command and query handlers.
+func Patterns() []string {
+	return []string{"standard", "cqrs"}
+}
+
 // Layouts lists the selectable package layouts, the default first: packages
 // grouped by layer (biz, data, service), or by feature with the domain in
 // internal/user and its data and service subpackages.
@@ -82,7 +88,7 @@ func (s Settings) Validate() error {
 		{"transport", s.Transport, Transports()},
 		{"db", s.DB, dbs},
 		{"orm", s.ORM, orms},
-		{"pattern", s.Pattern, []string{defaults.Pattern}},
+		{"pattern", s.Pattern, Patterns()},
 		{"layout", s.Layout, Layouts()},
 		{"dev-env", s.DevEnv, DevEnvs()},
 		{"ci", s.CI, []string{defaults.CI}},

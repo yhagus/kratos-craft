@@ -90,14 +90,14 @@ func testRoleTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roles := biz.RoleUseCase{Store: support.OpenStore(t, cfg)}
-	if _, err := roles.Create(t.Context(), "auditor", "", []string{"users:read", "users:read"}); err == nil {
+	store := support.OpenStore(t, cfg)
+	if _, err := createRole(t.Context(), store, "auditor", []string{"users:read", "users:read"}); err == nil {
 		t.Fatal("duplicate grant accepted")
 	}
-	if _, err := roles.Create(t.Context(), "auditor", "", []string{"users:read"}); err != nil {
+	if _, err := createRole(t.Context(), store, "auditor", []string{"users:read"}); err != nil {
 		t.Fatalf("failed write left a role behind: %v", err)
 	}
-	if _, err := roles.Create(t.Context(), "auditor", "", nil); err == nil {
+	if _, err := createRole(t.Context(), store, "auditor", nil); err == nil {
 		t.Fatal("duplicate role accepted")
 	}
 }

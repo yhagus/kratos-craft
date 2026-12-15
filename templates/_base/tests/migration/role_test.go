@@ -166,6 +166,7 @@ func testMissingPolicy(t *testing.T, cfg *conf.Config, token string) {
 	services := server.Services{
 		Health: &service.HealthService{},
 		Auth:   &service.AuthService{Auth: &biz.AuthUseCase{Store: store, Cache: cache, Secret: []byte(cfg.JwtSecret)}},
+		Users:  &service.UserService{},
 		Roles:  &service.RoleService{},
 	}
 	// Standard gRPC health has a method descriptor without the project's policy extension.

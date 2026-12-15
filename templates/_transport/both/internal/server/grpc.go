@@ -23,7 +23,7 @@ func NewGRPCServer(addr string, services Services, guard Guard, observer Observe
 	rolev1.RegisterRoleServiceServer(srv, roles)
 	rolev1.RegisterPermissionServiceServer(srv, &service.PermissionService{})
 	authv1.RegisterAuthServiceServer(srv, auth)
-	authv1.RegisterUserServiceServer(srv, &service.UserService{Users: auth.Users})
+	authv1.RegisterUserServiceServer(srv, services.Users)
 	authv1.RegisterSessionServiceServer(srv, &service.SessionService{Auth: auth.Auth})
 	healthv1.RegisterHealthServiceServer(srv, health)
 	return srv

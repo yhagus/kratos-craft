@@ -31,41 +31,10 @@ type RoleStore interface {
 	WithRoleTransaction(context.Context, func(RoleWriter) error) error
 }
 
-type RoleUseCase struct {
-	Store RoleStore
-	Audit *Auditor
-}
-
-func (uc RoleUseCase) Create(ctx context.Context, name, description string, permissions []string) (_ Role, err error) {
-	event := AuditEvent{Action: AuditRoleCreate, TargetType: TargetRole, Details: map[string]any{"name": name, "permissions": permissions}}
-	defer func() { uc.Audit.Result(ctx, event, err) }()
-	if err := validateGrants(permissions); err != nil {
-		return Role{}, err
-	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return Role{}, err
-	}
-	event.TargetID = id.String()
-	role := Role{ID: id.String(), Name: name, Description: description, Permissions: permissions}
-	err = uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
-		if err := tx.InsertRole(ctx, role); err != nil {
-			return err
-		}
-		if err := tx.Grant(ctx, role.ID, role.Permissions); err != nil {
-			return err
-		}
-		saved, err := tx.LockedRole(role.ID)
-		role = saved
-		return err
-	})
-	if err != nil {
-		return Role{}, err
-	}
-	return role, nil
-}
-
-const UnknownPermission Failure = "UNKNOWN_PERMISSION"
+const (
+	UnknownPermission Failure = "UNKNOWN_PERMISSION"
+	RoleProtected     Failure = "ROLE_PROTECTED"
+)
 
 func validateGrants(grants []string) error {
 	catalog := Permissions()
@@ -82,23 +51,57 @@ type RolePatch struct {
 	Permissions       *[]string
 }
 
-func (uc RoleUseCase) Update(ctx context.Context, id string, patch RolePatch) (_ Role, err error) {
-	event := AuditEvent{Action: AuditRoleUpdate, TargetType: TargetRole, TargetID: id, Details: rolePatchDetails(patch)}
-	defer func() { uc.Audit.Result(ctx, event, err) }()
-	var saved Role
+// newRole validates the grants of a role to create and gives it a new
+// UUIDv7.
+func newRole(name, description string, permissions []string) (Role, error) {
+	if err := validateGrants(permissions); err != nil {
+		return Role{}, err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Role{}, err
+	}
+	return Role{ID: id.String(), Name: name, Description: description, Permissions: permissions}, nil
+}
+
+// insertRole stores role with its grants in one transaction and returns it
+// as saved.
+func insertRole(ctx context.Context, store RoleStore, role Role) (Role, error) {
+	err := store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+		if err := tx.InsertRole(ctx, role); err != nil {
+			return err
+		}
+		if err := tx.Grant(ctx, role.ID, role.Permissions); err != nil {
+			return err
+		}
+		saved, err := tx.LockedRole(role.ID)
+		role = saved
+		return err
+	})
+	if err != nil {
+		return Role{}, err
+	}
+	return role, nil
+}
+
+// updateRole applies patch to the role with the given ID in one
+// transaction. System roles keep their names, and the admin role keeps
+// every permission.
+func updateRole(ctx context.Context, store RoleStore, id string, patch RolePatch) (Role, error) {
 	if patch.Permissions != nil {
 		if err := validateGrants(*patch.Permissions); err != nil {
 			return Role{}, err
 		}
 	}
-	err = uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+	var saved Role
+	err := store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		r, err := tx.LockedRole(id)
 		if err != nil {
 			return err
 		}
 		if patch.Name != nil {
 			if r.IsSystem && *patch.Name != r.Name {
-				return Failure("ROLE_PROTECTED")
+				return RoleProtected
 			}
 			r.Name = *patch.Name
 		}
@@ -123,16 +126,15 @@ func (uc RoleUseCase) Update(ctx context.Context, id string, patch RolePatch) (_
 	return saved, err
 }
 
-func (uc RoleUseCase) Delete(ctx context.Context, id string) (err error) {
-	event := AuditEvent{Action: AuditRoleDelete, TargetType: TargetRole, TargetID: id}
-	defer func() { uc.Audit.Result(ctx, event, err) }()
-	return uc.Store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
+// deleteRole removes the role with the given ID unless it is a system role.
+func deleteRole(ctx context.Context, store RoleStore, id string) error {
+	return store.WithRoleTransaction(ctx, func(tx RoleWriter) error {
 		r, err := tx.LockedRole(id)
 		if err != nil {
 			return err
 		}
 		if r.IsSystem {
-			return Failure("ROLE_PROTECTED")
+			return RoleProtected
 		}
 		return tx.DeleteRole(id)
 	})
