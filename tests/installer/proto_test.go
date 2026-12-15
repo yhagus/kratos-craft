@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,16 @@ func TestGeneratedBindings(t *testing.T) {
 			t.Fatalf("make %v: %v %s", args, err, out)
 		}
 		return string(out)
+	}
+	spec, err := os.ReadFile(filepath.Join(dir, "internal/server/openapi.swagger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Info struct{ Title, Version string }
+	}
+	if err := json.Unmarshal(spec, &doc); err != nil || doc.Info.Title != "Service API" || doc.Info.Version != "v1" {
+		t.Fatalf("unexpected API documentation metadata: %+v (%v)", doc.Info, err)
 	}
 	makeProject(true, "proto-lint", "generate-check")
 	baseline := filepath.Join(t.TempDir(), "baseline")
