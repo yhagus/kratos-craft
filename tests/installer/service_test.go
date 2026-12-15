@@ -1,14 +1,19 @@
 package installer_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -46,42 +51,166 @@ func TestStandaloneService(t *testing.T) {
 		t.Fatalf("standalone build: %v\n%s", err, out)
 	}
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	const jwt = "b06192ceb489f99f9ece6d40928dd448c3586c4642b02b347ceba70b40ff9ee3"
+	credentials := []string{"JWT_SECRET=" + jwt, "OUTBOX_ENCRYPTION_KEY=fff80767a763047985c08028be3f4c7a488a049aee555e67d098934c15933163", "DB_PASSWORD=One-private-password"}
+	for _, tc := range []struct{ key, value string }{
+		{"APP_ENV", "private-invalid"},
+		{"JWT_SECRET", ""},
+		{"JWT_SECRET", "private-short"},
+		{"JWT_SECRET", "0123456789abcdef0123456789abcdef"},
+		{"JWT_SECRET", "replace-me-with-an-actual-random-secret"},
+		{"OUTBOX_ENCRYPTION_KEY", "invalid-private-key"},
+		{"OUTBOX_ENCRYPTION_KEY", jwt},
+		{"OUTBOX_ENCRYPTION_KEY", strings.Repeat("01", 32)},
+		{"DB_PASSWORD", "postgres"},
+		{"CSRF_ENABLED", "private-invalid"},
+		{"LOG_LEVEL", "private-invalid"},
+		{"HTTP_ADDR", "private-invalid"},
+	} {
+		t.Run("reject "+tc.key, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, binary)
+			cmd.Dir = dir
+			cmd.Env = append([]string{"APP_ENV=production", "HTTP_ADDR=127.0.0.1:0", "GRPC_ADDR=127.0.0.1:0"}, credentials...)
+			cmd.Env = append(cmd.Env, tc.key+"="+tc.value)
+			out, err := cmd.CombinedOutput()
+			if err == nil || ctx.Err() != nil || !strings.Contains(string(out), tc.key) || strings.Contains(string(out), "private") || strings.Contains(string(out), jwt) {
+				t.Fatalf("expected safe startup rejection, got %v: %s", err, out)
+			}
+		})
 	}
-	addr := listener.Addr().String()
-	listener.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	run := exec.CommandContext(ctx, binary)
-	run.Dir = dir
-	run.Env = append(os.Environ(), "PATH=", "HTTP_ADDR="+addr, "GRPC_ADDR=127.0.0.1:0")
-	run.Stderr = os.Stderr
-	if err := run.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { cancel(); run.Wait() }()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/health", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		res, err := http.DefaultClient.Do(req)
-		if err == nil {
-			defer res.Body.Close()
-			var health struct{ Status string }
-			if err := json.NewDecoder(res.Body).Decode(&health); err != nil {
+	for _, mode := range []string{"development", "test", "production"} {
+		t.Run(mode, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
 				t.Fatal(err)
 			}
-			if res.StatusCode != 200 || health.Status != "ok" {
-				t.Fatalf("health: %d %+v", res.StatusCode, health)
+			addr := listener.Addr().String()
+			listener.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			run := exec.CommandContext(ctx, binary)
+			run.Dir = dir
+			run.Env = []string{"APP_ENV=" + mode, "GRPC_ADDR=127.0.0.1:0"}
+			if mode == "development" {
+				if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("HTTP_ADDR="+addr+"\nGRPC_ADDR=invalid\nLOG_LEVEL=debug\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				run.Env = append(run.Env, "HTTP_ADDR="+addr)
+				run.Env = append(run.Env, credentials...)
 			}
-			return
+			var logs bytes.Buffer
+			run.Stderr = &logs
+			run.Stdout = &logs
+			if err := run.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if run.ProcessState == nil {
+					cancel()
+					run.Wait()
+				}
+			}()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/health", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for {
+				res, err := http.DefaultClient.Do(req)
+				if err == nil {
+					defer res.Body.Close()
+					var health struct{ Status string }
+					if err := json.NewDecoder(res.Body).Decode(&health); err != nil {
+						t.Fatal(err)
+					}
+					if res.StatusCode != 200 || health.Status != "ok" {
+						t.Fatalf("health: %d %+v", res.StatusCode, health)
+					}
+					break
+				}
+				if ctx.Err() != nil {
+					t.Fatalf("health: %v", err)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+
+			if runtime.GOOS == "windows" {
+				return
+			}
+			if mode == "production" {
+				drainRequest(t, run, addr)
+			} else if err := run.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			if err := run.Wait(); err != nil {
+				t.Fatalf("shutdown: %v %s", err, logs.String())
+			}
+			if strings.Contains(logs.String(), jwt) || strings.Contains(logs.String(), "private") {
+				t.Fatalf("credentials in logs: %s", logs.String())
+			}
+			switch mode {
+			case "development":
+				if !strings.Contains(logs.String(), "level=DEBUG") || !strings.Contains(logs.String(), "environment=development") {
+					t.Fatalf("development logs: %s", logs.String())
+				}
+			case "test":
+				if strings.Contains(logs.String(), "DEBUG") || !strings.Contains(logs.String(), "environment=test") {
+					t.Fatalf("test logs: %s", logs.String())
+				}
+			case "production":
+				for line := range strings.Lines(logs.String()) {
+					if !json.Valid([]byte(line)) {
+						t.Fatalf("non-JSON production log: %s", line)
+					}
+				}
+				if !strings.Contains(logs.String(), `"environment":"production"`) {
+					t.Fatal(logs.String())
+				}
+			}
+		})
+	}
+}
+
+func drainRequest(t *testing.T, run *exec.Cmd, addr string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	// Leave a request body in flight while shutdown closes the listener.
+	if _, err := fmt.Fprint(conn, "GET /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\na"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if err := run.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		probe, err := net.DialTimeout("tcp", addr, time.Second)
+		if err != nil {
+			break
 		}
-		if ctx.Err() != nil {
-			t.Fatalf("health: %v", err)
+		probe.Close()
+		if time.Now().After(deadline) {
+			t.Fatal("listener still accepting requests")
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := fmt.Fprint(conn, "b"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var health struct{ Status string }
+	if err := json.NewDecoder(res.Body).Decode(&health); err != nil || health.Status != "ok" {
+		t.Fatalf("interrupted health request: %v %v", health, err)
 	}
 }
