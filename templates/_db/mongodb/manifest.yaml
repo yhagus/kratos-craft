@@ -1,0 +1,62 @@
+require:
+  go.mongodb.org/mongo-driver/v2: v2.11.0
+  github.com/testcontainers/testcontainers-go/modules/mongodb: v0.45.0
+environment:
+  DB_ADDR: "127.0.0.1:27017"
+  DB_USER: starter
+  DB_NAME: starter
+  DB_SSLMODE: disable
+container:
+  DB_ADDR: "mongodb:27017"
+services:
+  mongodb:
+    image: mongo:8.0
+    ports: ["127.0.0.1:27017:27017"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: "${DB_USER:-starter}"
+      MONGO_INITDB_ROOT_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD in .env}"
+    # Transactions need a replica set, whose members authenticate each other
+    # with a key file. One member suffices locally; the key is regenerated
+    # at each start.
+    entrypoint:
+      - bash
+      - -c
+      - openssl rand -base64 756 > /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb:mongodb /tmp/keyfile && exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["mongod", "--replSet", "rs0", "--keyFile", "/tmp/keyfile", "--bind_ip_all"]
+    # Initiates the replica set on first start and reports healthy once this
+    # member accepts writes.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --eval "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]}) }
+          quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+targets:
+  db-migrate: go run ./cmd/migrate up
+  db-rollback: go run ./cmd/migrate down
+  db-status: go run ./cmd/migrate status
+sections:
+  mongodb: |
+    ## MongoDB
+
+    Run `make db-status` to list pending and applied migrations. They are Go
+    functions in `migrations/`, recorded in the `schema_migrations`
+    collection. Run `make db-migrate` after pulling new migrations. Server
+    startup never changes the schema. Back up your data before
+    `make db-rollback`, which undoes the last migration and can drop
+    collections. Run migrations from one process at a time. Use
+    `docker compose stop` and `docker compose start` to retain local data.
+    Multi-document transactions need a replica set: Compose runs a
+    single-node one. The application connects directly to DB_ADDR, which
+    must be the primary of a replica set (MongoDB 7.0 or later) or a mongos
+    router. For an external database set DB_ADDR (host:port), DB_NAME,
+    DB_USER and DB_PASSWORD (authenticated against the `admin` database) and
+    DB_SSLMODE: `disable`, `require` (encrypted, unverified) or
+    `verify-full` (use a trusted certificate). Check these settings if
+    /health returns 503.

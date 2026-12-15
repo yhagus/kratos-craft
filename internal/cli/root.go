@@ -31,6 +31,11 @@ func NewCommand() *cobra.Command {
 					return err
 				}
 			}
+			if answers.Changed("db") && !answers.Changed("orm") {
+				if orm, ok := options.SoleORM(settings.DB); ok {
+					settings.ORM = orm
+				}
+			}
 			if answers.Changed("module") && modulePath == "" {
 				return fmt.Errorf("--module cannot be empty")
 			}
