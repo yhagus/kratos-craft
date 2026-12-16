@@ -2,28 +2,10 @@ package biz
 
 import (
 	"context"
-	"strings"
-	"time"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/google/uuid"
 )
-
-type User struct {
-	ID, Email, Name, PasswordDigest string
-	EmailVerified                   bool
-	CreatedAt, UpdatedAt            time.Time
-}
-
-func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
-
-func Permissions() []string {
-	return []string{
-		"users:read", "users:create", "users:update", "users:delete",
-		"roles:read", "roles:create", "roles:update", "roles:delete",
-		"sessions:read", "sessions:revoke",
-	}
-}
 
 type SeedRepo interface {
 	WithSeedTransaction(context.Context, func(SeedWriter) error) error

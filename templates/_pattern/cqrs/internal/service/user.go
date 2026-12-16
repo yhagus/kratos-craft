@@ -65,11 +65,3 @@ func (s *UserService) DeleteUser(ctx context.Context, in *v1.DeleteUserRequest) 
 	}
 	return &v1.DeleteUserResponse{}, nil
 }
-
-func (s *AuthService) UpdateProfile(ctx context.Context, in *v1.UpdateProfileRequest) (*v1.UserView, error) {
-	p, err := s.Users.Commands.Update.Handle(ctx, biz.UpdateUser{ID: Current(ctx).Profile.ID, Patch: biz.UserPatch{Name: &in.Name}})
-	if err != nil {
-		return nil, err
-	}
-	return UserView(p), nil
-}

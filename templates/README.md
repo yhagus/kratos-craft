@@ -13,28 +13,43 @@ Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
 
 A layer may also supply a manifest.yaml. A layout layer relocates shared
-packages with rules, never file lists, as `_layout/feature` does:
+packages with rules, never lists of individual files, as `_layout/feature`
+does:
 
 ```yaml
 relocate:
-  internal/biz: {dir: internal/user, package: user, rename: {UserRepo: Repository}}
-  internal/data: {dir: internal/user/data}
+  internal/biz:
+    dir: internal/platform
+    split:
+      - {files: [user.go, user_*.go], dir: internal/user, rename: {UserRepo: Repository}}
+  internal/data: {dir: internal/platform/data}
 ```
 
 A rule moves every file of that package, from any selected layer, and the
 packages nested in it (`internal/data/sqlcdb` goes to
-`internal/user/data/sqlcdb`, keeping its name). `package` renames the moved
+`internal/platform/data/sqlcdb`, keeping its name). `package` renames the moved
 package itself and defaults to the base name of `dir`. `rename` renames its
 package-level identifiers, at their declarations and at every qualified use.
-Rendering rewrites import paths and qualifiers (`biz.UserRepo` becomes
-`user.Repository`). Where a file or its package already declares the new
-package name, as a `user` data model does, the import keeps the original name
-as its alias. Comments, documentation and configuration follow too: whole-path
-mentions of a relocated directory move (`internal/data/queries` in
-`sqlc.yaml`) and qualified identifiers take the new name. Write shared files so
-these rules suffice: refer to relocated directories by their whole relative
-path, or through a variable as `scripts/check-sqlc.sh` does, and keep the
-original package name equal to its directory name.
+`split` divides the package by file name: a file matching an entry's `files`
+patterns (`path.Match`) moves to that entry's package, with its own `dir`,
+`package` and `rename`, and every other file follows the rule. Rendering
+rewrites import paths and qualifiers by where each identifier went
+(`biz.UserRepo` becomes `user.Repository`, `biz.Auditor` becomes
+`platform.Auditor`), qualifies and imports references between the parts of a
+split package, and gives an importer of the original package one import per
+part it uses. Parts that share a package name, such as the `service`
+subpackages, are imported as `userservice`, `roleservice` and so on. Where a
+file or its package already declares a part's name, as a `user` data model
+does, the import takes the name followed by the original one (`userbiz`).
+Rendering fails when a split would separate a method from its type or leave
+a reference to an unexported identifier in another part; keep such files
+together or export the identifier. Comments, documentation and configuration
+follow too: whole-path mentions of a relocated directory move
+(`internal/data/queries` in `sqlc.yaml`) and qualified identifiers take the
+new qualifier and name. Write shared files so these rules suffice: refer to
+relocated directories by their whole relative path, or through a variable as
+`scripts/check-sqlc.sh` does, keep the original package name equal to its
+directory name, and give each file one feature, named for it.
 
 Other manifest keys contribute to shared files. For example
 
@@ -70,28 +85,38 @@ Conflicting contributions fail before publication. Keep manifests secret-free.
 as `biz.UserRepo` and `biz.UserUsecase`. Every business port is named
 `<Name>Repo` and every use case `<Name>Usecase` (`biz.RoleRepo`,
 `biz.AuthUsecase`), and `data.Store` implements every port. `_layout/feature`
-relocates `internal/biz` to the `internal/user` feature package, renaming the
-user ones to `user.Repository` and `user.Usecase`, with `data` and `service`
-subpackages beneath it. A type rename in the shared sources needs the matching
-rename rule in `_layout/feature`. Each layout adds its README section. A new
-package that belongs to the feature needs a rule in `_layout/feature`; a new
-file in a relocated package needs nothing.
+splits `internal/biz` and `internal/service` by file name into the
+`internal/user` (`user.go`, `user_*.go`), `internal/role` (`role.go`,
+`role_*.go`, `permission.go`) and `internal/auth` (`auth.go`, `account.go`,
+`seed.go`, `token.go`, `session.go`, `profile.go`) features, each with a
+`service` subpackage, and sends every other file to `internal/platform` and
+`internal/platform/service`. A feature's own types drop its name
+(`user.Repository`, `role.Usecase`, `auth.Usecase`). `internal/data` moves
+whole to `internal/platform/data`: `data.Store` implements every feature's
+repository, and its methods share transactions, models and helpers that Go
+keeps in one package. Features depend on `platform`, `auth` on `user` and
+`role`, and `user` on `role`, never the reverse; `user` ends sessions through
+its `SessionDenier` port rather than importing `auth`. A type rename in the
+shared sources needs the matching rename rule in `_layout/feature`. Each
+layout adds its README section. A new file joins the feature its name
+matches, or `platform`; a file for a new feature needs a `split` entry, and a
+new package a rule.
 
 ## Patterns
 
 `_pattern/standard` and `_pattern/cqrs` each supply the user and role
 operations: in the business package `user_usecase.go` and `role_usecase.go`
 (Standard) or `*_command.go` and `*_query.go` handlers (CQRS),
-`internal/service/user.go` and `role.go` (`UserService`, `RoleService` and
-`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`),
+`internal/service/user.go` and `role.go` (`UserService`, `RoleService`),
+`internal/service/profile.go` (`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`),
 `tests/migration/pattern_test.go` (`createRole`) and the README section.
 Both build on the shared `_base/internal/biz/user.go` and `role.go`, which
 keep the repository and transaction contracts and the write steps
 (`newUser`, `insertRole`, `updateRole`, `deleteRole`) so persistence
 behaves the same. Query handlers take the read-only `UserReader` and
 `RoleReader` subsets. A feature-first rename for a pattern identifier goes
-in `_layout/feature`; it must not collide with any identifier, field names
-included, in the relocated package.
+in `_layout/feature`; it must not collide with a package-level name or a
+local in the package it joins.
 
 ## Transports
 

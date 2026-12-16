@@ -2,10 +2,33 @@ package biz
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/google/uuid"
 )
+
+type User struct {
+	ID, Email, Name, PasswordDigest string
+	EmailVerified                   bool
+	CreatedAt, UpdatedAt            time.Time
+}
+
+func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
+
+// Profile is a user with the roles assigned to it and the permissions they
+// grant.
+type Profile struct {
+	User
+	Roles       []Role
+	Permissions []string
+}
+
+// SessionDenier ends sessions, as AuthUsecase does.
+type SessionDenier interface {
+	Deny(ctx context.Context, sessionID string) error
+}
 
 type UserRepo interface {
 	Profile(context.Context, string) (Profile, error)
@@ -52,9 +75,9 @@ func hashPatchPassword(patch *UserPatch, password *string) error {
 
 // denySessions ends the sessions with the given IDs, as after a user's
 // password or roles change or the user is deleted.
-func denySessions(ctx context.Context, auth *AuthUsecase, ids []string) error {
+func denySessions(ctx context.Context, sessions SessionDenier, ids []string) error {
 	for _, id := range ids {
-		if err := auth.Deny(ctx, id); err != nil {
+		if err := sessions.Deny(ctx, id); err != nil {
 			return err
 		}
 	}

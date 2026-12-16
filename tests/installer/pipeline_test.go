@@ -169,7 +169,7 @@ func TestPlayground(t *testing.T) {
 		}
 	}
 	dir := filepath.Join(playground, "shop")
-	if _, err := os.Stat(filepath.Join(dir, "internal/user/data/sqlcdb")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "internal/platform/data/sqlcdb")); err != nil {
 		t.Fatalf("layout override: %v", err)
 	}
 	for _, target := range []string{"generate-check", "cover"} {

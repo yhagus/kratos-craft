@@ -17,6 +17,15 @@ type Role struct {
 	Permissions          []string
 }
 
+// Permissions returns the permission catalog roles grant from.
+func Permissions() []string {
+	return []string{
+		"users:read", "users:create", "users:update", "users:delete",
+		"roles:read", "roles:create", "roles:update", "roles:delete",
+		"sessions:read", "sessions:revoke",
+	}
+}
+
 type RoleWriter interface {
 	LockedRole(string) (Role, error)
 	UpdateRole(Role) error

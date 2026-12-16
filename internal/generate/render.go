@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"go/ast"
-	"go/format"
 	"go/parser"
+	"go/printer"
 	"go/token"
 	"maps"
 	"slices"
@@ -84,7 +84,7 @@ func Render(opts options.Project) (map[string][]byte, error) {
 			return nil, err
 		}
 		if name != "go.mod" && name != "go.sum" && len(plan.Relocate) > 0 && utf8.Valid(body) {
-			body = []byte(relocate.text(string(body), nil, nil))
+			body = []byte(relocate.text(string(body), nil, nil, nil))
 		}
 		files[name] = body
 	}
@@ -96,6 +96,9 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	return files, nil
 }
+
+// gofmt prints Go files as go/format does.
+var gofmt = printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}
 
 func rewriteGo(g *goSource, opts options.Project, relocate *relocator) ([]byte, error) {
 	if g.name == "cmd/server/main.go" {
@@ -115,10 +118,12 @@ func rewriteGo(g *goSource, opts options.Project, relocate *relocator) ([]byte, 
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := format.Node(&buf, g.fset, g.file); err != nil {
+	// format.Node would sort the imports again, merging a group the
+	// layout added into the one before it; rewrite sorted them already.
+	if err := gofmt.Fprint(&buf, g.fset, g.file); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	return separateGroup(g, buf.Bytes()), nil
 }
 
 func moduleFile(body []byte, module string, require map[string]string) ([]byte, error) {

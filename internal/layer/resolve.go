@@ -56,7 +56,7 @@ func Resolve(s options.Settings) (Plan, error) {
 			}
 			name := strings.TrimSuffix(strings.TrimPrefix(source, root+"/"), ".tmpl")
 			file := Source{Path: source, Dir: path.Dir(name)}
-			if dir, rule := p.Relocate.Move(file.Dir); dir != file.Dir || rule != nil {
+			if dir, rule := p.Relocate.MoveFile(file.Dir, path.Base(name)); dir != file.Dir || rule != nil {
 				if !fs.ValidPath(dir) || strings.ContainsAny(dir, "\\:") || rule != nil && !validRule(*rule) {
 					return fmt.Errorf("invalid relocation of %s", name)
 				}
@@ -84,6 +84,11 @@ func validRule(r Relocation) bool {
 	}
 	for from, to := range r.Rename {
 		if !token.IsIdentifier(from) || !token.IsIdentifier(to) {
+			return false
+		}
+	}
+	for _, pattern := range r.Files {
+		if _, err := path.Match(pattern, ""); err != nil {
 			return false
 		}
 	}

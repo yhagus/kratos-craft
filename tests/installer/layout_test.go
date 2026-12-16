@@ -31,14 +31,20 @@ var layouts = []struct {
 	{
 		name: "feature",
 		files: map[string][]string{
-			"internal/user/user.go":         {"package user\n", "type Repository interface"},
-			"internal/user/user_usecase.go": {"type Usecase struct"},
-			"internal/user/data/store.go":   {"package data\n"},
-			"internal/user/service/user.go": {"package service\n", "user.Usecase", `"example.org/team/ledger/v2/internal/user"`},
-			"cmd/server/services.go":        {"user.Usecase{Repo: store,", "user.RoleUsecase{Repo: store,"},
-			"README.md":                     {"## Layout", "`internal/user`"},
+			"internal/user/user.go":               {"package user\n", "type Repository interface", "type Profile struct", "Roles       []role.Role"},
+			"internal/user/user_usecase.go":       {"type Usecase struct"},
+			"internal/role/role.go":               {"package role\n", "type Repository interface", "func Permissions() []string"},
+			"internal/auth/auth.go":               {"package auth\n", "type Usecase struct", "Profile   userbiz.Profile", `userbiz "example.org/team/ledger/v2/internal/user"`},
+			"internal/auth/token.go":              {"package auth\n", "platform.MailVerifyEmail"},
+			"internal/platform/outbox.go":         {"package platform\n"},
+			"internal/platform/data/store.go":     {"package data\n"},
+			"internal/user/service/user.go":       {"package service\n", "user.Usecase", `"example.org/team/ledger/v2/internal/user"`},
+			"internal/auth/service/auth.go":       {"package service\n", "Users         *userservice.UserService"},
+			"internal/role/service/permission.go": {"package service\n", "role.Permissions()"},
+			"cmd/server/services.go":              {"user.Usecase{Repo: store,", "role.Usecase{Repo: store,"},
+			"README.md":                           {"## Layout", "`internal/role`", "`internal/platform`"},
 		},
-		absent: []string{"internal/biz", "internal/data", "internal/service"},
+		absent: []string{"internal/biz", "internal/data", "internal/service", "internal/user/data"},
 	},
 }
 

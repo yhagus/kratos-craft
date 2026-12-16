@@ -24,6 +24,13 @@ type Relocation struct {
 	// Rename maps package-level identifiers of the moved package to their
 	// names in the new layout, such as UserRepo to Repository.
 	Rename map[string]string
+	// Split divides the package by file name: a file matching the Files of
+	// an entry moves to that entry's package, and every other file follows
+	// this rule. The directories nested in the package follow this rule too.
+	Split []Relocation
+	// Files lists the path.Match patterns of the file names a Split entry
+	// takes, such as user_*.go.
+	Files []string
 }
 
 // Relocations maps package directories of the Standard layout to their
@@ -43,12 +50,34 @@ func (r Relocations) Move(dir string) (string, *Relocation) {
 		if parent != dir {
 			return moved, nil
 		}
-		if rule.Package == "" {
-			rule.Package = path.Base(rule.Dir)
-		}
-		return moved, &rule
+		return moved, rule.defaulted()
 	}
 	return dir, nil
+}
+
+// MoveFile returns the directory the file named name in dir moves to and,
+// when dir is a relocated package, the rule of the package the file joins:
+// the Split entry whose Files match name, or the package's own rule.
+func (r Relocations) MoveFile(dir, name string) (string, *Relocation) {
+	moved, rule := r.Move(dir)
+	if rule == nil {
+		return moved, nil
+	}
+	for _, part := range rule.Split {
+		for _, pattern := range part.Files {
+			if ok, _ := path.Match(pattern, name); ok {
+				return part.Dir, part.defaulted()
+			}
+		}
+	}
+	return moved, rule
+}
+
+func (r Relocation) defaulted() *Relocation {
+	if r.Package == "" {
+		r.Package = path.Base(r.Dir)
+	}
+	return &r
 }
 
 type Manifest struct {
