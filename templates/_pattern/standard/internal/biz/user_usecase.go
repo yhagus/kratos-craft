@@ -7,7 +7,7 @@ import (
 
 type UserUsecase struct {
 	Repo  UserRepo
-	Auth  *AuthUsecase
+	Auth  SessionDenier
 	Audit *Auditor
 }
 

@@ -15,7 +15,7 @@ type UserCommands struct {
 // NewUserCommands builds the user command handlers on one repository.
 // Handlers that change a user's password, roles or existence end the
 // affected sessions through auth.
-func NewUserCommands(repo UserRepo, auth *AuthUsecase, audit *Auditor) UserCommands {
+func NewUserCommands(repo UserRepo, auth SessionDenier, audit *Auditor) UserCommands {
 	return UserCommands{
 		Create: CreateUserHandler{Repo: repo, Audit: audit},
 		Update: UpdateUserHandler{Repo: repo, Auth: auth, Audit: audit},
@@ -60,7 +60,7 @@ type UpdateUser struct {
 // UpdateUserHandler updates users.
 type UpdateUserHandler struct {
 	Repo  UserRepo
-	Auth  *AuthUsecase
+	Auth  SessionDenier
 	Audit *Auditor
 }
 
@@ -88,7 +88,7 @@ type DeleteUser struct {
 // DeleteUserHandler deletes users.
 type DeleteUserHandler struct {
 	Repo  UserRepo
-	Auth  *AuthUsecase
+	Auth  SessionDenier
 	Audit *Auditor
 }
 

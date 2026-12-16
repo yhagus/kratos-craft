@@ -180,3 +180,67 @@ func TestRelocatedGoPackages(t *testing.T) {
 		t.Fatalf("relocated program: %v %s", err, out)
 	}
 }
+
+// A layout rule can split one package by file name: each part becomes its
+// own package, references across parts are qualified and imported, and
+// importers of the original package import every part they use.
+func TestSplitGoPackages(t *testing.T) {
+	installer := fixtureInstaller(t, map[string]string{
+		"_layout/layer/manifest.yaml": `relocate:
+  internal/biz:
+    dir: internal/shared
+    split:
+      - {files: [user.go, user_*.go], dir: internal/user, rename: {UserRepo: Repository}}`,
+		"_base/internal/biz/kind.go": "package biz\n\ntype Kind string\n\nconst Admin Kind = \"admin\"\n",
+		"_base/internal/biz/user.go": `package biz
+
+// UserRepo names users, as biz.Kind labels them.
+type UserRepo interface{ Name() string }
+
+var labels = map[Kind]string{Admin: "user:"}
+
+func Describe(r UserRepo) string { return labels[Admin] + r.Name() }
+`,
+		"_base/main.go": `package main
+
+import "example.com/starter/internal/biz"
+
+type admin struct{}
+
+func (admin) Name() string { return string(biz.Admin) }
+
+func main() {
+	var r biz.UserRepo = admin{}
+	println(biz.Describe(r))
+}
+`,
+	})
+	target := filepath.Join(t.TempDir(), "store")
+	if out, err := exec.Command(installer, target, "--yes", "--no-install", "--no-git").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for name, wants := range map[string][]string{
+		"internal/shared/kind.go": {"package shared\n"},
+		"internal/user/user.go": {
+			"package user\n", `"store/internal/shared"`, "type Repository interface",
+			"// Repository names users, as shared.Kind labels them.", "map[shared.Kind]string{shared.Admin:",
+		},
+		"main.go": {`"store/internal/shared"`, `"store/internal/user"`, "user.Repository", "shared.Admin"},
+	} {
+		data, err := os.ReadFile(filepath.Join(target, name))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("%s lacks %q:\n%s", name, want, data)
+			}
+		}
+	}
+	cmd := exec.Command("go", "run", ".")
+	cmd.Dir = target
+	if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "user:admin" {
+		t.Fatalf("split program: %v %s", err, out)
+	}
+}

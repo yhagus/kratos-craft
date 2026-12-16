@@ -12,12 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-type Profile struct {
-	User
-	Roles       []Role
-	Permissions []string
-}
-
 type Session struct {
 	ID, UserID                       string
 	UserAgent, IP                    *string

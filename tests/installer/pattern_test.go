@@ -26,6 +26,8 @@ var cqrsFiles = map[string]map[string][]string{
 	"feature": {
 		"internal/user/user_command.go": {"package user\n", "type CreateUserHandler struct", "type Commands struct"},
 		"internal/user/user_query.go":   {"type Reader interface"},
+		"internal/role/role_command.go": {"package role\n", "type CreateRoleHandler struct", "type Commands struct"},
+		"internal/role/role_query.go":   {"type Reader interface"},
 		"internal/user/service/user.go": {"Commands user.Commands"},
 		"cmd/server/services.go":        {"user.NewCommands(store, auth, audit)", "user.NewQueries(store)"},
 		"README.md":                     {"## Pattern", "`user.Commands`"},
@@ -71,7 +73,8 @@ func TestCQRSPattern(t *testing.T) {
 					}
 				}
 			}
-			out, err = exec.Command("grep", "-rlE", "UserUsecase|RoleUsecase|type Usecase struct", dir).CombinedOutput()
+			// The feature-first auth package keeps its own auth.Usecase.
+			out, err = exec.Command("grep", "-rlE", "--exclude-dir=auth", "UserUsecase|RoleUsecase|type Usecase struct", dir).CombinedOutput()
 			if err == nil {
 				t.Errorf("Standard use cases in a CQRS project:\n%s", out)
 			}
