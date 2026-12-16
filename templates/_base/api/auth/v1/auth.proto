@@ -1,0 +1,188 @@
+syntax = "proto3";
+
+package api.auth.v1;
+
+import "api/policy/v1/policy.proto";
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "api/auth/v1;authv1";
+
+service AuthService {
+  rpc Register(RegisterRequest) returns (UserView) {
+    option (google.api.http) = {post: "/api/v1/auth/register" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/email/verify" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc ResendVerification(ResendVerificationRequest) returns (ResendVerificationResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/email/resend" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc ForgotPassword(ForgotPasswordRequest) returns (ForgotPasswordResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/password/forgot" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/password/reset" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/password/change" body: "*"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+  rpc UpdateProfile(UpdateProfileRequest) returns (UserView) {
+    option (google.api.http) = {patch: "/api/v1/auth/me" body: "*"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+  rpc Refresh(RefreshRequest) returns (TokenPair) {
+    option (google.api.http) = {post: "/api/v1/auth/refresh" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc Login(LoginRequest) returns (LoginResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/login" body: "*"};
+    option (api.policy.v1.access) = {public: true};
+  }
+  rpc GetProfile(GetProfileRequest) returns (UserView) {
+    option (google.api.http) = {get: "/api/v1/auth/me"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (google.api.http) = {post: "/api/v1/auth/logout" body: "*"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+}
+
+message RegisterRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+  string password = 2 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+  string name = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+message VerifyEmailRequest {
+  string token = 1 [(buf.validate.field).string.min_len = 1];
+}
+message VerifyEmailResponse {}
+
+message ResendVerificationRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+}
+message ResendVerificationResponse {}
+
+message ForgotPasswordRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+}
+message ForgotPasswordResponse {}
+
+message ResetPasswordRequest {
+  string token = 1 [(buf.validate.field).string.min_len = 1];
+  string password = 2 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+}
+message ResetPasswordResponse {}
+
+message ChangePasswordRequest {
+  string current_password = 1 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+  string new_password = 2 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+}
+message ChangePasswordResponse {}
+
+message LoginRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+  string password = 2 [(buf.validate.field).string = {min_len: 8 max_len: 128}];
+}
+
+message LoginResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+  int32 expires_in = 3;
+  string token_type = 4;
+  UserView user = 5;
+}
+
+message UserView {
+  message Role {
+    string id = 1;
+    string name = 2;
+  }
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  bool email_verified = 4;
+  repeated Role roles = 5;
+  repeated string permissions = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message LogoutRequest {}
+message LogoutResponse {}
+message GetProfileRequest {}
+
+message RefreshRequest {
+  optional string refresh_token = 1;
+}
+message TokenPair {
+  string access_token = 1;
+  string refresh_token = 2;
+  int32 expires_in = 3;
+  string token_type = 4;
+}
+
+message UpdateProfileRequest {
+  string name = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+service SessionService {
+  rpc ListUserSessions(ListUserSessionsRequest) returns (ListUserSessionsResponse) {
+    option (google.api.http) = {get: "/api/v1/users/{id}/sessions"};
+    option (api.policy.v1.access) = {permission: "sessions:read"};
+  }
+  rpc RevokeUserSession(RevokeUserSessionRequest) returns (RevokeUserSessionResponse) {
+    option (google.api.http) = {delete: "/api/v1/users/{id}/sessions/{session_id}"};
+    option (api.policy.v1.access) = {permission: "sessions:revoke"};
+  }
+  rpc ListMySessions(ListMySessionsRequest) returns (ListMySessionsResponse) {
+    option (google.api.http) = {get: "/api/v1/auth/sessions"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+  rpc RevokeMySession(RevokeMySessionRequest) returns (RevokeMySessionResponse) {
+    option (google.api.http) = {delete: "/api/v1/auth/sessions/{id}"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+  rpc RevokeOtherSessions(RevokeOtherSessionsRequest) returns (RevokeOtherSessionsResponse) {
+    option (google.api.http) = {delete: "/api/v1/auth/sessions"};
+    option (api.policy.v1.access) = {authenticated: true};
+  }
+}
+
+message ListMySessionsRequest {}
+message ListMySessionsResponse {
+  repeated SessionView items = 1;
+}
+message SessionView {
+  string id = 1;
+  google.protobuf.StringValue user_agent = 2;
+  google.protobuf.StringValue ip = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp last_used_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  bool current = 7;
+}
+message RevokeMySessionRequest {
+  string id = 1;
+}
+message RevokeMySessionResponse {}
+message RevokeOtherSessionsRequest {}
+message RevokeOtherSessionsResponse {}
+
+message ListUserSessionsRequest { string id = 1; }
+message ListUserSessionsResponse { repeated SessionView items = 1; }
+message RevokeUserSessionRequest {
+  string id = 1;
+  string session_id = 2;
+}
+message RevokeUserSessionResponse {}

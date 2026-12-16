@@ -1,0 +1,15 @@
+# Scrapes the application's /metrics. The server serves it when
+# METRICS_ENABLED is true and admits this scraper through
+# METRICS_ALLOWED_NETWORKS (or METRICS_TOKEN, see authorization below).
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: {{.Name}}
+    # authorization:
+    #   credentials: <METRICS_TOKEN>
+    static_configs:
+{{- if eq .DevEnv "docker"}}
+      - targets: ["app:8000"]
+{{- else}}
+      - targets: ["host.docker.internal:8000"]
+{{- end}}

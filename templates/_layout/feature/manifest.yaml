@@ -1,0 +1,76 @@
+# The feature-first layout splits the shared layer-first packages by file
+# name into the user, role and auth features, each with a service
+# subpackage, and the platform package their cross-feature infrastructure
+# shares. Files any layer adds follow their name: user.go and user_*.go
+# join the user feature. A feature's own types drop its name.
+relocate:
+  internal/biz:
+    dir: internal/platform
+    split:
+      - files: [user.go, user_*.go]
+        dir: internal/user
+        rename:
+          UserRepo: Repository
+          UserUsecase: Usecase
+          UserPatch: Patch
+          UserCommands: Commands
+          UserQueries: Queries
+          UserReader: Reader
+          UserPage: Page
+          NewUserCommands: NewCommands
+          NewUserQueries: NewQueries
+      - files: [role.go, role_*.go]
+        dir: internal/role
+        rename:
+          RoleRepo: Repository
+          RoleWriter: Writer
+          RoleUsecase: Usecase
+          RolePatch: Patch
+          RoleCommands: Commands
+          RoleQueries: Queries
+          RoleReader: Reader
+          NewRoleCommands: NewCommands
+          NewRoleQueries: NewQueries
+      - files: [auth.go, account.go, seed.go, token.go]
+        dir: internal/auth
+        rename:
+          AuthRepo: Repository
+          AuthUsecase: Usecase
+  internal/service:
+    dir: internal/platform/service
+    split:
+      - files: [user.go, user_*.go]
+        dir: internal/user/service
+      - files: [role.go, role_*.go, permission.go]
+        dir: internal/role/service
+      - files: [auth.go, session.go, profile.go]
+        dir: internal/auth/service
+  # One store implements every feature's repository: its methods share
+  # transactions, models and helpers, and Go keeps a type's methods in
+  # its package.
+  internal/data:
+    dir: internal/platform/data
+sections:
+  layout: |
+    ## Layout
+
+    Packages are grouped by feature. `internal/user` owns users, profiles
+    and user administration, `internal/role` roles and the permission
+    catalog, and `internal/auth` sign-in, sessions, registration, email
+    verification and password recovery. Each feature declares its domain
+    types, use cases and repository ports directly, such as `user.User`,
+    `role.Usecase` and `auth.Repository`, and refers to another feature's
+    by its package, as `auth` does to `user.Profile`. Its `service`
+    subpackage maps them to the API, as in `service.UserService`.
+
+    `internal/platform` holds what the features share: the outbox, mail
+    payloads, audit trail, failure codes and cache port. `data.Store` in
+    `internal/platform/data` implements every feature's repository in one
+    place, because the features' writes share transactions, and
+    `internal/platform/service` holds request helpers and the health
+    service. Features depend on `platform`, `auth` on `user` and `role`,
+    and `user` on `role`, never the reverse. `internal/server` registers
+    the services on each transport and `cmd/server/main.go` wires the
+    features together explicitly. Where a file already declares a
+    feature's name, such as the `user` data model, it imports the feature
+    as `userbiz`.

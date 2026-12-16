@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package api.role.v1;
+
+import "api/policy/v1/policy.proto";
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "api/role/v1;rolev1";
+
+service RoleService {
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse) {
+    option (google.api.http) = {get: "/api/v1/roles"};
+    option (api.policy.v1.access) = {permission: "roles:read"};
+  }
+  rpc GetRole(GetRoleRequest) returns (RoleView) {
+    option (google.api.http) = {get: "/api/v1/roles/{id}"};
+    option (api.policy.v1.access) = {permission: "roles:read"};
+  }
+  rpc CreateRole(CreateRoleRequest) returns (RoleView) {
+    option (google.api.http) = {post: "/api/v1/roles" body: "*"};
+    option (api.policy.v1.access) = {permission: "roles:create"};
+  }
+  rpc UpdateRole(UpdateRoleRequest) returns (RoleView) {
+    option (google.api.http) = {patch: "/api/v1/roles/{id}" body: "*"};
+    option (api.policy.v1.access) = {permission: "roles:update"};
+  }
+  rpc DeleteRole(DeleteRoleRequest) returns (DeleteRoleResponse) {
+    option (google.api.http) = {delete: "/api/v1/roles/{id}"};
+    option (api.policy.v1.access) = {permission: "roles:delete"};
+  }
+}
+
+service PermissionService {
+  rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse) {
+    option (google.api.http) = {get: "/api/v1/permissions"};
+    option (api.policy.v1.access) = {permission: "roles:read"};
+  }
+}
+
+message RoleView {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string permissions = 4;
+  bool is_system = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message Permissions {
+  repeated string values = 1 [(buf.validate.field).repeated.unique = true];
+}
+
+message ListRolesRequest {}
+message ListRolesResponse { repeated RoleView items = 1; }
+message GetRoleRequest { string id = 1; }
+message CreateRoleRequest {
+  string name = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{1,48}$"];
+  string description = 2;
+  Permissions permissions = 3 [(buf.validate.field).required = true];
+}
+message UpdateRoleRequest {
+  string id = 1;
+  optional string name = 2 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{1,48}$"];
+  optional string description = 3;
+  Permissions permissions = 4;
+}
+message DeleteRoleRequest { string id = 1; }
+message DeleteRoleResponse {}
+message ListPermissionsRequest {}
+message ListPermissionsResponse { repeated string items = 1; }

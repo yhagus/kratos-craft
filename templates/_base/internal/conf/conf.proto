@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package conf;
+
+option go_package = "internal/conf";
+
+message Config {
+  string app_env = 1;
+  string http_addr = 2;
+  string grpc_addr = 3;
+  string log_level = 4;
+  bool email_verification_enabled = 5;
+  bool csrf_enabled = 6;
+  string jwt_secret = 7;
+  string outbox_encryption_key = 8;
+  string db_password = 9;
+  bool docs_enabled = 10;
+  string db_addr = 11;
+  string db_user = 12;
+  string db_name = 13;
+  string db_sslmode = 14;
+  string redis_addr = 15;
+  string seed_admin_email = 16;
+  string seed_admin_password = 17;
+  int32 access_token_seconds = 18;
+  int32 refresh_token_seconds = 19;
+  int32 session_absolute_seconds = 20;
+
+  // Background processing.
+  int32 worker_concurrency = 21;
+  int32 outbox_dispatch_interval_seconds = 22;
+
+  // Mail delivery.
+  string smtp_addr = 23;
+  string smtp_username = 24;
+  string smtp_password = 25;
+  string mail_from = 26;
+  string web_app_url = 27;
+
+  // Lifetime of mailed email verification links.
+  int32 email_verification_seconds = 28;
+  // Lifetime of mailed password reset links.
+  int32 password_reset_seconds = 29;
+
+  // Browser and abuse controls. Numbered from 40 to leave room for other settings.
+  repeated string cors_origins = 40;
+  bool trust_proxy = 41;
+  Throttle throttle = 42;
+
+  // Observability. Numbered from 50 to leave room for other settings.
+  string otlp_endpoint = 50; // Empty disables trace export.
+  bool metrics_enabled = 51;
+  string metrics_token = 52;
+  repeated string metrics_allowed_networks = 53; // CIDR prefixes.
+}
+
+// Throttle holds per-client-IP request limits. Endpoint limits replace the
+// global limit for their operations.
+message Throttle {
+  Limit global = 1;
+  Limit register = 2;
+  Limit login = 3;
+  Limit mail = 4;
+  Limit password_reset = 5;
+}
+
+// Limit allows count requests per window.
+message Limit {
+  int32 count = 1;
+  int32 window_seconds = 2;
+}

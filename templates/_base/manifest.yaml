@@ -1,0 +1,119 @@
+environment:
+  REDIS_ADDR: "127.0.0.1:6379"
+  SMTP_ADDR: "127.0.0.1:1025"
+  # Lets the observability profile's Prometheus scrape a development server.
+  METRICS_ENABLED: "true"
+  METRICS_ALLOWED_NETWORKS: "127.0.0.0/8,::1/128,172.16.0.0/12"
+container:
+  REDIS_ADDR: "redis:6379"
+  SMTP_ADDR: "mailpit:1025"
+services:
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.28
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  # The observability profile: docker compose --profile observability up -d
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0
+    profiles: [observability]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes: ["./deploy/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    depends_on: [jaeger]
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: [observability]
+    ports: ["127.0.0.1:16686:16686"]
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observability]
+    volumes: ["./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:13.3.3
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/application.json
+    volumes:
+      - "./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro"
+      - "./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro"
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on: [prometheus, jaeger]
+targets:
+  db-seed: go run ./cmd/seed
+  observability: docker compose --profile observability up -d --wait
+sections:
+  workers: |
+    ## Background processing
+
+    `go run ./cmd/server` serves the API and runs background workers in one
+    process. Run `go run ./cmd/server api` and `go run ./cmd/server worker` to
+    scale them separately. Mail requests are committed to the `outbox_events`
+    table with the business change, then a worker hands their IDs to Redis
+    and delivers them, so a Redis outage only delays mail. Keep
+    OUTBOX_ENCRYPTION_KEY stable: pending mail encrypted with an old key is
+    unreadable. Tune WORKER_CONCURRENCY and OUTBOX_DISPATCH_INTERVAL in
+    configs/config.yaml. Finished events are deleted after seven days.
+  mail: |
+    ## Mail
+
+    Workers send verification, password reset and password change mail over
+    SMTP. Compose runs Mailpit, which captures every message at
+    http://localhost:8025 instead of delivering it. For a real provider set
+    SMTP_ADDR (host:port), SMTP_USERNAME and SMTP_PASSWORD; the connection
+    upgrades with STARTTLS when the server offers it, and credentials are
+    sent only over TLS or to localhost. MAIL_FROM sets the sender and
+    WEB_APP_URL the frontend that mailed links open
+    (`/verify-email?token=...`, `/reset-password?token=...`).
+    Templates live in internal/mail/templates as plain-text and HTML pairs.
+
+    Each mail gets five attempts, 10s apart and doubling. A rejected
+    recipient fails at once, and links that expired or were replaced are
+    never sent. Delivery is at least once: if a worker stops after the SMTP
+    server accepted a message but before recording it, the message is sent
+    again. Duplicates share a Message-ID derived from the outbox event ID.
+  observability: |
+    ## Observability
+
+    Every HTTP and gRPC response carries an `X-Request-ID` (a valid one sent
+    by the caller is kept). Log lines written with a request or job context
+    include `request_id`, `trace_id` and `span_id`, and incoming W3C
+    `traceparent` headers continue the caller's trace. No telemetry backend
+    is needed to start.
+
+    Set OTEL_EXPORTER_OTLP_ENDPOINT to an OTLP/HTTP collector to export
+    traces; it is empty, so disabled, by default. The standard `OTEL_*`
+    variables such as OTEL_TRACES_SAMPLER and OTEL_SERVICE_NAME also apply.
+
+    METRICS_ENABLED serves Prometheus metrics at `/metrics`: request rate,
+    latency and outcome by transport and operation (`server_requests_total`,
+    `server_request_duration_seconds`) and background jobs
+    (`jobs_total`, `job_duration_seconds`). A scrape needs
+    `Authorization: Bearer <METRICS_TOKEN>` or must come directly, not
+    through a proxy, from METRICS_ALLOWED_NETWORKS. Production defaults to
+    disabled and loopback only; keep METRICS_TOKEN in the environment.
+
+    `make observability` starts the optional Compose profile: Grafana with
+    the application dashboard at http://localhost:3001, Prometheus at
+    http://localhost:9090, Jaeger at http://localhost:16686 and an
+    OpenTelemetry Collector on ports 4317 and 4318. Then set
+    OTEL_EXPORTER_OTLP_ENDPOINT in .env to http://127.0.0.1:4318, or to
+    http://otel-collector:4318 when the application runs in Compose, and
+    restart it. Prometheus scrapes the server on port 8000; if a target
+    stays down, add the address it scrapes from to METRICS_ALLOWED_NETWORKS.

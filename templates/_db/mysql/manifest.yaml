@@ -1,0 +1,43 @@
+require:
+  github.com/go-sql-driver/mysql: v1.11.0
+  github.com/pressly/goose/v3: v3.30.2
+  github.com/testcontainers/testcontainers-go/modules/mysql: v0.45.0
+environment:
+  DB_ADDR: "127.0.0.1:3306"
+  DB_USER: starter
+  DB_NAME: starter
+  DB_SSLMODE: disable
+container:
+  DB_ADDR: "mysql:3306"
+services:
+  mysql:
+    image: mysql:8.4
+    ports: ["127.0.0.1:3306:3306"]
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD in .env}"
+      MYSQL_USER: "${DB_USER:-starter}"
+      MYSQL_DATABASE: "${DB_NAME:-starter}"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u $$MYSQL_USER --password=$$MYSQL_PASSWORD --silent"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+targets:
+  db-migrate: go run ./cmd/migrate up
+  db-rollback: go run ./cmd/migrate down
+  db-status: go run ./cmd/migrate status
+sections:
+  mysql: |
+    ## MySQL
+
+    Run `make db-status` to list pending and applied Goose migrations.
+    Run `make db-migrate` after pulling new migrations. Server startup never
+    changes the schema. Back up your data before `make db-rollback`, which
+    undoes the last migration and can drop tables. Run migrations from one
+    process at a time. Use `docker compose stop` and `docker compose start`
+    to retain local data. The schema needs MySQL 8.0.16 or later with InnoDB.
+    For an external database set DB_ADDR (host:port), DB_NAME, DB_USER,
+    DB_PASSWORD and DB_SSLMODE: `disable`, `prefer`, `require` (encrypted,
+    unverified) or `verify-full` (use a trusted certificate). Check these
+    settings if /health returns 503.

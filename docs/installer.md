@@ -3,12 +3,30 @@
 Project creation is the default command. Cobra handles flags, help, version and the optional target directory. Huh handles terminal prompts. Keep the generation engine independent of both.
 
 ```sh
-kratos-craft billing-api --module github.com/acme/billing-api --db postgres --orm sqlc --transport both --pattern standard --layout feature --yes
+kratos-craft billing-api --module github.com/acme/billing-api --db postgres --orm gorm --transport both --pattern standard --layout layer --yes
 ```
 
 ## Input
 
 Resolve explicit flags first, then a secret-free YAML preset supplied with `--config`, then interactive answers, then defaults. Skip answered questions and single-choice prompts. With `--yes`, use defaults for remaining questions. Reject incompatible selections.
+
+A preset is one YAML mapping. Use creation flag names without the leading dashes. Use true or false for switches. Omit secrets, the destination and run controls such as `yes`, `force` and `dry-run`. For example, save the following as `team.yaml` and run `kratos-craft billing-api --config team.yaml --yes`. Pass `--no-git=false` to override the preset and enable Git setup.
+
+```yaml
+transport: both
+db: postgres
+orm: gorm
+pattern: standard
+layout: layer
+dev-env: local
+ci: github
+no-email-verification: false
+no-csrf: false
+no-install: true
+no-git: true
+```
+
+Without `--ci` or a preset value, infer the pipeline from the target directory's `origin` remote: GitLab CI/CD when its host mentions gitlab, otherwise GitHub Actions. `--ci none` generates no pipeline.
 
 Keep the directory, application name and Go module path distinct. Derive the application name from the directory. Suggest an editable module path from an available Git remote or use the directory name as a fallback.
 
@@ -24,6 +42,8 @@ Ask for the target and module, transport, database, compatible data access optio
 ## Distribution
 
 Offer a shell installer, Go installation and direct GitHub Release downloads. Publish checksummed binaries for macOS, Linux and Windows on amd64 and arm64. The shell installer verifies the checksum before executing a downloaded binary.
+
+`scripts/release.sh VERSION DIST` builds `kratos-craft_<os>_<arch>.tar.gz` (`.zip` on Windows) with the version stamped into `internal/cli.Version`, `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES`, plus `checksums.txt`. Asset names carry no version, so `releases/latest/download/` serves the newest release. `install.sh` downloads the archive and checksums, rejects a mismatch before unpacking, and passes arguments after `sh -s --` to the installed binary. `go install module@vX.Y.Z` reports that version from the module's build information. `.github/workflows/release.yml` publishes on a `vX.Y.Z` tag after `release-gate.yml` and the installer scenarios pass, with the tag's CHANGELOG.md section as release notes.
 
 ## Ownership and secrets
 

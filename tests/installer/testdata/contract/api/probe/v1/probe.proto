@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package api.probe.v1;
+
+import "api/policy/v1/policy.proto";
+import "google/api/annotations.proto";
+import "buf/validate/validate.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "api/probe/v1;probev1";
+
+service ProbeService {
+  rpc List(ListRequest) returns (ListResponse) {
+    option (api.policy.v1.access) = {public: true};
+    option (google.api.http) = {get: "/api/v1/probes"};
+  }
+  rpc Update(UpdateRequest) returns (UpdateResponse) {
+    option (api.policy.v1.access) = {public: true};
+    option (google.api.http) = {patch: "/api/v1/probes/{id}" body: "*"};
+  }
+}
+
+message Item {
+  int32 quantity = 1 [(buf.validate.field).int32.gt = 0];
+}
+
+message UpdateRequest {
+  string id = 1;
+  string email = 2 [(buf.validate.field).string.email = true];
+  optional string name = 3;
+  repeated Item items = 4;
+  repeated string permissions = 5 [(buf.validate.field).repeated.items.string.min_len = 1];
+  RoleIDs role_ids = 6;
+}
+
+message RoleIDs { repeated string values = 1 [(buf.validate.field).repeated.items.string.uuid = true]; }
+message UpdateResponse {
+  repeated View items = 1;
+}
+
+message View {
+  string id = 1;
+  string email = 2;
+  bool name_present = 3;
+  bool roles_present = 4;
+  google.protobuf.StringValue ip = 5;
+  string name = 6;
+}
+
+message ListRequest {
+  optional int32 page = 1 [(buf.validate.field).int32.gte = 1];
+  optional int32 limit = 2 [(buf.validate.field).int32 = {gte: 1, lte: 100}];
+  string search = 3;
+}
+
+message ListResponse {
+  int32 page = 1;
+  int32 limit = 2;
+  string search = 3;
+  repeated View items = 4;
+}

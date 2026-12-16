@@ -1,0 +1,7 @@
+openapiOptions:
+  file:
+    - file: api/health/v1/health.proto
+      option:
+        info:
+          title: Service API
+          version: v1

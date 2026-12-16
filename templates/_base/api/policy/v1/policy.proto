@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package api.policy.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "api/policy/v1;policyv1";
+
+message Access {
+  oneof requirement {
+    bool public = 1;
+    bool authenticated = 2;
+    string permission = 3;
+  }
+}
+
+extend google.protobuf.MethodOptions {
+  Access access = 51001;
+}

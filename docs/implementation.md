@@ -38,8 +38,12 @@ Generated projects expose `make test` and group scenarios under `tests/{auth,use
 
 Exercise email verification and CSRF as runtime settings. Smoke-test production images and containerized development for each of the five persistence pairings.
 
+`go test ./...` renders all 240 combinations and checks that the pairwise subset covers every pair of application choices. `make matrix` runs the application matrix in Docker: generate, build, `make generate-check`, and the generated feature suites with coverage, failing when an operation is never reached over a selected transport. `MATRIX=pairwise` runs the subset that `.github/workflows/ci.yml` runs on pull requests and pushes to main. `MATRIX=full` runs all 40 combos with cold builds, as `.github/workflows/release-gate.yml` does before a release. `SHARD=index/count` splits either run.
+
 ## Releases
 
 Offer GitHub Actions, GitLab CI/CD or no generated pipeline. Infer the provider from the remote when possible and default to GitHub Actions. Include formatting, linting, dependency security checks, tests, compilation and image builds.
 
 Version the installer and templates together. Use major releases for breaking CLI or contract changes, minor releases for compatible features and patch releases for compatible fixes and dependency updates. Record the installer version in each generated README.
+
+Release by adding the version's section to `CHANGELOG.md` and pushing tag `vX.Y.Z`. `.github/workflows/release.yml` checks the notes, runs `release-gate.yml` and the installer scenarios, builds the checksummed archives with `scripts/release.sh`, renders a project offline from the Linux archive and creates the GitHub release with that section as its notes. `tests/installer/release_test.go` builds the same archives, installs through `install.sh` from a local server, rejects a tampered archive and installs a tagged version with `go install` from a local module proxy.
