@@ -2,6 +2,8 @@ module github.com/yhagus/kratos-craft
 
 go 1.26.1
 
+toolchain go1.26.12
+
 require (
 	charm.land/huh/v2 v2.0.3
 	github.com/creack/pty v1.1.24
