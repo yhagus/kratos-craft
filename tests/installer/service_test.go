@@ -72,6 +72,8 @@ func TestStandaloneService(t *testing.T) {
 		{"CORS_ORIGINS", "private-invalid"},
 		{"AUTH_THROTTLE_LOGIN", "private-invalid"},
 		{"THROTTLE_LIMIT", "0"},
+		{"REQUEST_TIMEOUT", "0s"},
+		{"REQUEST_TIMEOUT", "1500ms"},
 		{"LOG_LEVEL", "private-invalid"},
 		{"HTTP_ADDR", "private-invalid"},
 		{"DB_SSLMODE", "disable"},

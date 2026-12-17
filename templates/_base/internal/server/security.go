@@ -35,13 +35,18 @@ type Guard struct {
 	TrustProxy bool // Take the client IP from X-Forwarded-For.
 	Limits     *conf.Throttle
 	Counter    Counter
+	// CounterTimeout bounds each counter call so an unreachable Redis leaves
+	// most of the request deadline to operations that do not need it.
+	CounterTimeout time.Duration
 }
 
-// NewGuard builds the controls configured in cfg, counting requests with counter.
+// NewGuard builds the controls configured in cfg, counting requests with
+// counter. Counter calls get a quarter of the request timeout.
 func NewGuard(cfg *conf.Config, counter Counter) Guard {
 	return Guard{
 		Origins: cfg.CorsOrigins, CSRF: cfg.CsrfEnabled, HSTS: cfg.AppEnv == "production",
 		TrustProxy: cfg.TrustProxy, Limits: cfg.Throttle, Counter: counter,
+		CounterTimeout: time.Duration(cfg.RequestTimeoutSeconds) * time.Second / 4,
 	}
 }
 
@@ -53,10 +58,6 @@ var endpointLimits = map[string]func(*conf.Throttle) *conf.Limit{
 	"/api.auth.v1.AuthService/ResendVerification": (*conf.Throttle).GetMail,
 	"/api.auth.v1.AuthService/ResetPassword":      (*conf.Throttle).GetPasswordReset,
 }
-
-// throttleTimeout bounds the counter call so an unreachable Redis leaves most
-// of the request deadline to operations that do not need it.
-const throttleTimeout = 250 * time.Millisecond
 
 // Probes stay reachable so orchestrators can observe an overloaded instance.
 const healthOperations = "/api.health.v1.HealthService/"
@@ -90,7 +91,7 @@ func (g Guard) throttle(next middleware.Handler) middleware.Handler {
 		if endpoint, ok := endpointLimits[operation]; ok {
 			bucket, limit, required = operation, endpoint(g.Limits), true
 		}
-		hitCtx, cancel := context.WithTimeout(ctx, throttleTimeout)
+		hitCtx, cancel := context.WithTimeout(ctx, g.CounterTimeout)
 		defer cancel()
 		hits, err := g.Counter.Hit(hitCtx, "throttle:"+bucket+":"+service.ClientIP(ctx), time.Duration(limit.GetWindowSeconds())*time.Second)
 		switch {

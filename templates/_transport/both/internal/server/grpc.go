@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
@@ -17,10 +18,11 @@ import (
 	"example.com/starter/internal/service"
 )
 
-// NewGRPCServer serves services at addr behind observer and the guard.
-func NewGRPCServer(addr string, services Services, guard Guard, observer Observer) *grpc.Server {
+// NewGRPCServer serves services at addr behind observer and the guard, giving
+// each call timeout to finish.
+func NewGRPCServer(addr string, timeout time.Duration, services Services, guard Guard, observer Observer) *grpc.Server {
 	health, auth, roles := services.Health, services.Auth, services.Roles
-	srv := grpc.NewServer(grpc.Address(addr), grpc.Middleware(observer.rpc, rpcErrors, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate))
+	srv := grpc.NewServer(grpc.Address(addr), grpc.Timeout(timeout), grpc.Middleware(observer.rpc, rpcErrors, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate))
 	rolev1.RegisterRoleServiceServer(srv, roles)
 	rolev1.RegisterPermissionServiceServer(srv, &service.PermissionService{})
 	authv1.RegisterAuthServiceServer(srv, auth)
