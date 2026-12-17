@@ -19,7 +19,8 @@ type response struct{ prompt, keys string }
 
 func dialogue(t *testing.T, dir string, command []string, steps ...response) (string, error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	// Generous: CI runs this beside hundreds of parallel renders.
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Dir = dir
