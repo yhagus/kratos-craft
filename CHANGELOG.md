@@ -75,6 +75,7 @@ Distribution
 ### Fixed
 
 - Account locking order prevents password-reset deadlocks [f7e599c](https://github.com/yhagus/kratos-craft/commit/f7e599c887896fc1e40c18fe993527d5eecb1ba0)
+- Generated MongoDB projects stop retrying store transactions once their context is cancelled, so with the database down the outbox worker no longer outlives the 15s stop timeout and the process exits cleanly on shutdown instead of with status 1 [477c102](https://github.com/yhagus/kratos-craft/commit/477c102eedfc8d7b58c6de88e8b08162b7a57145)
 - Mail link and retry backoff tests stabilized in generated projects [d63e52f](https://github.com/yhagus/kratos-craft/commit/d63e52f67840d47c3ab9bfcfedd1b93f6f0ee66c)
 
 ### Internal
