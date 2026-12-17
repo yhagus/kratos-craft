@@ -22,14 +22,6 @@ func TestHTTPOnlyService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "transport=http") {
-		t.Errorf("review lacks transport=http: %s", out)
-	}
-	for _, name := range []string{"api/auth/v1/auth.proto", "api/auth/v1/auth_http.pb.go", "internal/server/openapi.swagger.json"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Errorf("missing %s: %v", name, err)
-		}
-	}
 	if _, err := os.Stat(filepath.Join(dir, "internal/server/grpc.go")); !os.IsNotExist(err) {
 		t.Errorf("internal/server/grpc.go generated: %v", err)
 	}

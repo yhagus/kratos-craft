@@ -44,6 +44,9 @@ func buildRelease(t *testing.T) string {
 	dist := t.TempDir()
 	cmd := exec.Command("sh", filepath.Join(repoRoot(t), "scripts", "release.sh"), releaseVersion, dist)
 	cmd.Dir = repoRoot(t)
+	if testing.Short() {
+		cmd.Env = append(os.Environ(), "TARGETS="+runtime.GOOS+"/"+runtime.GOARCH)
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("release build: %v\n%s", err, out)
 	}
@@ -153,11 +156,16 @@ func installEnv(baseURL, bin string) []string {
 }
 
 func TestRelease(t *testing.T) {
-	dist := buildRelease(t)
+	dist, version := os.Getenv("KRATOS_CRAFT_DIST"), os.Getenv("KRATOS_CRAFT_VERSION")
+	if dist == "" {
+		dist, version = buildRelease(t), releaseVersion
+	} else if version == "" {
+		t.Fatal("KRATOS_CRAFT_DIST requires KRATOS_CRAFT_VERSION")
+	}
 	script := filepath.Join(repoRoot(t), "install.sh")
 	host := "kratos-craft_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
 
-	t.Run("checksummed binaries for every platform", func(t *testing.T) {
+	t.Run("checksummed archives", func(t *testing.T) {
 		sums := readChecksums(t, dist)
 		var names []string
 		for name := range sums {
@@ -168,6 +176,9 @@ func TestRelease(t *testing.T) {
 			"kratos-craft_darwin_amd64.tar.gz", "kratos-craft_darwin_arm64.tar.gz",
 			"kratos-craft_linux_amd64.tar.gz", "kratos-craft_linux_arm64.tar.gz",
 			"kratos-craft_windows_amd64.zip", "kratos-craft_windows_arm64.zip",
+		}
+		if testing.Short() {
+			want = []string{host}
 		}
 		if !slices.Equal(names, want) {
 			t.Fatalf("checksums.txt lists %q, want %q", names, want)
@@ -206,16 +217,16 @@ func TestRelease(t *testing.T) {
 		if err != nil {
 			t.Fatalf("install: %v\n%s", err, out)
 		}
-		version, err := exec.Command(filepath.Join(bin, "kratos-craft"), "--version").Output()
-		if err != nil || strings.TrimSpace(string(version)) != "kratos-craft version "+releaseVersion {
-			t.Errorf("kratos-craft --version = %q, %v, want version %s", version, err, releaseVersion)
+		reported, err := exec.Command(filepath.Join(bin, "kratos-craft"), "--version").Output()
+		if err != nil || strings.TrimSpace(string(reported)) != "kratos-craft version "+version {
+			t.Errorf("kratos-craft --version = %q, %v, want version %s", reported, err, version)
 		}
 		readme, err := os.ReadFile(filepath.Join(dir, "billing", "README.md"))
 		if err != nil {
 			t.Fatalf("unattended creation: %v\n%s", err, out)
 		}
-		if !strings.Contains(string(readme), "kratos-craft version "+releaseVersion+" ") {
-			t.Errorf("README.md lacks installer version %s:\n%.300s", releaseVersion, readme)
+		if !strings.Contains(string(readme), "kratos-craft version "+version+" ") {
+			t.Errorf("README.md lacks installer version %s:\n%.300s", version, readme)
 		}
 	})
 

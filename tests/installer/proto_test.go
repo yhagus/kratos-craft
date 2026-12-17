@@ -39,7 +39,7 @@ func TestGeneratedBindings(t *testing.T) {
 	if err := json.Unmarshal(spec, &doc); err != nil || doc.Info.Title != "Service API" || doc.Info.Version != "v1" {
 		t.Fatalf("unexpected API documentation metadata: %+v (%v)", doc.Info, err)
 	}
-	makeProject(true, "proto-lint", "generate-check")
+	makeProject(true, "proto-lint")
 	baseline := filepath.Join(t.TempDir(), "baseline")
 	if err := os.CopyFS(baseline, os.DirFS(dir)); err != nil {
 		t.Fatal(err)

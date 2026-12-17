@@ -1,64 +1,27 @@
-# Verifies the installer on pull requests and pushes to main: all 240
-# renders, committed bindings that regenerate unchanged, image and
-# development container smoke tests for every persistence pairing, and the
-# pairwise subset of application combos. Reproduce a failing job locally
-# with the command in its last step.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '*.md', LICENSE, NOTICE]
   pull_request:
+    paths-ignore: ['docs/**', '*.md', LICENSE, NOTICE]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   check:
-    name: Format, vet and module files
+    name: Format, vet, modules and fast installer tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - run: go vet ./...
-      - run: go mod tidy -diff
-
-  generation:
-    name: Generated bindings match their sources
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - run: go test -count=1 -timeout 40m -run '^(TestGeneratedBindings|TestSQLCBindings|TestPackageLayouts)$' ./tests/installer
-
-  test:
-    name: Installer scenarios, 240 renders and smoke tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      # Testcontainers and the smoke tests use the runner's Docker daemon.
-      - run: go test -count=1 -timeout 40m -skip '^(TestGeneratedBindings|TestSQLCBindings|TestPackageLayouts)$' ./...
-
-  pairwise:
-    name: Pairwise application combos (shard ${{ matrix.shard }} of 5)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - run: make matrix MATRIX=pairwise SHARD=${{ matrix.shard }}/5
+      - run: make check

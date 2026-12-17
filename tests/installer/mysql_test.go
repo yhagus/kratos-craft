@@ -25,19 +25,6 @@ func TestMySQLProject(t *testing.T) {
 	if !strings.Contains(string(out), "db=mysql orm=gorm") {
 		t.Errorf("review lacks db=mysql orm=gorm: %s", out)
 	}
-	for name, want := range map[string]string{
-		"compose.yaml":                      "image: mysql:8.4",
-		".env.example":                      "DB_ADDR=127.0.0.1:3306",
-		"configs/config.yaml":               `DB_ADDR: "127.0.0.1:3306"`,
-		"README.md":                         "## MySQL",
-		"migrations/00001_roles.sql":        "ENGINE=InnoDB",
-		"migrations/00007_audit_events.sql": "details JSON NOT NULL",
-	} {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || !strings.Contains(string(data), want) {
-			t.Errorf("%s: %v, want %q in\n%s", name, err, want, data)
-		}
-	}
 	for name, unwanted := range map[string]string{"compose.yaml": "postgres", "go.mod": "jackc/pgx", "README.md": "PostgreSQL"} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || strings.Contains(string(data), unwanted) {

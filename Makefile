@@ -1,5 +1,6 @@
 # Developer commands for the installer. Generated projects ship their own.
 
+.DEFAULT_GOAL := test
 PLAYGROUND ?= .playground
 NAME ?= app
 
@@ -7,18 +8,35 @@ NAME ?= app
 # command line, so environment variables such as CI=true are ignored.
 answer = $(if $(filter command line,$(origin $(2))),--$(1) $($(2)))
 
-.PHONY: test test-short vet matrix playground
+.PHONY: check test test-short test-gate test-smoke test-archives vet matrix playground
+check:
+	@files=$$(gofmt -l .) && { test -z "$$files" || { echo "$$files"; exit 1; }; }
+	go vet ./...
+	go mod tidy -diff
+	$(MAKE) test-short
+
 test:
-	go test -count=1 -timeout 40m ./...
+	go test -timeout 40m ./...
 
 test-short:
-	go test -count=1 -short ./...
+	go test -short ./...
+
+# Keep external Docker and archive checks fresh. Tag builds test the
+# actual publication directory, manual gates build a temporary release.
+test-gate:
+	go test -timeout 40m -skip '^(TestProductionImage|TestContainerDevelopment|TestRelease|TestApplicationMatrix)$$' ./...
+
+test-smoke:
+	go test -count=1 -timeout 30m -run '^(TestProductionImage|TestContainerDevelopment)$$' ./tests/installer
+
+test-archives:
+	go test -count=1 -timeout 20m -run '^TestRelease$$' ./tests/installer
 
 vet:
 	go vet ./...
 
 # Generates, builds, regenerates and feature-tests application combos in
-# Docker: MATRIX=pairwise for the pull request subset, MATRIX=full for the
+# Docker: MATRIX=pairwise for a local subset, MATRIX=full for the
 # release gate over all 40. SHARD=index/count runs one part, for example
 # make matrix MATRIX=full SHARD=0/10. A failure names the installer flags
 # that reproduce it.

@@ -1,7 +1,6 @@
 package installer_test
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -15,45 +14,34 @@ import (
 func TestDevelopmentModes(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, tc := range []struct {
-		mode      string
-		steps     []string
-		absent    []string
-		generated []string
+		mode  string
+		steps []string
 	}{
-		{"local", []string{"docker compose up -d --wait", "make db-migrate", "make db-seed", "make dev"}, []string{"compose.override.yaml", "Dockerfile.dev"}, nil},
-		{"docker", []string{"docker compose up -d --wait", "docker compose exec app make db-migrate", "docker compose exec app make db-seed", "docker compose logs -f app"}, nil, []string{"compose.override.yaml", "Dockerfile.dev"}},
+		{"local", []string{"go mod download", "docker compose up -d --wait", "make db-migrate", "make db-seed", "make dev"}},
+		{"docker", []string{"docker compose up -d --wait", "docker compose exec app make db-migrate", "docker compose exec app make db-seed", "docker compose logs -f app"}},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "shop")
-			out, err := exec.Command(installer, dir, "--yes", "--no-install", "--no-git", "--dev-env", tc.mode).CombinedOutput()
+			out, err := exec.Command(installer, dir, "--yes", "--no-install", "--no-git", "--module", "example.org/shop", "--dev-env", tc.mode).CombinedOutput()
 			if err != nil {
 				t.Fatalf("create: %v\n%s", err, out)
 			}
-			if !strings.Contains(string(out), "dev-env="+tc.mode) {
-				t.Errorf("summary lacks dev-env=%s: %s", tc.mode, out)
+			readme := projectFile(t, dir, "README.md")
+			if !strings.Contains(readme, "example.org/shop") {
+				t.Error("README lacks selected module")
 			}
 			for _, step := range tc.steps {
 				if !strings.Contains(string(out), step) {
 					t.Errorf("quick start lacks %q: %s", step, out)
 				}
-				if !strings.Contains(projectFile(t, dir, "README.md"), step) {
+				if !strings.Contains(readme, step) {
 					t.Errorf("README lacks %q", step)
-				}
-			}
-			for _, name := range append([]string{"Dockerfile", ".dockerignore", ".air.toml"}, tc.generated...) {
-				if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-					t.Errorf("missing %s: %v", name, err)
-				}
-			}
-			for _, name := range tc.absent {
-				if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
-					t.Errorf("%s generated in %s mode: %v", name, tc.mode, err)
 				}
 			}
 			if strings.Contains(projectFile(t, dir, "Dockerfile"), "air-verse") {
 				t.Error("production Dockerfile references Air")
 			}
-			if !strings.Contains(projectFile(t, dir, "Makefile"), "dev:") {
+			if !makeTargets(t, dir)["dev"] {
 				t.Error("Makefile lacks a dev target")
 			}
 		})

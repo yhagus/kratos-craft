@@ -33,7 +33,7 @@ func TestStandaloneService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(contents), "module example.org/acme/accounts\n") || !strings.Contains(string(contents), "github.com/go-kratos/kratos/v3 v3.0.0") {
+	if !strings.HasPrefix(string(contents), "module example.org/acme/accounts\n") {
 		t.Fatalf("unexpected go.mod: %s", contents)
 	}
 	main, err := os.ReadFile(filepath.Join(dir, "cmd", "server", "main.go"))

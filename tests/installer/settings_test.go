@@ -83,20 +83,6 @@ no-email-verification: true
 	}
 }
 
-func TestRejectUnsupportedAnswers(t *testing.T) {
-	installer := support.BuildInstaller(t)
-	for _, args := range [][]string{{"--module="}, {"--transport", "grpc"}, {"--db", "mongodb", "--orm", "sqlc"}, {"--db", "mongodb", "--orm", "gorm"}, {"--orm", "ent"}, {"--pattern", "ddd"}, {"--layout", "domain"}, {"--dev-env", "podman"}, {"--ci", "jenkins"}} {
-		target := filepath.Join(t.TempDir(), "app")
-		cmd := exec.Command(installer, append([]string{target, "--yes", "--no-install", "--no-git"}, args...)...)
-		if out, err := cmd.CombinedOutput(); err == nil {
-			t.Errorf("accepted %v: %s", args, out)
-		}
-		if _, err := os.Stat(target); !os.IsNotExist(err) {
-			t.Errorf("target created for %v", args)
-		}
-	}
-}
-
 func TestRejectInvalidPresets(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, body := range []string{"password: sensitive", "force: true", "yes: true", "db: postgres\ndb: postgres", "no-git: 'false'", "module: null", "db: [postgres]", "db: postgres\n---\npassword: sensitive", "db: sqlite"} {

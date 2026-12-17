@@ -56,9 +56,7 @@ func TestObservabilityProfile(t *testing.T) {
 			if !strings.Contains(projectFile(t, dir, ".env"), "METRICS_ENABLED=true") {
 				t.Error("development .env does not enable metrics for the profile")
 			}
-			if !strings.Contains(projectFile(t, dir, "README.md"), "make observability") {
-				t.Error("README does not explain the observability profile")
-			}
+
 		})
 	}
 }

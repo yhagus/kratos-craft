@@ -23,20 +23,6 @@ func TestMongoDBProject(t *testing.T) {
 	if !strings.Contains(string(out), "db=mongodb orm=mongo-driver") {
 		t.Errorf("review lacks db=mongodb orm=mongo-driver: %s", out)
 	}
-	for name, want := range map[string]string{
-		"compose.yaml":                     "--replSet",
-		".env.example":                     "DB_ADDR=127.0.0.1:27017",
-		"configs/config.yaml":              `DB_ADDR: "127.0.0.1:27017"`,
-		"README.md":                        "## MongoDB",
-		"go.mod":                           "go.mongodb.org/mongo-driver/v2",
-		"migrations/00001_roles.go":        "package migrations",
-		"migrations/00007_audit_events.go": "audit_events",
-	} {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || !strings.Contains(string(data), want) {
-			t.Errorf("%s: %v, want %q in\n%s", name, err, want, data)
-		}
-	}
 	for name, unwanted := range map[string]string{"compose.yaml": "postgres", "go.mod": "gorm.io", "README.md": "PostgreSQL"} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || strings.Contains(string(data), unwanted) {

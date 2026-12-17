@@ -40,7 +40,7 @@ const matrixEnv = "KRATOS_CRAFT_MATRIX"
 // counted from zero, so CI runs them in parallel jobs.
 const matrixShardEnv = "KRATOS_CRAFT_MATRIX_SHARD"
 
-const matrixModule = "example.org/matrix"
+const matrixModule = "example.org/team/matrix/v2"
 
 // appCombo is one selection of the choices that change the application.
 // Development mode and pipeline only add tooling files around it.
@@ -161,6 +161,16 @@ func TestRenderMatrix(t *testing.T) {
 	if n := len(combos) * len(options.DevEnvs()) * len(options.CIs()); n != renderCount {
 		t.Fatalf("installer offers %d renders, want %d", n, renderCount)
 	}
+	if testing.Short() {
+		modes, providers := options.DevEnvs(), options.CIs()
+		for i, c := range pairwise(combos) {
+			mode, provider := modes[i%len(modes)], providers[i%len(providers)]
+			t.Run(c.String()+"/"+mode+"/"+provider, func(t *testing.T) {
+				checkRender(t, installer, c, mode, provider)
+			})
+		}
+		return
+	}
 	for _, c := range combos {
 		for _, devEnv := range options.DevEnvs() {
 			for _, ci := range options.CIs() {
@@ -204,19 +214,64 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 			t.Fatal(err)
 		}
 		defined := makeTargets(t, dir)
-		for _, m := range makeCommand.FindAllStringSubmatch(string(body), -1) {
+		commands := makeCommand.FindAllStringSubmatch(string(body), -1)
+		if len(commands) == 0 {
+			t.Errorf("%s runs no make targets", file)
+		}
+		for _, m := range commands {
 			if !defined[m[1]] {
 				t.Errorf("%s runs undefined target %s", file, m[1])
 			}
 		}
 	}
 
+	checkStructure(t, dir, c)
+	if testing.Short() {
+		// Full runs vet each generated application in TestApplicationMatrix.
+		vet := exec.Command("go", "vet", "-mod=readonly", "./...")
+		vet.Dir = dir
+		vet.Env = append(os.Environ(), "GOWORK=off")
+		if out, err := vet.CombinedOutput(); err != nil {
+			t.Fatalf("vet: %v\n%s", err, out)
+		}
+	}
 	gofmt := exec.Command("gofmt", "-l", ".")
 	gofmt.Dir = dir
 	if out, err := gofmt.CombinedOutput(); err != nil || len(out) > 0 {
 		t.Errorf("gofmt -l: %v\n%s", err, out)
 	}
-	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	checkYAML(t, dir)
+}
+
+func checkStructure(t *testing.T, dir string, c appCombo) {
+	t.Helper()
+	for _, entity := range []string{"user", "role"} {
+		base := "internal/biz"
+		if c.layout == "feature" {
+			base = "internal/" + entity
+		}
+		for _, suffix := range []string{"usecase", "command", "query"} {
+			path := filepath.Join(dir, base, entity+"_"+suffix+".go")
+			_, err := os.Stat(path)
+			want := (suffix == "usecase") == (c.pattern == "standard")
+			if (want && err != nil) || (!want && !os.IsNotExist(err)) {
+				t.Errorf("%s expected=%t, stat: %v", path, want, err)
+			}
+		}
+	}
+	absent := []string{"internal/user", "internal/role"}
+	if c.layout == "feature" {
+		absent = []string{"internal/biz", "internal/data", "internal/service", "internal/user/data"}
+	}
+	for _, name := range absent {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Errorf("unexpected %s in %s layout", name, c.layout)
+		}
+	}
+}
+
+func checkYAML(t *testing.T, dir string) {
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || (filepath.Ext(path) != ".yml" && filepath.Ext(path) != ".yaml") {
 			return err
 		}
@@ -311,6 +366,7 @@ func checkApplication(t *testing.T, installer string, c appCombo, cold bool) {
 		buildEnv = append(buildEnv, "GOCACHE="+t.TempDir())
 	}
 	run(buildEnv, "go", "build", "-mod=readonly", "./...")
+	run(nil, "go", "vet", "-mod=readonly", "./...")
 	run(nil, "make", "generate-check")
 
 	// Servers the suites start build with GOFLAGS, so they are instrumented

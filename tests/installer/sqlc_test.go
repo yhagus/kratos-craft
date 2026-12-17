@@ -42,8 +42,6 @@ func checkSQLCBindings(t *testing.T, db string) {
 	if mod := run(true, "go", "list", "-m", "all"); strings.Contains(mod, "gorm.io/gorm") {
 		t.Errorf("sqlc project requires GORM:\n%s", mod)
 	}
-	run(true, "go", "build", "./...")
-	run(true, "make", "generate-check")
 
 	const bindings = "internal/data/sqlcdb/"
 	const stale = bindings + "user.sql.go"

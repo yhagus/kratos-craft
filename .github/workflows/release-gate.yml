@@ -19,7 +19,7 @@ jobs:
   applications:
     name: Application combos (shard ${{ matrix.shard }} of 10)
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -31,23 +31,26 @@ jobs:
           go-version-file: go.mod
       - run: make matrix MATRIX=full SHARD=${{ matrix.shard }}/10
 
-  renders:
-    name: All 240 renders and the pairwise subset
+  installer:
+    name: Installer, bindings and all 240 renders
+    timeout-minutes: 50
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go test -count=1 -run '^(TestRenderMatrix|TestPairwiseSubset)$' ./tests/installer
+      - run: make test-gate
+      - if: github.event_name != 'push' || github.ref_type != 'tag'
+        run: make test-archives
 
   smoke:
     name: Production images and development containers
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go test -count=1 -timeout 60m -run '^(TestProductionImage|TestContainerDevelopment)$' ./tests/installer
+      - run: make test-smoke
