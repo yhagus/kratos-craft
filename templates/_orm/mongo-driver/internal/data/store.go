@@ -48,8 +48,15 @@ func (s *Store) transaction(ctx context.Context, fn func(ctx context.Context) er
 		return err
 	}
 	defer session.EndSession(context.WithoutCancel(ctx))
-	_, err = session.WithTransaction(ctx, func(ctx context.Context) (any, error) {
-		return nil, fn(ctx)
+	_, err = session.WithTransaction(ctx, func(txCtx context.Context) (any, error) {
+		// WithTransaction retries transient errors for up to two minutes
+		// without watching ctx, so an unreachable server would hold up
+		// shutdown. A cancelled ctx's error is not transient: it stops the
+		// retries.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, fn(txCtx)
 	}, transactionOptions)
 	return err
 }
