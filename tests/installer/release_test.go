@@ -279,6 +279,57 @@ func TestRelease(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+
+	t.Run("bare piped installer starts the wizard on the terminal", func(t *testing.T) {
+		server := httptest.NewServer(http.FileServer(http.Dir(dist)))
+		defer server.Close()
+		bin, dir := t.TempDir(), t.TempDir()
+		var env []string
+		for _, v := range append(installEnv(server.URL, bin), "HOME="+dir, "TERM=xterm-256color", "NO_COLOR=1") {
+			env = append(env, "'"+v+"'")
+		}
+		launcher := `env -i ` + strings.Join(env, " ") + ` sh -s < "$1"`
+		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
+			response{"Project directory", "\r"}, response{"Module path", "\x15example.org/team/cart\r"},
+			response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
+			response{"Development environment", "\r"}, response{"CI provider", "\r"},
+			response{"Require email verification?", "\r"}, response{"Enable CSRF checks?", "\r"},
+			response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},
+			response{"Create project?", "y"})
+		if err != nil || !strings.Contains(out, "module example.org/team/cart") {
+			t.Fatalf("bare piped wizard: %v %q", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "kratos-api", "go.mod")); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("bare installer only installs without a terminal or when told to", func(t *testing.T) {
+		server := httptest.NewServer(http.FileServer(http.Dir(dist)))
+		defer server.Close()
+		bin, dir := t.TempDir(), t.TempDir()
+		out, err := install(t, script, server.URL, bin, dir)
+		if err != nil || strings.Contains(out, "--yes") {
+			t.Fatalf("bare install without a terminal: %v\n%s", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(bin, "kratos-craft")); err != nil {
+			t.Fatal(err)
+		}
+
+		bin = t.TempDir()
+		var env []string
+		for _, v := range append(installEnv(server.URL, bin), "HOME="+dir, "KRATOS_CRAFT_NO_WIZARD=1") {
+			env = append(env, "'"+v+"'")
+		}
+		launcher := `env -i ` + strings.Join(env, " ") + ` sh -s < "$1"`
+		out, err = dialogue(t, dir, []string{"sh", "-c", launcher, "install", script})
+		if err != nil || strings.Contains(out, "Project directory") {
+			t.Fatalf("bare install with KRATOS_CRAFT_NO_WIZARD=1: %v %q", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(bin, "kratos-craft")); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // TestGoInstall installs a tagged version with go install from a local

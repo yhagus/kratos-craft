@@ -9,19 +9,22 @@ every option.
 ## Install
 
 On macOS or Linux, the shell installer downloads the release archive for
-your platform, verifies its SHA-256 against the release's `checksums.txt`
-and installs `kratos-craft` into `~/.local/bin`:
+your platform, verifies its SHA-256 against the release's `checksums.txt`,
+installs `kratos-craft` into `~/.local/bin` and starts the wizard:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhagus/kratos-craft/main/install.sh | sh
 ```
 
-Pass arguments after `sh -s --` to create a project right away; the wizard
-prompts on your terminal:
+Arguments after `sh -s --` go to `kratos-craft`, such as the project
+directory or answers given as flags:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhagus/kratos-craft/main/install.sh | sh -s -- billing-api
 ```
+
+Without a terminal (CI, containers) a bare run only installs;
+`KRATOS_CRAFT_NO_WIZARD=1` does the same on a terminal.
 
 `KRATOS_CRAFT_VERSION=1.2.3` installs a given release and
 `KRATOS_CRAFT_INSTALL_DIR` changes the target directory.

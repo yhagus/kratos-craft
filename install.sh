@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs kratos-craft on macOS or Linux and, given arguments, runs it:
+# Installs kratos-craft on macOS or Linux and starts its wizard:
 #
 #   curl -fsSL https://raw.githubusercontent.com/yhagus/kratos-craft/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/yhagus/kratos-craft/main/install.sh | sh -s -- billing-api
@@ -8,12 +8,14 @@
 # and refuses to unpack, install or run a binary whose SHA-256 does not
 # match. Arguments after `sh -s --` go to kratos-craft; its wizard reads
 # from the terminal even though the script itself arrives on stdin.
+# Without arguments and without a terminal (CI, containers) it only installs.
 #
 # Environment:
 #   KRATOS_CRAFT_VERSION       release to install, such as 1.2.3 (default: latest)
 #   KRATOS_CRAFT_INSTALL_DIR   directory for the binary (default: $HOME/.local/bin)
 #   KRATOS_CRAFT_DOWNLOAD_URL  directory holding the release assets
 #                              (default: the GitHub release of that version)
+#   KRATOS_CRAFT_NO_WIZARD     set to 1 to only install when given no arguments
 set -eu
 
 repo=https://github.com/yhagus/kratos-craft
@@ -85,7 +87,13 @@ case :$PATH: in
 *) echo "Add $install_dir to PATH to run kratos-craft by name." >&2 ;;
 esac
 
-[ $# -gt 0 ] || exit 0
+if [ $# -eq 0 ]; then
+	# A bare run starts the wizard only where someone can answer it:
+	# opening /dev/tty fails without a controlling terminal.
+	[ "${KRATOS_CRAFT_NO_WIZARD:-}" != 1 ] || exit 0
+	[ -t 1 ] && (: </dev/tty) 2>/dev/null || exit 0
+	echo >&2
+fi
 # Piped into sh, stdin still holds the script; kratos-craft then prompts
 # on the controlling terminal, or runs unattended without one.
 exec "$install_dir/kratos-craft" "$@"
