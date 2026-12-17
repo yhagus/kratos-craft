@@ -15,6 +15,23 @@ fails when it is missing or empty (`scripts/release-notes.sh X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+The installer now starts the wizard on a bare install, and the wizard suggests `kratos-api` as the project directory.
+
+### Added
+
+Installer and wizard
+- `curl -fsSL https://raw.githubusercontent.com/yhagus/kratos-craft/main/install.sh | sh` with no arguments installs kratos-craft and then starts the wizard, like create-nest-kit, when a terminal is reachable. Without a terminal (CI, containers) it only installs. Set `KRATOS_CRAFT_NO_WIZARD=1` to skip the wizard on a bare run [c00bc49](https://github.com/yhagus/kratos-craft/commit/c00bc49e4e514c9c3164eb9bd3a7dbbeac1848a8)
+
+### Changed
+
+Installer and wizard
+- The wizard's "Project directory" prompt now defaults to `kratos-api` instead of `.`, so a bare install run from `$HOME` no longer generates into it. Interactive `kratos-craft` with no directory argument now suggests `kratos-api`; unattended runs (`--yes`) are unchanged [584431d](https://github.com/yhagus/kratos-craft/commit/584431d64fbea4f90e66250e1f6e4d8d440a8ad4)
+
+Internal (CI only, no user-visible effect)
+- Installer checks are streamlined and exhaustive coverage is reserved for releases [c779701](https://github.com/yhagus/kratos-craft/commit/c7797018bce88b6f2dc35101a46ea09408b6ed84)
+
 ## [0.1.0] - 2026-12-17
 
 First release. kratos-craft creates a standalone Kratos v3 service from an installer; the generated project depends on nothing from kratos-craft.
