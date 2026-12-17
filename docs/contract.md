@@ -9,6 +9,7 @@ Adapted from the [pinned Nest contract](compatibility.md). All supported applica
   in every variant.
 - Emails are trimmed and lower-cased before validation, storage and lookup.
 - Passwords are 8–128 characters.
+- Every HTTP and gRPC request runs under a deadline of `REQUEST_TIMEOUT` (default `10s`, whole seconds).
 - The user list takes `?page=1&limit=20` (limit ≤ 100) and returns `{ items, total, page, limit }`.
 - Every error body is `{ statusCode, errorCode, message, details? }`. `details` carries field errors for
   `VALIDATION_FAILED`. Response bodies never reveal which policy or permission failed.

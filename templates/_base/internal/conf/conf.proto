@@ -42,6 +42,9 @@ message Config {
   // Lifetime of mailed password reset links.
   int32 password_reset_seconds = 29;
 
+  // Deadline of each HTTP and gRPC request.
+  int32 request_timeout_seconds = 30;
+
   // Browser and abuse controls. Numbered from 40 to leave room for other settings.
   repeated string cors_origins = 40;
   bool trust_proxy = 41;

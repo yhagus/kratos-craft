@@ -1,9 +1,11 @@
 package installer_test
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +40,9 @@ var cqrsFiles = map[string]map[string][]string{
 // pairing: each combination builds without import cycles and drops the
 // Standard use cases. With the default pairing the shared feature suite
 // passes in both layouts, covering reads after writes, permission checks
-// and rolled-back transactions through the command handlers.
+// and rolled-back transactions through the command handlers. The suites run
+// one at a time after the parallel renders, which would otherwise starve
+// their timed requests.
 func TestCQRSPattern(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	type combo struct{ layout, transport, db, orm string }
@@ -49,51 +53,60 @@ func TestCQRSPattern(t *testing.T) {
 		}
 	}
 	combos = append(combos, combo{"layer", "http", "postgres", "gorm"})
-	for _, c := range combos {
-		t.Run(c.layout+"/"+c.transport+"/"+c.db+"-"+c.orm, func(t *testing.T) {
-			t.Parallel()
-			dir := filepath.Join(t.TempDir(), "ledger")
-			out, err := exec.Command(installer, dir, "--yes", "--no-git", "--no-install", "--module", "example.org/team/ledger",
-				"--pattern", "cqrs", "--layout", c.layout, "--transport", c.transport, "--db", c.db, "--orm", c.orm).CombinedOutput()
-			if err != nil {
-				t.Fatalf("create: %v\n%s", err, out)
+	root := t.TempDir()
+	suites := map[string]string{}
+	t.Run("render", func(t *testing.T) {
+		for _, c := range combos {
+			name := c.layout + "/" + c.transport + "/" + c.db + "-" + c.orm
+			dir := filepath.Join(root, strings.ReplaceAll(name, "/", "-"), "ledger")
+			if c.db == "postgres" && c.orm == "gorm" && c.transport == "both" {
+				suites[name] = dir
 			}
-			if !strings.Contains(string(out), "pattern=cqrs") {
-				t.Errorf("review lacks pattern=cqrs: %s", out)
-			}
-			for name, wants := range cqrsFiles[c.layout] {
-				data, err := os.ReadFile(filepath.Join(dir, name))
-				if err != nil {
-					t.Errorf("%s: %v", name, err)
-					continue
-				}
-				for _, want := range wants {
-					if !strings.Contains(string(data), want) {
-						t.Errorf("%s lacks %q:\n%s", name, want, data)
-					}
-				}
-			}
-			// The feature-first auth package keeps its own auth.Usecase.
-			out, err = exec.Command("grep", "-rlE", "--exclude-dir=auth", "UserUsecase|RoleUsecase|type Usecase struct", dir).CombinedOutput()
-			if err == nil {
-				t.Errorf("Standard use cases in a CQRS project:\n%s", out)
-			}
-
-			run := func(name string, args ...string) {
-				t.Helper()
-				cmd := exec.Command(name, args...)
-				cmd.Dir = dir
-				cmd.Env = append(os.Environ(), "GOWORK=off")
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Fatalf("%s %v: %v\n%s", name, args, err, out)
-				}
-			}
-			run("go", "vet", "-mod=readonly", "./...")
-			if c.db != "postgres" || c.orm != "gorm" || c.transport != "both" {
-				return
-			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				renderCQRS(t, installer, dir, c.layout, c.transport, c.db, c.orm)
+			})
+		}
+	})
+	if testing.Short() || t.Failed() {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(suites)) {
+		t.Run(name+"/suite", func(t *testing.T) {
 			requireDocker(t)
-			run("go", "test", "-mod=readonly", "-count=1", "./...")
+			runIn(t, suites[name], "go", "test", "-mod=readonly", "-count=1", "./...")
 		})
 	}
+}
+
+// renderCQRS creates a CQRS project in dir, checks its handlers replace the
+// Standard use cases, and vets it.
+func renderCQRS(t *testing.T, installer, dir, layout, transport, db, orm string) {
+	t.Helper()
+	out, err := exec.Command(installer, dir, "--yes", "--no-git", "--no-install", "--module", "example.org/team/ledger",
+		"--pattern", "cqrs", "--layout", layout, "--transport", transport, "--db", db, "--orm", orm).CombinedOutput()
+	if err != nil {
+		t.Fatalf("create: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "pattern=cqrs") {
+		t.Errorf("review lacks pattern=cqrs: %s", out)
+	}
+	for name, wants := range cqrsFiles[layout] {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("%s lacks %q:\n%s", name, want, data)
+			}
+		}
+	}
+	// The feature-first auth package keeps its own auth.Usecase.
+	out, err = exec.Command("grep", "-rlE", "--exclude-dir=auth", "UserUsecase|RoleUsecase|type Usecase struct", dir).CombinedOutput()
+	if err == nil {
+		t.Errorf("Standard use cases in a CQRS project:\n%s", out)
+	}
+	runIn(t, dir, "go", "vet", "-mod=readonly", "./...")
 }

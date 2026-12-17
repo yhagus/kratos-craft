@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -15,13 +16,13 @@ import (
 	"example.com/starter/internal/service"
 )
 
-// NewHTTPServer serves services at addr. observer runs outermost, then the
-// guard's browser controls.
-func NewHTTPServer(addr string, services Services, docsEnabled bool, guard Guard, observer Observer) *khttp.Server {
+// NewHTTPServer serves services at addr, giving each request timeout to
+// finish. observer runs outermost, then the guard's browser controls.
+func NewHTTPServer(addr string, timeout time.Duration, services Services, docsEnabled bool, guard Guard, observer Observer) *khttp.Server {
 	health, auth, roles := services.Health, services.Auth, services.Roles
 	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { encodeError(w, r, biz.NotFound) })
 	srv := khttp.NewServer(
-		khttp.Address(addr), khttp.Filter(append([]khttp.FilterFunc{observer.http}, guard.filters()...)...), khttp.Middleware(observer.operation, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
+		khttp.Address(addr), khttp.Timeout(timeout), khttp.Filter(append([]khttp.FilterFunc{observer.http}, guard.filters()...)...), khttp.Middleware(observer.operation, guard.clientAddress, guard.throttle, authorize(auth.Auth), validate), khttp.ErrorEncoder(encodeError), khttp.ResponseEncoder(encodeResponse),
 		khttp.RequestDecoder(decodeBody), khttp.RequestVarsDecoder(decodeVars), khttp.RequestQueryDecoder(decodeQuery),
 		khttp.NotFoundHandler(missing), khttp.MethodNotAllowedHandler(missing),
 	)

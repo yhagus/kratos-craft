@@ -213,6 +213,7 @@ take units such as `30s`, `15m`, `24h` or `30d`; limits are
 {{if eq .Transport "both"}}| `GRPC_ADDR` | `:9000` | gRPC listen address |
 {{end}}| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `DOCS_ENABLED` | on outside production | Serve `/docs` and `/openapi.json` |
+| `REQUEST_TIMEOUT` | `10s` | Deadline of each HTTP and gRPC request; the throttle's Redis call gets a quarter of it |
 | `JWT_SECRET` | required secret | Signs access tokens; 32 random bytes or more |
 | `OUTBOX_ENCRYPTION_KEY` | required secret | Encrypts pending mail; 32 random bytes as hex, kept across restarts |
 | `DB_ADDR` | `{{index .Environment "DB_ADDR"}}` | Database host:port |
