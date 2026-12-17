@@ -63,7 +63,7 @@ func Locate(dir, module string, answered func(string) bool) (options.Project, er
 	}
 	defer closeTTY()
 	if dir == "" {
-		dir = "."
+		dir = "kratos-api"
 		if err := run(huh.NewInput().Title("Project directory").Value(&dir).Validate(required)); err != nil {
 			return options.Project{}, err
 		}
