@@ -30,6 +30,11 @@ func describe(err error) problem {
 	}
 	var failure biz.Failure
 	errors.As(err, &failure)
+	// A request that outlives its deadline found the service overloaded, not
+	// broken, and the client may retry.
+	if failure == "" && errors.Is(err, context.DeadlineExceeded) {
+		failure = biz.Unavailable
+	}
 	p := problem{Code: string(failure)}
 	switch failure {
 	case badRequest, biz.InvalidToken, biz.InvalidCurrentPassword:

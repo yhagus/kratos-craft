@@ -35,7 +35,7 @@ Adapted from the [pinned Nest contract](compatibility.md). All supported applica
 | `CONFLICT`                      | 409    | other conflicts                                                            |
 | `RATE_LIMITED`                  | 429    | throttler                                                                  |
 | `INTERNAL_ERROR`                | 500    | anything unexpected (message is generic)                                   |
-| `SERVICE_UNAVAILABLE`           | 503    | dependency check failed                                                        |
+| `SERVICE_UNAVAILABLE`           | 503    | dependency check failed, or the request outlived its deadline                 |
 
 ## Validation
 
