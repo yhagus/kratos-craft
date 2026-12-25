@@ -21,6 +21,6 @@ Production lists may supply the inputs to cover, such as every offered combo. Pi
 
 ## What CI checks
 
-`make tests-check`, part of `make check`, rejects assertions the source alone proves meaningless: a value compared with itself, a condition that is always true or false, and `len(x) < 0`. It skips anything uncertain, such as comparing the results of two calls.
+`make tests-check`, part of `make check`, rejects assertions the source alone proves meaningless: a value compared with itself, a condition that is always true or false, and `len(x) < 0`. It skips anything uncertain, such as comparing the results of two calls. Fullstack projects apply the same check to their browser specs, where it also rejects an `expect` that involves only literals.
 
 It reads syntax only. It cannot tell whether an expected value is correct, where it came from or whether the test reaches the behavior it names. A green check therefore does not replace this review.

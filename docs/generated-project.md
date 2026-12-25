@@ -2,7 +2,7 @@
 
 These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages and testing options.
 
-Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. Two things link them, and both need the Node.js and pnpm versions `web/` pins: `make generate` and `make generate-check` cover the types generated from the API, and the feature suite runs the [browser tests](#browser-tests).
+Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. The root commands link them, with the Node.js and pnpm versions `web/` pins: `make generate` and `make generate-check` cover the types generated from the API, the feature suite runs the [browser tests](#browser-tests), and `make check` and `make ci` include the [checks and build](#pipelines) of `web/`.
 
 The web application has a sign-in page at `/login` and a protected `/dashboard` with the user's own profile and sign-out. It keeps the access token in memory only and ignores the refresh token in the response body, since the API also sets it as an HttpOnly, `SameSite=Strict` cookie. Deploy both on the same site, as [ADR 0023](adr/0023-use-same-site-browser-sessions.md) requires.
 
@@ -22,13 +22,19 @@ Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, 
 - Run Air through `make dev` for local rebuilds and restarts. Keep Air out of production builds. In Fullstack projects with local development, `make dev` starts the API and the web application together, `make dev-api` and `make dev-web` start one of them, and stopping `make dev` stops both.
 - Provide consistent Make targets for formatting with gofmt, import organization with goimports, linting with golangci-lint, static checks with go vet, vulnerability scanning with govulncheck, and Go tests with race detection and coverage.
 - Provide `make test-feature` for the mandatory scenarios in `tests/` and `make test` for every enabled suite. Projects created with `--unit-tests` add `make test-unit` for isolated business rules tested beside the code. Each command fails when its suite has no tests, and the pipelines run every Go suite through `make cover`.
-- Reject tautological tests through `make tests-check`, part of `make check`, so every pipeline and projects without one apply it. The generated README explains the [review](test-review.md) it cannot replace.
+- Reject tautological tests through `make tests-check`, part of `make check`, so every pipeline and projects without one apply it. In Fullstack projects it also reads the browser specs, with a rule for the pinned Oxlint. The generated README explains the [review](test-review.md) it cannot replace.
 
 ### Browser tests
 
 The feature package `tests/browser` of a Fullstack project runs the Playwright specs in `web/tests` in the pinned Chromium. It makes a fresh static build, serves it as a static host would, and runs the built server with its worker against the selected database, Redis and Mailpit, after migrating and seeding through the public commands. All ports are free ones, and everything it started ends with it, also after a failure or an interrupt.
 
 It checks for Node.js, pnpm, the web dependencies and Chromium first. When one is missing it fails with the command that installs it, and never skips. Groups in `tests/browser/browser_test.go` run specs against an API with other settings, one after another at the address the build was made for. The sign-in specs also run with CSRF protection off. An empty group and a spec file outside every group both fail. Playwright's traces and the API log of a failed group stay in `web/test-results/<group>`.
+
+### Pipelines
+
+GitHub Actions and GitLab CI/CD run the parts of `make ci`, which projects without a pipeline run locally: `make check`, `make cover`, `make build` and `make image`. API only pipelines install Go alone.
+
+In Fullstack projects `make check` ends with `make web-check`, the format, lint and type checks of `web/`, and `make ci` adds `make web-build`, the static build. The pipelines install the pinned Node.js, pnpm and locked dependencies for the check and test jobs, and Playwright's Chromium for the test job. They cache the pnpm store by lockfile. A failed test job keeps `web/test-results` as an artifact. On GitLab the containers of the tests run in the Docker-in-Docker service, while the API, the static files and Chromium run in the job itself and reach each other on `localhost`.
 
 ## Authentication and authorization
 

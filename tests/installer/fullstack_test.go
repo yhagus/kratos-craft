@@ -229,6 +229,10 @@ check:
 			{"\ntype=api ", "\ntype=fullstack "},
 			{"Docker is enough to develop;", "Docker is enough to develop the API;"},
 			{"with expectations written by hand.\n", "with expectations written by hand.\n\n`make generate` and `make generate-check` also cover the web application's\nAPI types, which takes Node.js and pnpm; see [Web application](#web-application).\n"},
+			{"| `make build` | Build every command into `bin/` |\n", "| `make build` | Build every command into `bin/` |\n" +
+				"| `make web-check` | Check the format, lint rules and types of the web application |\n" +
+				"| `make web-build` | Build the web application into `web/.output/public` |\n"},
+			{"vulnerability and generation checks", "vulnerability, generation and web checks"},
 			{"Mailpit containers for the tests.\n", "Mailpit containers for the tests.\nThe browser tests also need the tools that [Browser tests](#browser-tests) lists.\n"},
 			{"You need Docker only;", "You need Docker only, except for the web application, which runs on\nthe host;"},
 		},
