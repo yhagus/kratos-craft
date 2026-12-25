@@ -14,3 +14,9 @@ export function rejectedFields(error: unknown): string[] {
   const isRejection = error instanceof ApiError && error.errorCode === "VALIDATION_FAILED";
   return isRejection ? error.details.map((detail) => detail.field) : [];
 }
+
+/** The message for an `email` field, or `undefined` when the API did not reject its format. */
+export function describeEmailRejection(error: unknown): string | undefined {
+  if (!rejectedFields(error).includes("email")) return undefined;
+  return "Enter a valid email address, such as name@example.com.";
+}

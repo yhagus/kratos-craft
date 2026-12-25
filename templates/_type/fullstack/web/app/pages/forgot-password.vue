@@ -14,11 +14,7 @@ const { isSubmitting, error, submit } = useFormSubmission(async () => {
   requestedEmail.value = email.value.trim();
 });
 
-const emailError = computed(() =>
-  rejectedFields(error.value).includes("email")
-    ? "Enter a valid email address, such as name@example.com."
-    : undefined,
-);
+const emailError = computed(() => describeEmailRejection(error.value));
 const problem = computed(() =>
   error.value && !emailError.value ? describeApiError(error.value) : undefined,
 );

@@ -29,11 +29,15 @@ export async function readMailTo(request: APIRequestContext, address: string): P
   );
 }
 
-/** Waits for an email to `address` that links to `path`, and returns the newest link as it was sent. */
+/**
+ * Waits for an email to `address` that links to `path`, and returns the newest link as it was sent.
+ * After asking for another email, pass the link from the earlier one to wait for its replacement.
+ */
 export async function waitForMailedLink(
   request: APIRequestContext,
   address: string,
   path: LinkedPath,
+  previousLink?: string,
 ): Promise<string> {
   let link: string | undefined;
   await expect
@@ -42,7 +46,9 @@ export async function waitForMailedLink(
         const links = (await readMailTo(request, address)).flatMap(
           (text) => text.match(/http\S+/g) ?? [],
         );
-        link = links.find((candidate) => candidate.includes(`${path}?token=`));
+        link = links.find(
+          (candidate) => candidate.includes(`${path}?token=`) && candidate !== previousLink,
+        );
         return link;
       },
       { message: `an email to ${address} that links to ${path}`, timeout: DELIVERY_TIMEOUT_MS },
