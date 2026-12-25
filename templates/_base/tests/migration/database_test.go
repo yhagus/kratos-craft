@@ -82,6 +82,7 @@ func TestDatabase(t *testing.T) {
 	testSeed(t, run)
 	checkServer(t, db.Container, redis, true)
 	t.Run("browser and abuse controls", func(t *testing.T) { testSecurity(t, redis) })
+	t.Run("HTTP contract", testContract)
 
 	t.Run("failed grants roll back role", testRoleTransaction)
 }

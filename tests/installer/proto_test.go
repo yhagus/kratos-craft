@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -29,7 +30,8 @@ func TestGeneratedBindings(t *testing.T) {
 		}
 		return string(out)
 	}
-	spec, err := os.ReadFile(filepath.Join(dir, "internal/server/openapi.swagger.json"))
+	const description = "internal/server/openapi.swagger.json"
+	spec, err := os.ReadFile(filepath.Join(dir, description))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +40,37 @@ func TestGeneratedBindings(t *testing.T) {
 	}
 	if err := json.Unmarshal(spec, &doc); err != nil || doc.Info.Title != "Service API" || doc.Info.Version != "v1" {
 		t.Fatalf("unexpected API documentation metadata: %+v (%v)", doc.Info, err)
+	}
+	// A stock OpenAPI 2 consumer accepts the description.
+	validator := exec.Command("go", "run", "github.com/go-swagger/go-swagger/cmd/swagger@v0.38.0", "validate", description)
+	validator.Dir = dir
+	if out, err := validator.CombinedOutput(); err != nil {
+		t.Fatalf("invalid API description: %v %s", err, out)
+	}
+	// Regenerating twice changes nothing, and a plausible hand edit that keeps
+	// the document valid is reported without being overwritten.
+	for range 2 {
+		makeProject(true, "generate")
+		makeProject(true, "generate-check")
+		if again, err := os.ReadFile(filepath.Join(dir, description)); err != nil || !bytes.Equal(again, spec) {
+			t.Fatalf("regeneration changed the committed API description (%v)", err)
+		}
+	}
+	edited := bytes.Replace(spec, []byte(`"201"`), []byte(`"200"`), 1)
+	if bytes.Equal(edited, spec) {
+		t.Fatal("no 201 response to edit")
+	}
+	if err := os.WriteFile(filepath.Join(dir, description), edited, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if out := makeProject(false, "generate-check"); !strings.Contains(out, "Out of sync: "+description) {
+		t.Errorf("generate-check missed the edited API description: %s", out)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, description)); err != nil || !bytes.Equal(data, edited) {
+		t.Fatal("generate-check overwrote local changes")
+	}
+	if err := os.WriteFile(filepath.Join(dir, description), spec, 0644); err != nil {
+		t.Fatal(err)
 	}
 	makeProject(true, "proto-lint")
 	baseline := filepath.Join(t.TempDir(), "baseline")
@@ -58,7 +91,7 @@ func TestGeneratedBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	const missing = "api/health/v1/health_grpc.pb.go"
-	const stale = "internal/server/openapi.swagger.json"
+	const stale = description
 	const extra = "api/health/v1/obsolete.pb.go"
 	if err := os.Remove(filepath.Join(dir, missing)); err != nil {
 		t.Fatal(err)
