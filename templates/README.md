@@ -293,12 +293,14 @@ run `make sqlc` in a generated project and copy `internal/data/sqlcdb` back.
 
 The feature suite under `_base/tests` is shared by every pairing. Each
 `_db` layer supplies `tests/support` with the same API: `StartDatabase`,
-`LatestMigration`, `OpenStore` and `OpenState`, whose `State` reads and
-adjusts stored records the suite cannot reach through public interfaces.
+`LatestMigration` and `OpenState`, whose `State` reads and adjusts stored
+records the suite cannot reach through public interfaces.
 Keep SQL and driver calls out of the shared tests; add a `State` method to
 every `_db` layer instead. Scenarios exercise behavior through Make targets,
 the built server, HTTP and gRPC, never through business, store or server
-packages. `State` only prepares fixtures and faults (`RefuseGrant`) and reads
-what was stored. A behavior that needs changed sources, such as an operation
+packages. `State` only prepares fixtures and faults (`RefuseGrant`,
+`RefuseMail`, `BreakProfiles`), moves due times (`LoseHandoff`, `ExpireClaim`)
+and reads what was stored. The mail suite shares one set of containers, so its
+scenarios run in turn and undo every fault they inject. A behavior that needs changed sources, such as an operation
 without a policy, belongs in `tests/installer`, which edits a generated
 project and drives its server.
