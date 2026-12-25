@@ -56,7 +56,8 @@ Both paths show the resolved choices and the generation plan for confirmation be
 - Print the plan and exit without writing on `--dry-run`. Support `--help` and `--version` independently of generation.
 - Allow non-empty targets with `--force`. This flag alone does not authorize overwrites. Follow the [staging and merge policy](adr/0016-stage-generation-before-updating-the-target.md).
 - Install dependencies and initialize Git by default, subject to `--no-install` and `--no-git`. Rendering itself requires no network access.
-- Install Go dependencies only. For Fullstack, print the pnpm commands to run in `web/`; its source and lockfile are complete either way.
+- Publish the source first, then download Go modules. For Fullstack with local development, also install the web dependencies in `web/` from the lockfile. That needs any release of the pinned Node.js major version and the exact pinned pnpm version. With Docker development, print the pnpm commands to run in `web/` instead.
+- When a tool is missing or a download fails, run the remaining steps, keep the source and exit with an error. Report each failed step with the required versions, the recovery commands and their directory, then print the next steps.
 
 ## Distribution
 

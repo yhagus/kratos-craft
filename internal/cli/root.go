@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -97,20 +98,15 @@ func NewCommand() *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Created %s (module %s) in %s\n", opts.Name, opts.Module, opts.Directory)
-			if err := project.Setup(opts); err != nil {
-				return err
+			failures := project.Setup(cmd.OutOrStdout(), opts)
+			for _, failure := range failures {
+				fmt.Fprintln(cmd.ErrOrStderr(), failure)
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "From the project directory:")
-			for _, step := range quickStart(opts.Settings) {
-				fmt.Fprintln(cmd.OutOrStdout(), "  "+step)
-			}
-			if opts.Fullstack() {
-				fmt.Fprintln(cmd.OutOrStdout(), "From web/, with the Node.js and pnpm versions web/README.md names:")
-				for _, step := range []string{"pnpm install --frozen-lockfile", "pnpm dev"} {
-					fmt.Fprintln(cmd.OutOrStdout(), "  "+step)
-				}
-			}
+			printNextSteps(cmd.OutOrStdout(), opts, failures)
 			fmt.Fprintln(cmd.OutOrStdout(), "See README.md for setup and health checks.")
+			if len(failures) > 0 {
+				return fmt.Errorf("setup is incomplete, but the source in %s is complete: recover as described above, without creating it again", opts.Directory)
+			}
 			return nil
 		},
 	}
@@ -138,9 +134,51 @@ func NewCommand() *cobra.Command {
 	return cmd
 }
 
+// printNextSteps prints the commands that take a new project to running
+// applications, starting with the dependency steps that were skipped or failed.
+func printNextSteps(w io.Writer, p options.Project, failures []*project.Failure) {
+	var pending []project.Step
+	if p.NoInstall {
+		pending = project.Steps(p.Settings)
+	}
+	for _, failure := range failures {
+		if failure.Step != nil {
+			pending = append(pending, *failure.Step)
+		}
+	}
+	fmt.Fprintln(w, "From the project directory:")
+	for _, step := range quickStart(p.Settings, pending) {
+		fmt.Fprintln(w, "  "+step)
+	}
+	if !p.Fullstack() {
+		return
+	}
+	if p.DevEnv == "docker" {
+		// Compose runs the API alone, so the web application runs on the host.
+		fmt.Fprintln(w, "From web/, with the Node.js and pnpm versions web/README.md names:")
+		for _, step := range []string{"pnpm install --frozen-lockfile", "pnpm dev"} {
+			fmt.Fprintln(w, "  "+step)
+		}
+		return
+	}
+	for _, step := range pending {
+		if step.Dir != "web" {
+			continue
+		}
+		needs := "the versions web/README.md names"
+		if tools, err := step.Tools(p.Directory); err == nil {
+			needs = fmt.Sprintf("%s and %s", tools[0], tools[1])
+		}
+		fmt.Fprintf(w, "Install the web dependencies with %s. Until then, make dev-api starts the API alone.\n", needs)
+	}
+	fmt.Fprintln(w, "make dev starts the API on http://localhost:8000 and the web application on http://localhost:3000.")
+	fmt.Fprintln(w, "make dev-api and make dev-web start one of them.")
+}
+
 // quickStart lists the commands that take a new project to a running service
-// in the selected development environment. Keep it in step with README.md.tmpl.
-func quickStart(s options.Settings) []string {
+// in the selected development environment, after the pending dependency steps.
+// Keep it in step with README.md.tmpl.
+func quickStart(s options.Settings, pending []project.Step) []string {
 	if s.DevEnv == "docker" {
 		// Compose builds the application container, which downloads modules.
 		return []string{
@@ -151,8 +189,8 @@ func quickStart(s options.Settings) []string {
 		}
 	}
 	var steps []string
-	if s.NoInstall {
-		steps = append(steps, "go mod download")
+	for _, step := range pending {
+		steps = append(steps, step.ShellCommand())
 	}
 	return append(steps, "docker compose up -d --wait", "make db-migrate", "make db-seed", "make dev")
 }
