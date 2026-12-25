@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -171,7 +173,7 @@ func (a *app) runSpecs(t *testing.T, g group) {
 		"E2E_WEB_URL=" + a.webURL, "E2E_API_URL=" + a.apiURL, "E2E_MAILPIT_URL=" + a.mailpitURL,
 		"E2E_ADMIN_EMAIL=" + adminEmail, "E2E_ADMIN_PASSWORD=" + adminPassword,
 	}, "pnpm", "--dir", "web", "test:e2e", "--output="+filepath.Base(results)+"/"+g.name, g.specs)
-	if err := specs.wait(a.ctx); err != nil {
+	if err := specs.wait(a.ctx, t); err != nil {
 		t.Errorf("browser specs: %v. Traces of failed specs are in %s/%s", err, results, g.name)
 	}
 }
@@ -209,7 +211,7 @@ func (a *app) waitUntilServed(t *testing.T, server *process, log *buffer, url st
 func (a *app) run(t *testing.T, name string, args ...string) {
 	t.Helper()
 	var out buffer
-	if err := start(t, &out, nil, name, args...).wait(a.ctx); err != nil {
+	if err := start(t, &out, nil, name, args...).wait(a.ctx, t); err != nil {
 		t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, &out)
 	}
 }
@@ -221,6 +223,9 @@ func interruptible(t *testing.T) context.Context {
 	t.Helper()
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	t.Cleanup(stop)
+	// When go test itself is killed, nobody reads the output any more. By
+	// default the next write would then end this process at once.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	if deadline, ok := t.Deadline(); ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadlineCause(ctx, deadline.Add(-cleanupTime), errors.New("go test is about to time out"))
@@ -229,12 +234,13 @@ func interruptible(t *testing.T) context.Context {
 	return ctx
 }
 
-// process is a program in a process group of its own, so that stopping it
-// also stops what it started, such as Node.js below pnpm.
+// process is a program that ends with everything it started, such as Node.js
+// below pnpm. Its own process group keeps Ctrl+C from reaching it before the
+// test decides what to stop.
 type process struct {
 	cmd *exec.Cmd
-	// done closes once the whole group has ended. err is the program's result
-	// and may be read after that.
+	// done closes once the program has ended. err is its result and may be
+	// read after that.
 	done chan struct{}
 	err  error
 }
@@ -253,44 +259,78 @@ func start(t *testing.T, out io.Writer, env []string, name string, args ...strin
 	}
 	go func() {
 		p.err = p.cmd.Wait()
-		p.endGroup()
 		close(p.done)
 	}()
-	t.Cleanup(p.stop)
+	t.Cleanup(func() { p.stop(t) })
 	return p
 }
 
 // wait returns the result of the program, or stops it when ctx ends.
-func (p *process) wait(ctx context.Context) error {
+func (p *process) wait(ctx context.Context, t *testing.T) error {
+	t.Helper()
 	select {
 	case <-p.done:
 		return p.err
 	case <-ctx.Done():
-		p.stop()
+		p.stop(t)
 		return context.Cause(ctx)
 	}
 }
 
-func (p *process) stop() {
+// stop asks the program and everything below it to end, and kills what still
+// runs after stopLimit. pnpm gives its scripts a process group of their own,
+// so signalling one group would miss them.
+func (p *process) stop(t *testing.T) {
+	t.Helper()
 	select {
 	case <-p.done:
+		return
 	default:
-		p.endGroup()
-		<-p.done
+	}
+	pids := running(t, []int{p.cmd.Process.Pid})
+	signalAll(pids, syscall.SIGTERM)
+	for deadline := time.Now().Add(stopLimit); len(pids) > 0 && time.Now().Before(deadline); pids = running(t, pids) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	signalAll(pids, syscall.SIGKILL)
+	_ = p.cmd.Process.Kill() // in case the processes could not be listed
+	<-p.done
+}
+
+// signalAll ignores processes that ended in the meantime.
+func signalAll(pids []int, signal syscall.Signal) {
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, signal)
 	}
 }
 
-// endGroup asks every process of the group to end and kills those that do not.
-func (p *process) endGroup() {
-	group := -p.cmd.Process.Pid
-	deadline := time.Now().Add(stopLimit)
-	for err := syscall.Kill(group, syscall.SIGTERM); err == nil; err = syscall.Kill(group, 0) {
-		if time.Now().After(deadline) {
-			_ = syscall.Kill(group, syscall.SIGKILL)
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+// running lists those of the given processes that still run, and all
+// processes below them.
+func running(t *testing.T, given []int) []int {
+	t.Helper()
+	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=,stat=").Output()
+	if err != nil {
+		t.Errorf("list processes: %v", err)
+		return nil
 	}
+	children := map[int][]int{}
+	alive := map[int]bool{}
+	for line := range strings.Lines(string(out)) {
+		var pid, parent int
+		var state string
+		if _, err := fmt.Sscan(line, &pid, &parent, &state); err == nil && !strings.HasPrefix(state, "Z") {
+			alive[pid] = true
+			children[parent] = append(children[parent], pid)
+		}
+	}
+	var found []int
+	for next := slices.Clone(given); len(next) > 0; next = next[1:] {
+		if pid := next[0]; alive[pid] && !slices.Contains(found, pid) {
+			found = append(found, pid)
+			next = append(next, children[pid]...)
+		}
+	}
+	return found
 }
 
 // port is a free port that no other process can take before it is released.

@@ -101,6 +101,10 @@ Changing the password ends every session of the account, so `/reset-password` al
 
 ## Browser tests
 
+`make test-feature` in the project root builds and starts everything these tests need, then runs them. To run only them, use `go test -count=1 -v ./tests/browser` there. Specs directly in `tests/` run with the default settings. Specs for other API settings go in a directory of their own, with a group in `../tests/browser/browser_test.go`.
+
+To run them by hand instead:
+
 The Playwright tests in `tests/` run against the static build and a real, seeded API. They start neither. These variables say where everything is, and the run stops at once when one is missing:
 
 | Variable                                 | Value                                      |
