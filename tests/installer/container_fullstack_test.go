@@ -21,12 +21,8 @@ import (
 func dockerOnly(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
-	programs := []string{"docker", "make", "sh"}
-	helpers, err := filepath.Glob(filepath.Join(os.Getenv("HOME"), ".docker", "config.json"))
-	if err == nil && len(helpers) > 0 {
-		// The Docker client reads registry credentials through these.
-		programs = append(programs, "docker-credential-osxkeychain", "docker-credential-desktop", "docker-credential-secretservice", "docker-credential-pass")
-	}
+	// The Docker client reads registry credentials through the helpers.
+	programs := []string{"docker", "make", "sh", "docker-credential-osxkeychain", "docker-credential-desktop", "docker-credential-secretservice", "docker-credential-pass"}
 	for _, name := range programs {
 		if program, err := exec.LookPath(name); err == nil {
 			if err := os.Symlink(program, filepath.Join(bin, name)); err != nil {
