@@ -1,0 +1,11 @@
+sections:
+  guide: |
+    ## Project Guide
+
+    `AGENTS.md` holds the instructions coding assistants follow here, and
+    `CLAUDE.md` imports it for Claude Code. `.claude/agents/go-implementer.md`
+    defines an agent for changes to the Go backend, and `.claude/skills/`
+    holds the `add-feature`, `database-migration`, `feature-testing` and
+    `regenerate-code` workflows, which load when a task needs one. They
+    describe this project as it was generated and belong to you now: update
+    them when a convention, command or path they name changes.

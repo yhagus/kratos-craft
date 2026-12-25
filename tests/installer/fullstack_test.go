@@ -130,13 +130,35 @@ func TestAPIOnlyHasNoWeb(t *testing.T) {
 
 // Both project types ship the same backend, so the same HTTP contract, for
 // each backend combo. The replacements are every intended difference outside
-// web/: they keep the backend's tools out of it and document it.
+// web/: they keep the backend's tools out of it, regenerate and check its API
+// types with the script Fullstack adds, and document it.
 func TestProjectTypesShareTheBackend(t *testing.T) {
 	// An edit without API only text adds to the end of the file.
 	type edit struct{ api, fullstack string }
 	intended := map[string][]edit{
-		"go.mod":        {{"", "\nignore ./web\n"}},
-		"Makefile":      {{"-o -path ./tmp \\)", "-o -path ./tmp -o -path ./web \\)"}},
+		"go.mod": {{"", "\nignore ./web\n"}},
+		"Makefile": {
+			{"-o -path ./tmp \\)", "-o -path ./tmp -o -path ./web \\)"},
+			{"\n\n# The pipeline runs check", "\n\t@sh scripts/web-types.sh generate\n\n# The pipeline runs check"},
+		},
+		".github/workflows/ci.yml": {{"      - run: make check\n", `      # The types in web/ are checked with the Node.js and pnpm versions it pins.
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+      - run: npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: make check
+`}},
+		".gitlab-ci.yml": {{"  script:\n    - make check\n", `  before_script:
+    # The types in web/ are checked with the Node.js and pnpm versions it pins.
+    - node_version=$(cat web/.nvmrc)
+    - node_arch=$(dpkg --print-architecture | sed s/amd64/x64/)
+    - curl -fsSL "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-$node_arch.tar.gz" | tar -xz -C /usr/local --strip-components=1
+    - npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+    - pnpm --dir web install --frozen-lockfile
+  script:
+    - make check
+`}},
 		"buf.yaml":      {{"excludes: [third_party]", "excludes: [third_party, web]"}},
 		".air.toml":     {{`"migrations"]`, `"migrations", "web"]`}},
 		".dockerignore": {{"coverage.out\n", "coverage.out\nweb/\n"}},
@@ -144,6 +166,7 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 			{"\ntype=api ", "\ntype=fullstack "},
 			{"Keep the generated files.\n", "Keep the generated files.\nThe installer does not install the web dependencies; see\n[Web application](#web-application).\n"},
 			{"Docker is enough to develop;", "Docker is enough to develop the API;"},
+			{"with expectations written by hand.\n", "with expectations written by hand.\n\n`make generate` and `make generate-check` also cover the web application's\nAPI types, which takes Node.js and pnpm; see [Web application](#web-application).\n"},
 			{"You need Docker only;", "You need Docker only, except for the web application, which runs on\nthe host;"},
 		},
 	}
@@ -160,15 +183,24 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 				return files
 			}
 			api, full := render("api"), render("fullstack")
+			// The types are checked last: only that step needs Node.js.
+			lastCheck := "\tsh scripts/check-proto.sh \"$$tmp\"\n"
+			if c.pairing.orm == "sqlc" {
+				lastCheck = "\t@sh scripts/check-sqlc.sh '$(SQLC)'\n"
+			}
 			for name, body := range full {
-				if strings.HasPrefix(name, "web/") {
+				if strings.HasPrefix(name, "web/") || name == "scripts/web-types.sh" {
 					continue
 				}
 				if name == "README.md" {
 					body = withoutSection(t, body, "Web application")
 				}
 				want := api[name]
-				for _, e := range intended[name] {
+				edits := intended[name]
+				if name == "Makefile" {
+					edits = append(slices.Clone(edits), edit{lastCheck, lastCheck + "\t@sh scripts/web-types.sh check\n"})
+				}
+				for _, e := range edits {
 					if e.api == "" {
 						want += e.fullstack
 						continue
@@ -197,13 +229,9 @@ var backendTools = []string{
 	"cat", "cmp", "cp", "dirname", "env", "mkdir", "mktemp", "rm", "uname",
 }
 
-// The API is created, checked and built without Node.js for both project
-// types, beside installed web dependencies that hold broken Go and Protobuf
-// files.
-func TestBackendWithoutNode(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the Make targets need a Unix shell")
-	}
+// linkTools returns a directory that holds links to backendTools alone.
+func linkTools(t *testing.T) string {
+	t.Helper()
 	bin := t.TempDir()
 	for _, tool := range backendTools {
 		if program, err := exec.LookPath(tool); err == nil {
@@ -212,7 +240,17 @@ func TestBackendWithoutNode(t *testing.T) {
 			}
 		}
 	}
-	env := append(os.Environ(), "PATH="+bin, "GOWORK=off")
+	return bin
+}
+
+// The API is created, checked and built without Node.js for both project
+// types, beside installed web dependencies that hold broken Go and Protobuf
+// files. Only the check of the web client's types asks for Node.js.
+func TestBackendWithoutNode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Make targets need a Unix shell")
+	}
+	env := append(os.Environ(), "PATH="+linkTools(t), "GOWORK=off")
 	installer := support.BuildInstaller(t)
 	for _, projectType := range projectTypes {
 		// One at a time: golangci-lint refuses to run beside itself.
@@ -245,9 +283,195 @@ func TestBackendWithoutNode(t *testing.T) {
 			targets := []string{"fmt-check", "tests-check", "vet"}
 			if !testing.Short() {
 				// These download pinned tools or compile everything again.
-				targets = append(targets, "imports-check", "lint", "proto-lint", "generate-check", "build")
+				targets = append(targets, "imports-check", "lint", "proto-lint", "build")
+				if projectType == "api" {
+					targets = append(targets, "generate-check")
+				}
 			}
 			run("make", append([]string{"-C", dir}, targets...)...)
+			if projectType == "fullstack" && !testing.Short() {
+				cmd := exec.Command("make", "generate-check")
+				cmd.Dir, cmd.Env = dir, env
+				out, err := cmd.CombinedOutput()
+				if err == nil || !strings.Contains(string(out), "need Node.js") || strings.Contains(string(out), "Out of sync") {
+					t.Errorf("generate-check without Node.js: %v %s", err, out)
+				}
+			}
+		})
+	}
+}
+
+// webTools returns the Node.js and pnpm versions the web package pins.
+func webTools(t *testing.T) (node, pnpm string) {
+	t.Helper()
+	match := regexp.MustCompile(`"packageManager": "pnpm@([^"]+)"`).FindStringSubmatch(projectFile(t, webSource, "package.json"))
+	if match == nil {
+		t.Fatal("web/package.json pins no pnpm")
+	}
+	return strings.TrimSpace(projectFile(t, webSource, ".nvmrc")), match[1]
+}
+
+// requireWebTools skips the test unless the pinned Node.js and pnpm are on
+// PATH.
+func requireWebTools(t *testing.T) {
+	t.Helper()
+	node, pnpm := webTools(t)
+	for tool, want := range map[string]string{"node": "v" + node, "pnpm": pnpm} {
+		out, err := exec.Command(tool, "--version").Output()
+		if got := strings.TrimSpace(string(out)); err != nil || got != want {
+			t.Skipf("needs %s %s on PATH to check the web package, found %q (%v)", tool, want, got, err)
+		}
+	}
+}
+
+// make generate refreshes the OpenAPI document and then the web client's
+// types, twice without a change. make generate-check names every type file
+// that a developer edited, added, removed or left behind the document, with
+// the command that fixes it, and changes nothing itself.
+func TestGeneratedWebTypes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("downloads the web dependencies and runs generation tools")
+	}
+	requireWebTools(t)
+	dir := filepath.Join(t.TempDir(), "shop")
+	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
+	run := func(wantSuccess bool, name string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "CI=true", "NUXT_TELEMETRY_DISABLED=1")
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != wantSuccess {
+			t.Fatalf("%s %v: %v %s", name, args, err, out)
+		}
+		return string(out)
+	}
+	const (
+		document = "internal/server/openapi.swagger.json"
+		types    = "web/app/generated/api.ts"
+		added    = "web/app/generated/obsolete.ts"
+		install  = "cd web && pnpm install --frozen-lockfile"
+	)
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(name string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// pnpm installs missing dependencies before it runs a script by default.
+	if out := run(false, "make", "generate-check"); !strings.Contains(out, install) {
+		t.Errorf("generate-check does not say how to install the web dependencies: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "web/node_modules")); !os.IsNotExist(err) {
+		t.Fatalf("generate-check installed the web dependencies (%v)", err)
+	}
+	run(true, "pnpm", "--dir", "web", "install", "--frozen-lockfile")
+
+	committed, committedDocument := projectFile(t, dir, types), projectFile(t, dir, document)
+	for range 2 {
+		run(true, "make", "generate")
+		run(true, "make", "generate-check")
+		if projectFile(t, dir, types) != committed || projectFile(t, dir, document) != committedDocument {
+			t.Fatal("regeneration changed the committed document or types")
+		}
+	}
+
+	edited := strings.Replace(committed, "email: string", "email: number", 1)
+	if edited == committed {
+		t.Fatal("no email type to edit")
+	}
+	for _, drift := range []struct {
+		name, file, fix string
+		cause, repair   func()
+	}{
+		{"changed", types, "make generate", func() { write(types, edited) }, func() { run(true, "make", "generate") }},
+		{"missing", types, "make generate", func() { remove(types) }, func() { run(true, "make", "generate") }},
+		{"added", added, "rm " + added, func() { write(added, "export {};\n") }, func() { remove(added) }},
+	} {
+		drift.cause()
+		before, _ := os.ReadFile(filepath.Join(dir, drift.file))
+		out := run(false, "make", "generate-check")
+		if !strings.Contains(out, "Out of sync: "+drift.file) || !strings.Contains(out, drift.fix) {
+			t.Errorf("%s: generate-check does not name %s and its fix: %s", drift.name, drift.file, out)
+		}
+		if after, _ := os.ReadFile(filepath.Join(dir, drift.file)); string(after) != string(before) {
+			t.Errorf("%s: generate-check touched %s", drift.name, drift.file)
+		}
+		drift.repair()
+		run(true, "make", "generate-check")
+	}
+
+	// The contract changes and only the document follows.
+	replaceInProject(t, dir, "api/health/v1/health.proto", "string status = 1;", "string status = 1;\n  string region = 20;")
+	run(true, "make", "proto")
+	if out := run(false, "make", "generate-check"); !strings.Contains(out, "Out of sync: "+types) || strings.Contains(out, "Out of sync: "+document) {
+		t.Errorf("generate-check does not report the types alone as stale: %s", out)
+	}
+	run(true, "make", "generate")
+	if !strings.Contains(projectFile(t, dir, types), "region?: string") {
+		t.Error("make generate left the new field out of the types")
+	}
+	// One command also takes a contract change all the way to the types.
+	replaceInProject(t, dir, "api/health/v1/health.proto", "string region = 20;", "int32 zone = 20;")
+	run(true, "make", "generate")
+	if got := projectFile(t, dir, types); !strings.Contains(got, "zone?: number") || strings.Contains(got, "region?: string") {
+		t.Error("make generate wrote the types from the previous document")
+	}
+	run(true, "make", "generate-check")
+
+	// Dependencies that no longer match package.json fail, not update.
+	replaceInProject(t, dir, "web/package.json", `"openapi-typescript": "7.13.0"`, `"openapi-typescript": "7.12.0"`)
+	if out := run(false, "make", "generate-check"); !strings.Contains(out, install) {
+		t.Errorf("generate-check does not say how to update the web dependencies: %s", out)
+	}
+}
+
+// Without the pinned tools, the web types name the missing one and the
+// command that provides it. Nothing is installed on the way.
+func TestWebTypesNameMissingTools(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Make targets need a Unix shell")
+	}
+	node, pnpm := webTools(t)
+	dir := filepath.Join(t.TempDir(), "shop")
+	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
+	for _, tc := range []struct{ name, node, pnpm, want string }{
+		{"no Node.js", "", pnpm, "nvm install " + node},
+		{"old Node.js", "v20.19.0", pnpm, "nvm install " + node},
+		{"no pnpm", "v" + node, "", "npm install --global pnpm@" + pnpm},
+		{"other pnpm", "v" + node, "10.12.1", "npm install --global pnpm@" + pnpm},
+		{"no dependencies", "v" + node, pnpm, "cd web && pnpm install --frozen-lockfile"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := linkTools(t)
+			ran := filepath.Join(t.TempDir(), "ran")
+			for tool, version := range map[string]string{"node": tc.node, "pnpm": tc.pnpm} {
+				if version == "" {
+					continue
+				}
+				script := "#!/bin/sh\nif [ \"$*\" = --version ]; then echo " + version + "; else echo \"$0 $*\" >>'" + ran + "'; fi\n"
+				if err := os.WriteFile(filepath.Join(bin, tool), []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, mode := range []string{"generate", "check"} {
+				cmd := exec.Command("sh", "scripts/web-types.sh", mode)
+				cmd.Dir, cmd.Env = dir, append(os.Environ(), "PATH="+bin)
+				out, err := cmd.CombinedOutput()
+				if err == nil || !strings.Contains(string(out), tc.want) {
+					t.Errorf("%s: want a failure naming %q: %v %s", mode, tc.want, err, out)
+				}
+			}
+			if calls, err := os.ReadFile(ran); err == nil {
+				t.Errorf("ran more than version checks: %s", calls)
+			}
 		})
 	}
 }
@@ -258,17 +482,8 @@ func TestWebPackageBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("downloads the web dependencies")
 	}
+	requireWebTools(t)
 	pins := snapshot(t, webSource)
-	pnpm := regexp.MustCompile(`"packageManager": "pnpm@([^"]+)"`).FindStringSubmatch(pins["package.json"])
-	if pnpm == nil {
-		t.Fatal("web/package.json pins no pnpm")
-	}
-	for tool, want := range map[string]string{"node": "v" + strings.TrimSpace(pins[".nvmrc"]), "pnpm": pnpm[1]} {
-		out, err := exec.Command(tool, "--version").Output()
-		if got := strings.TrimSpace(string(out)); err != nil || got != want {
-			t.Skipf("needs %s %s on PATH to check the web package, found %q (%v)", tool, want, got, err)
-		}
-	}
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
 	web := filepath.Join(dir, "web")

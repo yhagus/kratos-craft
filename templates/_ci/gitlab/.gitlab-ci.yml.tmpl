@@ -35,6 +35,15 @@ variables:
 check:
   stage: check
   extends: .go-cache
+{{- if .Fullstack}}
+  before_script:
+    # The types in web/ are checked with the Node.js and pnpm versions it pins.
+    - node_version=$(cat web/.nvmrc)
+    - node_arch=$(dpkg --print-architecture | sed s/amd64/x64/)
+    - curl -fsSL "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-$node_arch.tar.gz" | tar -xz -C /usr/local --strip-components=1
+    - npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+    - pnpm --dir web install --frozen-lockfile
+{{- end}}
   script:
     - make check
 

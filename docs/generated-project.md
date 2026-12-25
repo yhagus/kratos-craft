@@ -1,8 +1,10 @@
 # Generated project conventions
 
-These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages, testing options and Project Guide.
+These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages and testing options.
 
-Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Make targets, Protobuf module, Air and image.
+Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. The one link is the types generated from the API: `make generate` and `make generate-check` cover them and need the Node.js and pnpm versions `web/` pins.
+
+Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, keeps the agent out of `web/` and needs nothing but Claude Code.
 
 ## Runtime
 
@@ -58,5 +60,7 @@ Production rejects missing secrets, known placeholders and insecure development 
 ## Generated artifacts
 
 Run `make generate-check` in generated-project CI and the kit verification pipelines. Regenerate Protobuf bindings, OpenAPI specifications and applicable sqlc output with pinned tools and fail on differences, including added or missing files. Ordinary builds use committed artifacts.
+
+Fullstack projects also regenerate the web client's TypeScript types from the OpenAPI specification, as described in [ADR 0022](adr/0022-derive-web-types-from-the-http-contract.md). The check never installs a tool or dependency. It names the missing one and the command that provides it, and the generated pipelines install the pinned versions first.
 
 The OpenAPI specification describes the responses in the [HTTP contract](contract.md), which the adapter shapes outside Protobuf. `configs/openapi.yaml` and `scripts/openapi.yq` hold those corrections as generation inputs. The contract scenario in `tests/migration/contract_test.go` compares live responses and the published specification with hand-written expectations.

@@ -60,7 +60,7 @@ func TestPipelineSelection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create: %v %s", err, out)
 			}
-			if !strings.Contains(string(out), "ci="+tc.want+"\n") {
+			if !strings.Contains(string(out), "ci="+tc.want+" ") {
 				t.Errorf("summary lacks ci=%s: %s", tc.want, out)
 			}
 			for ci, file := range pipelines {
@@ -133,14 +133,14 @@ func TestPlayground(t *testing.T) {
 		t.Errorf(".playground is not ignored: %v", err)
 	}
 	playground := t.TempDir()
-	cmd := exec.Command("make", "playground", "PLAYGROUND="+playground, "NAME=shop", "DB=mysql", "ORM=sqlc", "LAYOUT=feature", "CI=gitlab", "UNIT_TESTS=true")
+	cmd := exec.Command("make", "playground", "PLAYGROUND="+playground, "NAME=shop", "DB=mysql", "ORM=sqlc", "LAYOUT=feature", "CI=gitlab", "UNIT_TESTS=true", "GUIDE=claude-code")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "TRANSPORT=grpc") // only command-line answers apply
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("make playground: %v %s", err, out)
 	}
-	for _, want := range []string{"transport=both db=mysql orm=sqlc", "layout=feature", "ci=gitlab", "unit tests=true"} {
+	for _, want := range []string{"transport=both db=mysql orm=sqlc", "layout=feature", "ci=gitlab", "unit tests=true", "guide=claude-code"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("summary lacks %q: %s", want, out)
 		}

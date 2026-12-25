@@ -125,6 +125,7 @@ func (a asker) questions(s *options.Settings) []question {
 		{customize, a.selection("dev-env", "Development environment", options.DevEnvChoices(), &s.DevEnv)},
 		{customize, a.selection("ci", "CI provider", options.CIChoices(), &s.CI)},
 		{customize, a.optIn("unit-tests", "Add unit tests?", &s.UnitTests)},
+		{recommended | customize, a.selection("guide", "Project Guide", options.GuideChoices(), &s.Guide)},
 		{customize, a.optOut("no-email-verification", "Require email verification?", &s.NoEmailVerification)},
 		{customize, a.optOut("no-csrf", "Enable CSRF checks?", &s.NoCSRF)},
 		{customize, a.optOut("no-install", "Install dependencies?", &s.NoInstall)},

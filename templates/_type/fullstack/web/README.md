@@ -58,20 +58,16 @@ The client sends cookies, and the [session](#sessions) adds the access token.
 
 ### After the API contract changes
 
-The types in `app/generated` are committed, and `pnpm build` never regenerates them. Do not edit them. Once `../internal/server/openapi.swagger.json` is up to date, run:
+The types in `app/generated` are committed, and `pnpm build` never regenerates them. Do not edit them. After a contract change, run these in the project root, with the dependencies here installed:
 
 ```sh
-pnpm generate:api
-pnpm check
+make generate
+make generate-check
 ```
 
-Commit the new types with the document. `pnpm check` reports the code that no longer matches the contract.
+`make generate` refreshes the OpenAPI document and then the types. Commit both. `make generate-check` changes nothing and names every type file that is out of date, with the command that fixes it. Then run `pnpm check` here, which reports the code that no longer matches the contract.
 
-To see whether the committed types are current without changing them, generate a copy and compare. Any difference is listed and the command fails:
-
-```sh
-OUT=/tmp/api-types pnpm generate:api && diff -r app/generated /tmp/api-types
-```
+To refresh only the types from the current document, without Go, run `pnpm generate:api`.
 
 ## Sessions
 
