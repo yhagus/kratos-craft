@@ -23,7 +23,8 @@ import (
 
 // The choices the installer offers, the defaults first. They are written out
 // here rather than read from the installer, and TestOfferedChoices compares
-// the two: 40 application combos, 240 renders.
+// the two: 40 application combos, 240 renders. Project types stay out of that
+// matrix; fullstack_test.go covers them.
 var (
 	projectTypes = []string{"api", "fullstack"}
 	transports   = []string{"both", "http"}
