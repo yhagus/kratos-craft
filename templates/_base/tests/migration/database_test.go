@@ -15,9 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"example.com/starter/internal/biz"
-	"example.com/starter/internal/conf"
-	"example.com/starter/internal/data"
 	"example.com/starter/tests/support"
 
 	"github.com/moby/moby/client"
@@ -63,11 +60,6 @@ func TestDatabase(t *testing.T) {
 	t.Setenv("REDIS_ADDR", redisAddr)
 	t.Setenv("DOCS_ENABLED", "true")
 	checkServer(t, db.Container, redis, false)
-	t.Run("explicit cache", func(t *testing.T) {
-		r := data.OpenRedis(redisAddr)
-		defer r.Close()
-		testCache(t, r)
-	})
 	status("pending")
 	run("db-migrate")
 	run("db-migrate")
@@ -78,30 +70,11 @@ func TestDatabase(t *testing.T) {
 	status("applied")
 
 	t.Setenv("SEED_ADMIN_EMAIL", " Admin@Example.Test ")
-	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
+	t.Setenv("SEED_ADMIN_PASSWORD", adminPassword)
 	testSeed(t, run)
 	checkServer(t, db.Container, redis, true)
 	t.Run("browser and abuse controls", func(t *testing.T) { testSecurity(t, redis) })
 	t.Run("HTTP contract", testContract)
-
-	t.Run("failed grants roll back role", testRoleTransaction)
-}
-
-func testRoleTransaction(t *testing.T) {
-	cfg, err := conf.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	store := support.OpenStore(t, cfg)
-	if _, err := createRole(t.Context(), store, "auditor", []string{"users:read", "users:read"}); err == nil {
-		t.Fatal("duplicate grant accepted")
-	}
-	if _, err := createRole(t.Context(), store, "auditor", []string{"users:read"}); err != nil {
-		t.Fatalf("failed write left a role behind: %v", err)
-	}
-	if _, err := createRole(t.Context(), store, "auditor", nil); err == nil {
-		t.Fatal("duplicate role accepted")
-	}
 }
 
 func checkServer(t *testing.T, database, redis tc.Container, seeded bool) {
@@ -152,9 +125,11 @@ func checkServer(t *testing.T, database, redis tc.Container, seeded bool) {
 	}
 	probe(t, "/health", 200)
 	probe(t, "/readyz", 200)
-	var token string
+	var token, revoked string
 	if seeded {
 		token, secrets = testAuth(t, "http://"+addr, rpcAddr, redis)
+		revoked = loggedOutToken(t, "http://"+addr)
+		secrets = append(secrets, revoked)
 	}
 	for name, dep := range map[string]tc.Container{"database": database, "redis": redis} {
 		t.Run(name+" outage", func(t *testing.T) {
@@ -168,6 +143,11 @@ func checkServer(t *testing.T, database, redis tc.Container, seeded bool) {
 			}()
 			if seeded {
 				authHTTP(t, "http://"+addr, "GET", "me", "", token, 503, "SERVICE_UNAVAILABLE")
+				if name == "database" {
+					// Redis remembers the logout, so the token stays rejected
+					// while the session record is out of reach.
+					authHTTP(t, "http://"+addr, "GET", "me", "", revoked, 401, "AUTH_UNAUTHENTICATED")
+				}
 				return
 			}
 			probe(t, "/health", 503)
@@ -180,32 +160,17 @@ func checkServer(t *testing.T, database, redis tc.Container, seeded bool) {
 	}
 }
 
-func testCache(t *testing.T, cache biz.Cache) {
-	ctx := t.Context()
-	check := func(want string, found bool) {
-		t.Helper()
-		value, ok, err := cache.Get(ctx, "key")
-		if err != nil || ok != found || string(value) != want {
-			t.Fatalf("get: %q %t %v", value, ok, err)
-		}
+// loggedOutToken signs the administrator in and out over HTTP and returns the
+// access token, which has not expired yet.
+func loggedOutToken(t *testing.T, base string) string {
+	t.Helper()
+	b, _ := authHTTP(t, base, "POST", "login", adminLogin, "", 200, "")
+	var login struct{ AccessToken string }
+	if err := json.Unmarshal(b, &login); err != nil || login.AccessToken == "" {
+		t.Fatalf("login returned no access token: %v", err)
 	}
-	check("", false)
-	if err := cache.Set(ctx, "key", []byte("value"), time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	check("value", true)
-	if err := cache.Delete(ctx, "key"); err != nil {
-		t.Fatal(err)
-	}
-	check("", false)
-	if err := cache.Set(ctx, "key", []byte("temporary"), time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	if err := cache.Expire(ctx, "key", 50*time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(100 * time.Millisecond)
-	check("", false)
+	authHTTP(t, base, "POST", "logout", "", login.AccessToken, 204, "")
+	return login.AccessToken
 }
 
 // startServer builds and runs the server with the test environment plus env,

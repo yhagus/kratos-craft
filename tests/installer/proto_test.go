@@ -117,6 +117,9 @@ func TestGeneratedBindings(t *testing.T) {
 	makeProject(true, "generate-check")
 }
 
+// A developer adds a service to a generated project, declares its operations
+// in Protobuf and registers it on both transports. The rebuilt server applies
+// the shared validation, decoding and error contract to it.
 func TestTransportContract(t *testing.T) {
 	if testing.Short() {
 		t.Skip("generates contract fixture")
@@ -128,10 +131,28 @@ func TestTransportContract(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("testdata/contract")); err != nil {
 		t.Fatal(err)
 	}
+	for transport, register := range map[string]string{"http": "RegisterProbeServiceHTTPServer", "grpc": "RegisterProbeServiceServer"} {
+		file := "internal/server/" + transport + ".go"
+		replaceInProject(t, dir, file, "import (\n", "import (\n\tprobev1 \"example.com/contract/api/probe/v1\"\n")
+		replaceInProject(t, dir, file, "\thealthv1.Register", "\tprobev1."+register+"(srv, &service.ProbeService{})\n\thealthv1.Register")
+	}
 	for _, cmd := range []*exec.Cmd{exec.Command("make", "generate"), exec.Command("go", "test", "-mod=readonly", "-count=1", ".")} {
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %v %s", cmd, err, out)
 		}
+	}
+}
+
+// replaceInProject replaces the first old in the project's file name, as a
+// developer editing the project would.
+func replaceInProject(t *testing.T, dir, name, old, new string) {
+	t.Helper()
+	source := projectFile(t, dir, name)
+	if !strings.Contains(source, old) {
+		t.Fatalf("%s lacks %q", name, old)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.Replace(source, old, new, 1)), 0644); err != nil {
+		t.Fatal(err)
 	}
 }

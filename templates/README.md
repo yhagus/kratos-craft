@@ -117,8 +117,9 @@ new package a rule.
 operations: in the business package `user_usecase.go` and `role_usecase.go`
 (Standard) or `*_command.go` and `*_query.go` handlers (CQRS),
 `internal/service/user.go` and `role.go` (`UserService`, `RoleService`),
-`internal/service/profile.go` (`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`),
-`tests/migration/pattern_test.go` (`createRole`) and the README section.
+`internal/service/profile.go` (`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`)
+and the README section. Neither supplies tests: the shared suite reaches
+both through the running server.
 Both build on the shared `_base/internal/biz/user.go` and `role.go`, which
 keep the repository and transaction contracts and the write steps
 (`newUser`, `insertRole`, `updateRole`, `deleteRole`) so persistence
@@ -200,18 +201,20 @@ development.
 
 ## Persistence
 
-`_db/<db>` owns what every access option shares for one database: `Open`
-in `internal/data`, migrations, Compose service and settings. `_sql` joins
+`_db/<db>` owns what every access option shares for one database: `Open` in
+`internal/data`, migrations, Compose service and settings. `_sql` joins
 every relational selection (`options.Settings.Relational`) with what
 PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
 from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
-`tests/schema`, the migration lifecycle suite. MongoDB has its own
-`cmd/migrate`. `_orm/<orm>` owns the stores and keeps their SQL portable across
-databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
-such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
-`options.PairingChoices` (with a wizard label) once its suite passes, and a
-new database in `options.DatabaseChoices`. The first pairing listed for a
-database is its default access option when `--db` is selected alone.
+`tests/schema/lifecycle_test.go`, the migration lifecycle scenario. MongoDB
+has its own `cmd/migrate`, targets and scenario, and `_base/tests/schema`
+holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps
+their SQL portable across databases. `_persistence/<db>-<orm>` holds what
+one pairing alone needs, such as GORM's dialect in
+`internal/data/dialect.go`. List a pairing in `options.PairingChoices` (with
+a wizard label) once its suite passes, and a new database in
+`options.DatabaseChoices`. The first pairing listed for a database is its
+default access option when `--db` is selected alone.
 
 `_base/internal/migration` numbers new migrations for every database. Its
 `Create` validates the name, holds a lock file in `migrations/`, rejects
@@ -222,6 +225,17 @@ writes the files. The callback must undo its own work when it fails;
 section for the requested direction holds no SQL or still has the
 placeholder. The placeholder must parse in every sqlc engine and fail in
 every database.
+
+A new MongoDB migration also joins the list in `migrations/registry.go`.
+`_db/mongodb/cmd/migrate/registry.go` parses that file, inserts one entry
+before the closing brace and replaces the file by renaming, after the
+migration itself is written, so the package compiles at every step. It
+refuses a list it cannot read (anything but `var all = []Migration{...}` with
+literal names in order), and creation refuses names Go would skip as test or
+platform files. `migrations/unfinished.go` embeds the package's sources and
+looks for the placeholder variables in a migration's file, which covers each
+function without running it and works in the compiled production command.
+Keep the placeholder names there and in `create.go`'s template in step.
 
 MongoDB pairs only with `mongo-driver`. `_db/mongodb` supplies `Open`,
 which returns a `*data.Database` with `PingContext` and `Close` like
@@ -253,4 +267,9 @@ The feature suite under `_base/tests` is shared by every pairing. Each
 `LatestMigration`, `OpenStore` and `OpenState`, whose `State` reads and
 adjusts stored records the suite cannot reach through public interfaces.
 Keep SQL and driver calls out of the shared tests; add a `State` method to
-every `_db` layer instead.
+every `_db` layer instead. Scenarios exercise behavior through Make targets,
+the built server, HTTP and gRPC, never through business, store or server
+packages. `State` only prepares fixtures and faults (`RefuseGrant`) and reads
+what was stored. A behavior that needs changed sources, such as an operation
+without a policy, belongs in `tests/installer`, which edits a generated
+project and drives its server.

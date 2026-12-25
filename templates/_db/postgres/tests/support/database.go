@@ -198,6 +198,18 @@ func (s *State) ReplaceGrants(t *testing.T, name string, permissions ...string) 
 	}
 }
 
+// RefuseGrant makes the database reject new grants of permission, so a role
+// change fails after its first writes. allow lifts the refusal.
+func (s *State) RefuseGrant(t *testing.T, permission string) (allow func()) {
+	t.Helper()
+	// NOT VALID leaves the grants already stored alone.
+	s.exec(t, "ALTER TABLE role_permissions ADD CONSTRAINT refused_grant CHECK (permission <> '"+permission+"') NOT VALID")
+	return func() {
+		t.Helper()
+		s.exec(t, "ALTER TABLE role_permissions DROP CONSTRAINT refused_grant")
+	}
+}
+
 // BackdateSession moves the session's creation age into the past.
 func (s *State) BackdateSession(t *testing.T, id string, age time.Duration) {
 	t.Helper()
