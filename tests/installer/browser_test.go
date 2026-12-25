@@ -81,7 +81,8 @@ func TestBrowserSuite(t *testing.T) {
 	})
 	_ = killed.Process.Kill()
 	_ = killed.Wait()
-	waitWithin(t, 2*time.Minute, "every program of the killed run to end", func() bool {
+	// Without go test, the suite first finishes the remaining groups.
+	waitWithin(t, 5*time.Minute, "every program of the killed run to end", func() bool {
 		left = slices.DeleteFunc(left, func(pid int) bool { return syscall.Kill(pid, 0) != nil })
 		return len(left) == 0
 	})
