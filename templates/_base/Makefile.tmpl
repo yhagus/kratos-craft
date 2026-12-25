@@ -56,15 +56,33 @@ vet:
 vuln:
 	$(GOVULNCHECK) ./...
 
-.PHONY: test test-race cover build
-test:
-	go test -count=1 ./...
+# The Go suites that test, test-race and cover run. Each one fails when its
+# suite has no tests.
+SUITES :={{if .UnitTests}} unit{{end}} feature
 
-test-race:
+.PHONY: test test-feature{{if .UnitTests}} test-unit{{end}} suites-check test-race cover build
+test: $(SUITES:%=test-%)
+
+# Scenarios through public entry points, in tests/. Suites in other
+# languages belong in this target too, so make test runs them.
+test-feature:
+	packages=$$(sh scripts/test-packages.sh feature) && go test -count=1 $$packages
+{{- if .UnitTests}}
+
+# Business rules in isolation, tested beside the code. They supplement the
+# feature suite and never replace it.
+test-unit:
+	packages=$$(sh scripts/test-packages.sh unit) && go test -count=1 $$packages
+{{- end}}
+
+suites-check:
+	@for suite in $(SUITES); do sh scripts/test-packages.sh $$suite >/dev/null || exit 1; done
+
+test-race: suites-check
 	go test -count=1 -race ./...
 
 # Runs the tests once with the race detector and writes coverage.out.
-cover:
+cover: suites-check
 	go test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
 	go tool cover -func=coverage.out | tail -n 1
 
