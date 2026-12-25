@@ -189,7 +189,7 @@ func TestObservability(t *testing.T) {
 		}
 	})
 
-	// Must run last: it stops the database.
+	// The last scenarios run without a database: this one stops it.
 	t.Run("internal errors are logged, not returned", func(t *testing.T) {
 		p := start(t, binary)
 		// Without its database the server cannot register anyone, a failure
@@ -215,6 +215,18 @@ func TestObservability(t *testing.T) {
 		}
 		if len(logged) != 1 || !strings.Contains(logged[0], "request_id=req-broken-1") || !strings.Contains(logged[0], "error=") {
 			t.Errorf("internal error log lines = %q, want one with the request ID and the cause", logged)
+		}
+	})
+
+	// The outbox dispatcher retries against the unreachable database, which
+	// must not outlast a stop signal.
+	t.Run("stops while the database is down", func(t *testing.T) {
+		p := start(t, binary)
+		time.Sleep(3 * time.Second) // several dispatch intervals
+		begin := time.Now()
+		p.shutdown(t)
+		if elapsed := time.Since(begin); elapsed > 10*time.Second {
+			t.Errorf("shutdown took %s without a database, want under 10s", elapsed)
 		}
 	})
 }
