@@ -8,8 +8,20 @@ sections:
     that `web/package.json` requires under `engines`. The API and its
     production image need neither and leave `web/` out. Among the root Make
     targets, `generate` and `generate-check` use them, and therefore `check`
-    and `ci`, which run `generate-check`. In local development, `dev` and
-    `dev-web` use them too.
+    and `ci`, which run `generate-check`. So do `test`, `test-feature`,
+    `test-race` and `cover`, which run the [browser tests](#browser-tests). In
+    local development, `dev` and `dev-web` use them too.
+
+    The application starts with two account pages:
+
+    | Path | Shows |
+    | --- | --- |
+    | `/login` | The sign-in form. Afterwards the visitor returns to the page that asked for it. |
+    | `/dashboard` | The profile of the signed-in user and a button to sign out. Anyone else is sent to `/login`. |
+
+    The access token stays in memory and the refresh token in an HttpOnly,
+    `SameSite=Strict` cookie, so deploy the API and the web application on the
+    same site, such as `api.example.com` and `app.example.com`.
 
     Install the dependencies from the lockfile, after cloning or when the
     installer did not:
@@ -39,8 +51,39 @@ sections:
     are missing, it prints what to run. A generated pipeline installs the
     pinned versions before `make check`.
 
-    Apart from these types, `make check` and `make ci` cover the API only.
-    Run `pnpm check` and `pnpm build` in `web/` before you push a change
+    ### Browser tests
+
+    `make test-feature` also runs the Playwright specs in `web/tests` in
+    Chromium. `tests/browser` builds the web application, serves the static
+    files and starts the API with its worker, the database, Redis and Mailpit,
+    all on free ports. It installs nothing: without Node.js, pnpm, the web
+    dependencies or the pinned Chromium it fails and prints what to run.
+    Install Chromium again whenever the Playwright version changes:
+
+    ```sh
+    cd web
+    pnpm exec playwright install --only-shell chromium
+    ```
+
+    On Linux, add `--with-deps` to install the system libraries it needs.
+    Run these tests alone, with Playwright's report, from the project root:
+
+    ```sh
+    go test -count=1 -v ./tests/browser
+    ```
+
+    Traces of failed specs and the log of the API are in `web/test-results`,
+    one directory per group of specs. Every run replaces them. It also
+    replaces the build in `web/.output` and removes it at the end, because its
+    files call the API of the test.
+
+    Specs directly in `web/tests` run with email verification and CSRF
+    protection on. To test other settings, put specs in a directory below it
+    and add a group to `tests/browser/browser_test.go` that selects it and
+    lists the settings. A spec file that no group selects fails the suite.
+
+    Apart from the types and the browser tests, `make check` and `make ci`
+    cover the API only. Run `pnpm check` in `web/` before you push a change
     there. `web/README.md` explains how to install pnpm, configure the
     application, add components and deploy the static build. When you deploy
     it, set `WEB_APP_URL` and `CORS_ORIGINS` of the API to its origin.
