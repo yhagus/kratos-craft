@@ -5,8 +5,10 @@ sections:
 
     `web/` holds a client-rendered Nuxt application with its own
     dependencies, checks and build. It needs the Node.js and pnpm versions
-    that `web/package.json` requires under `engines`. The API, its Make
-    targets, pipeline and production image need neither and leave `web/` out.
+    that `web/package.json` requires under `engines`. The API and its
+    production image need neither and leave `web/` out. Among the root Make
+    targets, only `generate` and `generate-check` use them, and therefore
+    `check` and `ci`, which run `generate-check`.
 
     With the API running, start the web application in another terminal and
     open http://localhost:3000:
@@ -17,9 +19,26 @@ sections:
     pnpm dev
     ```
 
-    `make check` and `make ci` cover the API only. Run `pnpm check` and
-    `pnpm build` in `web/` before you push a change there. `web/README.md`
-    explains how to install pnpm, configure the application, add components
+    The types of the API in `web/app/generated` come from the OpenAPI
+    specification and are committed with it, so a build never generates
+    them. After you change the API contract, run these on the host, with the
+    web dependencies installed:
+
+    ```sh
+    make generate
+    make generate-check
+    ```
+
+    `make generate` refreshes the specification and then the types. Commit
+    both. `make generate-check` changes nothing. It fails on every changed,
+    missing or additional type file and names the command that fixes it.
+    Neither command installs anything: when a tool or the web dependencies
+    are missing, it prints what to run. A generated pipeline installs the
+    pinned versions before `make check`.
+
+    Apart from these types, `make check` and `make ci` cover the API only.
+    Run `pnpm check` and `pnpm build` in `web/` before you push a change
+    there. `web/README.md` explains how to install pnpm, configure the application, add components
     and deploy the static build. When you deploy it, set `WEB_APP_URL` and
     `CORS_ORIGINS` of the API to its origin.
 

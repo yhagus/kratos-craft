@@ -30,7 +30,7 @@ no-install: true
 no-git: true
 ```
 
-`--type api` (the default, API only) creates the Go API. `--type fullstack` adds a separate Nuxt application in `web/` with its own pinned dependencies and lockfile. The API is the same for both types. Creating, building and checking it never needs Node.js or pnpm, and its tools and production image leave `web/` out.
+`--type api` (the default, API only) creates the Go API. `--type fullstack` adds a separate Nuxt application in `web/` with its own pinned dependencies and lockfile. The API is the same for both types. Creating, building and testing it never needs Node.js or pnpm, and its production image leaves `web/` out. In a Fullstack project, `make generate` and `make check` also cover the web client's API types, so they need the Node.js and pnpm versions `web/` pins and its installed dependencies.
 
 Without `--ci` or a preset value, infer the pipeline from the target directory's `origin` remote: GitLab CI/CD when its host mentions gitlab, otherwise GitHub Actions. `--ci none` generates no pipeline.
 

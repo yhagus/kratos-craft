@@ -155,6 +155,11 @@ fields, and enums. `scripts/openapi.yq` describes the error envelope, bare
 arrays and empty bodies. When you add an operation, describe it in
 `configs/openapi.yaml` and in `tests/migration/contract_test.go`, which
 compares live responses and the specification with expectations written by hand.
+{{- if .Fullstack}}
+
+`make generate` and `make generate-check` also cover the web application's
+API types, which takes Node.js and pnpm; see [Web application](#web-application).
+{{- end}}
 
 ## Developer commands
 
