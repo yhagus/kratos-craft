@@ -1,0 +1,9 @@
+{
+  "plugins": ["eslint"],
+  "jsPlugins": ["./web-tests-plugin.mjs"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "web-tests/no-tautology": "error",
+    "no-constant-condition": ["error", { "checkLoops": false }]
+  }
+}

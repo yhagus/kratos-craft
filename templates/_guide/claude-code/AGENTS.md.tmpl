@@ -61,8 +61,8 @@ commands there.
 {{- end}}
 - Fix: `make fmt` and `make imports`.
 - Verify: `make check` runs the format, test integrity, import, vet, lint, vulnerability and
-  generated code checks. `make ci` adds the tests, the build and the image. Both download pinned
-  tools on first use{{if .Fullstack}}, and need the tools of `web/` to check its API types{{end}}.
+  generated code checks{{if .Fullstack}}, and `make web-check` for the web application{{end}}. `make ci` adds the tests,
+  the build{{if .Fullstack}}s{{end}} and the image. Both download pinned tools on first use{{if .Fullstack}} and need the tools of `web/`{{end}}.
 {{- if eq .CI "none"}}
   Run `make ci` before pushing, because no pipeline does it for you.
 {{- else}}
@@ -122,7 +122,7 @@ The service `web` has them: put `docker compose exec web sh /app/scripts/web-con
 - Credentials: only `$session`, in `web/app/utils/session.ts`, knows the access token. Keep it in
   memory, out of browser storage, URLs and logs. The refresh token stays in the HttpOnly cookie the
   API sets.
-- Verify: `pnpm check` in `web/`, then `go test -count=1 ./tests/browser` in the project root. It builds
+- Verify: `make web-check`, then `go test -count=1 ./tests/browser` in the project root. It builds
   the application and runs the specs in `web/tests` in Chromium against the real API. When a tool is
-  missing, it prints how to install it.
+  missing, it prints how to install it. `make web-build` writes the files to deploy.
 {{- end}}

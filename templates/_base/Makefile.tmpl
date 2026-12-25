@@ -22,11 +22,11 @@ generate: proto{{if eq .ORM "sqlc"}} sqlc{{end}}
 	@sh scripts/web-types.sh generate
 {{- end}}
 
-# The pipeline runs check, cover, build and image; `make ci` runs them here.
+# The pipeline runs check, cover, build{{if .Fullstack}}, web-build{{end}} and image; `make ci` runs them here.
 .PHONY: ci check fmt fmt-check tests-check imports imports-check lint vet vuln
-ci: check cover build image
+ci: check cover build{{if .Fullstack}} web-build{{end}} image
 
-check: fmt-check tests-check imports-check vet lint vuln generate-check
+check: fmt-check tests-check imports-check vet lint vuln generate-check{{if .Fullstack}} web-check{{end}}
 
 fmt:
 	$(GO_FILES) | xargs gofmt -w
@@ -38,8 +38,31 @@ fmt-check:
 # Rejects assertions that cannot fail. Checks for tests in other languages
 # belong in this target too, so every pipeline runs them.
 GO_TESTS := .
+{{- if .Fullstack}}
+WEB_TESTS := web/tests
+{{- end}}
 tests-check:
 	go run scripts/check-tests.go $(GO_TESTS)
+{{- if .Fullstack}}
+	@sh scripts/web-tools.sh "Checks of the browser tests"
+	web/node_modules/.bin/oxlint --config scripts/web-tests.oxlintrc.json --no-ignore=vcs --format unix $(WEB_TESTS)
+
+# By default pnpm installs outdated dependencies before it runs a script. This
+# makes it fail instead, so a check tests what the lockfile pins.
+WEB := pnpm_config_verify_deps_before_run=error pnpm --dir web
+
+.PHONY: web-check web-build
+# Checks the format, lint rules and types of the web application.
+web-check:
+	@sh scripts/web-tools.sh "Checks of web/"
+	$(WEB) check
+
+# Writes the static files of the web application to web/.output/public.
+# NUXT_PUBLIC_API_BASE_URL sets the address of the API they call.
+web-build:
+	@sh scripts/web-tools.sh "Builds of web/"
+	$(WEB) build
+{{- end}}
 
 imports:
 	$(EDITED_GO_FILES) | xargs $(GOIMPORTS) -local {{.Module}} -w

@@ -19,7 +19,8 @@ import (
 // go test ./tests/browser runs the web package's Playwright specs against the
 // static build and the real API, and leaves no build behind that calls a test
 // API. It fails without the web dependencies, on a spec that no group runs,
-// and when signing out leaves the session open on the server. Killing go test
+// when signing out leaves the session open on the server and when the sign-in
+// page tells which part was wrong. The unit tests miss both. Killing go test
 // leaves none of its programs behind.
 func TestBrowserSuite(t *testing.T) {
 	if testing.Short() {
@@ -27,7 +28,7 @@ func TestBrowserSuite(t *testing.T) {
 	}
 	requireWebTools(t)
 	dir := filepath.Join(t.TempDir(), "shop")
-	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
+	create(t, support.BuildInstaller(t), dir, "--type", "fullstack", "--unit-tests")
 	run := func(wantSuccess bool, name string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command(name, args...)
@@ -80,7 +81,8 @@ func TestBrowserSuite(t *testing.T) {
 	})
 	_ = killed.Process.Kill()
 	_ = killed.Wait()
-	waitWithin(t, 2*time.Minute, "every program of the killed run to end", func() bool {
+	// Without go test, the suite first finishes the remaining groups.
+	waitWithin(t, 5*time.Minute, "every program of the killed run to end", func() bool {
 		left = slices.DeleteFunc(left, func(pid int) bool { return syscall.Kill(pid, 0) != nil })
 		return len(left) == 0
 	})
@@ -88,6 +90,11 @@ func TestBrowserSuite(t *testing.T) {
 	replaceInProject(t, dir, "internal/service/auth.go",
 		"current := Current(ctx)\n\tif err := s.Auth.Revoke(ctx, current.Profile.ID, current.SessionID); err != nil {",
 		"if err := ctx.Err(); err != nil {")
+	replaceInProject(t, dir, "web/app/pages/login.vue", "The email or password is incorrect.", "The password is incorrect.")
+	run(true, "make", "test-unit")
+	if out := run(true, "sh", "scripts/test-packages.sh", "feature"); !strings.Contains(out, "/tests/browser") {
+		t.Errorf("make test-feature and make cover leave the browser tests out: %s", out)
+	}
 	stray := filepath.Join(dir, "web/tests/other-settings/stray.spec.ts")
 	if err := os.Mkdir(filepath.Dir(stray), 0o755); err != nil {
 		t.Fatal(err)
@@ -96,7 +103,7 @@ func TestBrowserSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := suite(false)
-	for _, want := range []string{"runs web/tests/other-settings/stray.spec.ts", "Expected: 401", "web/test-results/default/api.log"} {
+	for _, want := range []string{"runs web/tests/other-settings/stray.spec.ts", "Expected: 401", `Expected: "The email or password is incorrect."`, "web/test-results/default/api.log"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the failed suite does not report %q: %s", want, out)
 		}

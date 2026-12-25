@@ -1,0 +1,30 @@
+import { expect, test } from "@playwright/test";
+
+test("tautologies", async ({ page }) => {
+  const got = await profile(page);
+  expect(got).toBe(got); // tautology
+  expect(got.user.email).toEqual((got.user.email)); // tautology
+  expect(got.items[0]).toStrictEqual(got.items[0]); // tautology
+  expect(got?.user!.email).toBe(got?.user!.email); // tautology
+  expect(`${got.name}!`, "message").toBe(`${got.name}!`); // tautology
+  expect([got.name]).toEqual([ got.name ]); // tautology
+  expect(got.name).not.toBe(got.name); // tautology
+  expect.soft(got.name).toContain(got.name); // tautology
+  await expect(got.pending).resolves.toBe(got.pending); // tautology
+  expect(true).toBe(true); // tautology
+  expect(true).toBeTruthy(); // tautology
+  expect(undefined).toBeUndefined(); // tautology
+  expect([1, { a: -2 }]).toEqual([1, { a: -2 }]); // tautology
+  expect("dashboard" as string).toBe("sign in"); // tautology
+
+  expect(got.name === got.name).toBe(true); // tautology
+  if (got.name !== got.name) { // tautology
+    throw new Error("never thrown");
+  }
+  if (false) { // tautology
+    throw new Error("never reached");
+  }
+  if (true || got.ready) { // tautology
+    await page.reload();
+  }
+});

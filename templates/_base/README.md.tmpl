@@ -239,8 +239,12 @@ docker compose exec web sh /app/scripts/web-container.sh pnpm generate:api
 {{if .UnitTests}}| `make test-unit` | Run the unit tests beside the code, without containers |
 {{end}}| `make cover` | Run every enabled suite with race detection and write `coverage.out` |
 | `make build` | Build every command into `bin/` |
+{{- if .Fullstack}}
+| `make web-check` | Check the format, lint rules and types of the web application |
+| `make web-build` | Build the web application into `web/.output/public` |
+{{- end}}
 | `make image` | Build the production image |
-| `make check` | Run the formatting, test integrity, import, vet, lint, vulnerability and generation checks |
+| `make check` | Run the formatting, test integrity, import, vet, lint, vulnerability{{if .Fullstack}}, generation and web{{else}} and generation{{end}} checks |
 | `make ci` | Run everything the pipeline runs |
 
 Pinned tools run through `go run`, so the first use downloads them. When a

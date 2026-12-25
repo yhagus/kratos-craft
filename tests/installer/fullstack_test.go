@@ -133,41 +133,108 @@ func TestAPIOnlyHasNoWeb(t *testing.T) {
 
 // Both project types ship the same backend, so the same HTTP contract, for
 // each backend combo. The replacements are every intended difference outside
-// web/: they keep the backend's tools out of it, regenerate and check its API
-// types with the script Fullstack adds, and document it.
+// web/: they keep the backend's tools out of it, regenerate its API types, check
+// and build it with the scripts Fullstack adds, and document it.
 func TestProjectTypesShareTheBackend(t *testing.T) {
+	const githubWebTools = `      # The Node.js and pnpm versions that web/ pins, and its locked dependencies.
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+      - run: npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - run: pnpm --dir web install --frozen-lockfile
+`
 	// An edit without API only text adds to the end of the file.
 	type edit struct{ api, fullstack string }
 	intended := map[string][]edit{
 		"go.mod": {{"", "\nignore ./web\n"}},
 		"Makefile": {
 			{"-o -path ./tmp \\)", "-o -path ./tmp -o -path ./web \\)"},
-			{"\n\n# The pipeline runs check", "\n\t@sh scripts/web-types.sh generate\n\n# The pipeline runs check"},
+			{"\n\n# The pipeline runs check, cover, build and image;", "\n\t@sh scripts/web-types.sh generate\n\n# The pipeline runs check, cover, build, web-build and image;"},
+			{"\nci: check cover build image\n", "\nci: check cover build web-build image\n"},
+			{" vuln generate-check\n", " vuln generate-check web-check\n"},
+			{"GO_TESTS := .\n", "GO_TESTS := .\nWEB_TESTS := web/tests\n"},
+			{"\tgo run scripts/check-tests.go $(GO_TESTS)\n", `	go run scripts/check-tests.go $(GO_TESTS)
+	@sh scripts/web-tools.sh "Checks of the browser tests"
+	web/node_modules/.bin/oxlint --config scripts/web-tests.oxlintrc.json --no-ignore=vcs --format unix $(WEB_TESTS)
+
+# By default pnpm installs outdated dependencies before it runs a script. This
+# makes it fail instead, so a check tests what the lockfile pins.
+WEB := pnpm_config_verify_deps_before_run=error pnpm --dir web
+
+.PHONY: web-check web-build
+# Checks the format, lint rules and types of the web application.
+web-check:
+	@sh scripts/web-tools.sh "Checks of web/"
+	$(WEB) check
+
+# Writes the static files of the web application to web/.output/public.
+# NUXT_PUBLIC_API_BASE_URL sets the address of the API they call.
+web-build:
+	@sh scripts/web-tools.sh "Builds of web/"
+	$(WEB) build
+`},
 		},
-		".github/workflows/ci.yml": {{"      - run: make check\n", `      # The types in web/ are checked with the Node.js and pnpm versions it pins.
-      - uses: actions/setup-node@v6
+		".github/workflows/ci.yml": {
+			{"vulnerabilities and generated files\n", "vulnerabilities, generated files and web application\n"},
+			{"      - run: make check\n", githubWebTools + "      - run: make check\n      - run: make web-build\n"},
+			{"      # Testcontainers uses", githubWebTools + `      # The feature suite runs the browser tests in the Chromium that Playwright pins.
+      - run: pnpm --dir web exec playwright install --with-deps --only-shell chromium
+      # Testcontainers uses`},
+			{"          path: coverage.out\n", `          path: coverage.out
+      # Playwright's traces and the log of the API, one directory per group of specs.
+      - if: failure()
+        uses: actions/upload-artifact@v6
         with:
-          node-version-file: web/.nvmrc
-      - run: npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
-      - run: pnpm --dir web install --frozen-lockfile
-      - run: make check
-`}},
-		".gitlab-ci.yml": {{"  script:\n    - make check\n", `  before_script:
-    # The types in web/ are checked with the Node.js and pnpm versions it pins.
+          name: browser-tests
+          path: web/test-results
+          if-no-files-found: ignore
+`},
+		},
+		".gitlab-ci.yml": {
+			{"files: [go.sum]", "files: [go.sum, web/pnpm-lock.yaml]"},
+			{"\n\ncheck:\n  stage: check\n  extends: .go-cache\n", `
+
+# The Node.js and pnpm versions that web/ pins, and its locked dependencies.
+.web:
+  variables:
+    pnpm_config_store_dir: $CI_PROJECT_DIR/.cache/pnpm
+  before_script:
     - node_version=$(cat web/.nvmrc)
     - node_arch=$(dpkg --print-architecture | sed s/amd64/x64/)
     - curl -fsSL "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-$node_arch.tar.gz" | tar -xz -C /usr/local --strip-components=1
     - npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
     - pnpm --dir web install --frozen-lockfile
-  script:
-    - make check
-`}},
+
+check:
+  stage: check
+  extends: [.go-cache, .web]
+`},
+			{"    - make check\n", "    - make check\n    - make web-build\n"},
+			{"extends: [.go-cache, .docker]", "extends: [.go-cache, .docker, .web]"},
+			{"    - make cover\n", `    # The feature suite runs the browser tests in the Chromium that Playwright pins.
+    - pnpm --dir web exec playwright install --with-deps --only-shell chromium
+    - make cover
+`},
+			{"    paths: [coverage.out]\n", `    # A failed run keeps Playwright's traces and the log of the API, one
+    # directory per group of specs.
+    when: always
+    paths: [coverage.out, web/test-results/]
+`},
+		},
 		"buf.yaml":      {{"excludes: [third_party]", "excludes: [third_party, web]"}},
 		".air.toml":     {{`"migrations"]`, `"migrations", "web"]`}},
 		".dockerignore": {{"coverage.out\n", "coverage.out\nweb/\n"}},
 		"README.md": {
 			{"\ntype=api ", "\ntype=fullstack "},
 			{"with expectations written by hand.\n", "with expectations written by hand.\n\n`make generate` and `make generate-check` also cover the web application's\nAPI types, which takes Node.js and pnpm; see [Web application](#web-application).\n"},
+			{"| `make build` | Build every command into `bin/` |\n", "| `make build` | Build every command into `bin/` |\n" +
+				"| `make web-check` | Check the format, lint rules and types of the web application |\n" +
+				"| `make web-build` | Build the web application into `web/.output/public` |\n"},
+			{"vulnerability and generation checks", "vulnerability, generation and web checks"},
 			{"Mailpit containers for the tests.\n", "Mailpit containers for the tests.\nThe browser tests also need the tools that [Browser tests](#browser-tests) lists.\n"},
 		},
 	}
@@ -209,7 +276,7 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 			},
 		},
 	}
-	webScripts := []string{"scripts/web-tools.sh", "scripts/web-types.sh"}
+	webScripts := []string{"scripts/web-tests-plugin.mjs", "scripts/web-tests.oxlintrc.json", "scripts/web-tools.sh", "scripts/web-types.sh"}
 	installer := support.BuildInstaller(t)
 	for i, c := range pairwise(appCombos()) {
 		devEnv, ci := devEnvs[i%len(devEnvs)], cis[i%len(cis)]
@@ -223,7 +290,7 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 				return files
 			}
 			api, full := render("api"), render("fullstack")
-			// The types are checked last: only that step needs Node.js.
+			// generate-check looks at the types last: only that step needs Node.js.
 			lastCheck := "\tsh scripts/check-proto.sh \"$$tmp\"\n"
 			if c.pairing.orm == "sqlc" {
 				lastCheck = "\t@sh scripts/check-sqlc.sh '$(SQLC)'\n"
@@ -302,7 +369,7 @@ func linkTools(t *testing.T) string {
 
 // The API is created, checked and built without Node.js for both project
 // types, beside installed web dependencies that hold broken Go and Protobuf
-// files. Only the check of the web client's types asks for Node.js.
+// files. Only the checks that also cover the web application ask for Node.js.
 func TestBackendWithoutNode(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the Make targets need a Unix shell")
@@ -337,7 +404,10 @@ func TestBackendWithoutNode(t *testing.T) {
 					}
 				}
 			}
-			targets := []string{"fmt-check", "tests-check", "vet"}
+			targets := []string{"fmt-check", "vet"}
+			if projectType == "api" {
+				targets = append(targets, "tests-check")
+			}
 			if !testing.Short() {
 				// These download pinned tools or compile everything again.
 				targets = append(targets, "imports-check", "lint", "proto-lint", "build")
@@ -346,12 +416,20 @@ func TestBackendWithoutNode(t *testing.T) {
 				}
 			}
 			run("make", append([]string{"-C", dir}, targets...)...)
-			if projectType == "fullstack" && !testing.Short() {
-				cmd := exec.Command("make", "generate-check")
+			if projectType == "api" {
+				return
+			}
+			// These cover the Go code first and then ask for Node.js.
+			checks := []string{"tests-check"}
+			if !testing.Short() {
+				checks = append(checks, "generate-check")
+			}
+			for _, check := range checks {
+				cmd := exec.Command("make", check)
 				cmd.Dir, cmd.Env = dir, env
 				out, err := cmd.CombinedOutput()
 				if err == nil || !strings.Contains(string(out), "need Node.js") || strings.Contains(string(out), "Out of sync") {
-					t.Errorf("generate-check without Node.js: %v %s", err, out)
+					t.Errorf("%s without Node.js: %v %s", check, err, out)
 				}
 			}
 		})
@@ -391,7 +469,7 @@ func TestGeneratedWebTypes(t *testing.T) {
 	}
 	requireWebTools(t)
 	dir := filepath.Join(t.TempDir(), "shop")
-	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
+	create(t, support.BuildInstaller(t), dir, "--type", "fullstack", "--unit-tests")
 	run := func(wantSuccess bool, name string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command(name, args...)
@@ -471,6 +549,7 @@ func TestGeneratedWebTypes(t *testing.T) {
 	if out := run(false, "make", "generate-check"); !strings.Contains(out, "Out of sync: "+types) || strings.Contains(out, "Out of sync: "+document) {
 		t.Errorf("generate-check does not report the types alone as stale: %s", out)
 	}
+	run(true, "make", "test-unit") // unit tests cannot stand in for the check
 	run(true, "make", "generate")
 	if !strings.Contains(projectFile(t, dir, types), "region?: string") {
 		t.Error("make generate left the new field out of the types")
@@ -490,9 +569,8 @@ func TestGeneratedWebTypes(t *testing.T) {
 	}
 }
 
-// Without the pinned tools, the web types and the browser tests name the
-// missing one and the command that provides it. Nothing is installed on the
-// way.
+// Without the pinned tools, everything that needs them names the missing one
+// and the command that provides it. Nothing is installed on the way.
 func TestMissingWebToolsAreNamed(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the Make targets need a Unix shell")
@@ -520,10 +598,11 @@ func TestMissingWebToolsAreNamed(t *testing.T) {
 				}
 			}
 			for _, args := range [][]string{
-				{"scripts/web-types.sh", "generate"}, {"scripts/web-types.sh", "check"},
-				{"scripts/web-tools.sh", "The browser tests", "chromium"},
+				{"sh", "scripts/web-types.sh", "generate"}, {"sh", "scripts/web-types.sh", "check"},
+				{"sh", "scripts/web-tools.sh", "The browser tests", "chromium"},
+				{"make", "tests-check"}, {"make", "web-check"}, {"make", "web-build"},
 			} {
-				cmd := exec.Command("sh", args...)
+				cmd := exec.Command(args[0], args[1:]...)
 				cmd.Dir, cmd.Env = dir, append(os.Environ(), "PATH="+bin)
 				out, err := cmd.CombinedOutput()
 				if err == nil || !strings.Contains(string(out), tc.want) {
@@ -599,7 +678,9 @@ esac`,
 }
 
 // The generated web package installs from its lockfile, passes its checks and
-// builds to static files, with the Node.js and pnpm versions it pins.
+// builds to static files, with the Node.js and pnpm versions it pins. The root
+// commands that verify it reject formatting, lint and type errors, and browser
+// tests that cannot fail.
 func TestWebPackageBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("downloads the web dependencies")
@@ -609,14 +690,19 @@ func TestWebPackageBuilds(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
 	web := filepath.Join(dir, "web")
-	for _, args := range [][]string{{"install", "--frozen-lockfile"}, {"check"}, {"build"}} {
-		cmd := exec.Command("pnpm", args...)
-		cmd.Dir = web
+	run := func(wantSuccess bool, name string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "CI=true", "NUXT_TELEMETRY_DISABLED=1")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("pnpm %v: %v %s", args, err, out)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != wantSuccess {
+			t.Fatalf("%s %v: %v %s", name, args, err, out)
 		}
+		return string(out)
 	}
+	run(true, "pnpm", "--dir", "web", "install", "--frozen-lockfile")
+	run(true, "make", "tests-check", "web-check", "web-build")
 	// Static hosts answer deep links with this page.
 	if page := projectFile(t, web, ".output/public/200.html"); !strings.Contains(page, "/_nuxt/") {
 		t.Errorf("200.html loads no application: %s", page)
@@ -625,6 +711,38 @@ func TestWebPackageBuilds(t *testing.T) {
 		if projectFile(t, web, name) != want {
 			t.Errorf("installing, checking and building changed web/%s", name)
 		}
+	}
+	// make check would also run the Go tools, so read its steps. make runs
+	// those of generate-check even then, because they call make.
+	if out := run(true, "make", "--dry-run", "--assume-old=generate-check", "check"); !strings.Contains(out, "pnpm --dir web check\n") {
+		t.Errorf("make check skips the web checks: %s", out)
+	}
+
+	for _, broken := range []struct{ name, source, reported string }{
+		{"format", "export const answer   = 42;\n", "utils/broken.ts"},
+		{"lint", "export const answer: any = JSON.parse(\"42\");\n", "no-explicit-any"},
+		{"types", "export const answer: number = \"42\";\n", "TS2322"},
+	} {
+		file := filepath.Join(web, "app/utils/broken.ts")
+		if err := os.WriteFile(file, []byte(broken.source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out := run(false, "make", "web-check"); !strings.Contains(out, broken.reported) {
+			t.Errorf("%s: make web-check does not report %q: %s", broken.name, broken.reported, out)
+		}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	independent := t.TempDir()
+	copyFixture(t, "independent.ts.txt", filepath.Join(independent, "independent.spec.ts"))
+	run(true, "make", "tests-check", "WEB_TESTS="+independent)
+	run(false, "make", "tests-check", "WEB_TESTS="+t.TempDir())
+	want := copyFixture(t, "tautologies.ts.txt", filepath.Join(web, "tests/tautologies.spec.ts"))
+	out := run(false, "make", "tests-check")
+	if got := reportedLines(t, out); !slices.Equal(got, want) || !strings.Contains(out, "web/tests/tautologies.spec.ts:5:") {
+		t.Errorf("reported lines %v of web/tests/tautologies.spec.ts, want %v: %s", got, want, out)
 	}
 }
 

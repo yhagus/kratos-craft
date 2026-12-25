@@ -133,10 +133,12 @@ local in the package it joins.
 ## Web application
 
 API only adds no layer. `_type/fullstack` supplies the web package, its
-README section, the feature package `tests/browser` and
-`scripts/web-types.sh`, the last step of `make generate` and
-`make generate-check`. Both use `scripts/web-tools.sh`, the one place that
-checks the tools of `web/` and says how to install them. `.Fullstack` tells
+README section, the feature package `tests/browser`, the tautology rule for
+its specs and `scripts/web-types.sh`, the last step of `make generate` and
+`make generate-check`. `make web-check` and `make web-build` run the package's
+own checks and build. Everything that needs the tools of `web/` calls
+`scripts/web-tools.sh` first, the one place that checks them and says how to
+install them. `.Fullstack` tells
 templates that the layer is there. Both types
 must ship the same backend: list any other difference, with its reason, in
 `TestProjectTypesShareTheBackend`.
@@ -179,15 +181,16 @@ inputs and in `_base/tests/migration/contract_test.go`.
 `_base/Makefile.tmpl` pins goimports, golangci-lint and govulncheck and
 defines the checks every project shares; `make check` and `make ci` group
 them. `_ci/github` and `_ci/gitlab` ship a pipeline that only runs those
-Make targets, after installing the web tools `make check` needs in a Fullstack
-project, plus the README `ci` section; `_ci/none` ships the section
+Make targets, after installing the pinned web tools, Chromium included, in a
+Fullstack project, plus the README `ci` section, which has to be true for both
+project types; `_ci/none` ships the section
 alone. Keep checks in the Makefile so `make ci` reproduces any pipeline,
 and keep the pipelines' Go version (`1.26.x`, `golang:1.26`) on the minor
 version of `_base/go.mod.tmpl`. Templates pass `make lint` (`_base/.golangci.yml`)
 and `make imports-check`, which keeps the project's own imports in a
 last group: write `example.com/starter` imports after third-party ones.
-`tests/installer/pipeline_test.go` checks that every `make` step a pipeline
-runs exists.
+`TestPipelinesRunMakeCI` checks that either pipeline runs exactly the parts of
+`make ci`, so add a step to both and to `ci`.
 
 `make tests-check` runs `_base/scripts/check-tests.go`, which rejects
 tautological assertions using only the standard library. This repository's
@@ -195,8 +198,13 @@ tautological assertions using only the standard library. This repository's
 a rule there with a line in
 `tests/installer/testdata/integrity/tautologies.go.txt`, and a legitimate
 look-alike in `independent.go.txt`. Report only what the source alone proves:
-a false positive costs more than a miss. Checks for browser tests belong in
-the same generated target.
+a false positive costs more than a miss.
+
+In a Fullstack project the target then runs the pinned Oxlint over `web/tests`
+with `_type/fullstack/scripts/web-tests.oxlintrc.json`, whose rule lives in
+`web-tests-plugin.mjs` beside it. Its fixtures are `tautologies.ts.txt` and
+`independent.ts.txt`. `TestWebPackageBuilds` runs them and skips without the
+pinned Node.js and pnpm.
 
 ## Test suites
 
@@ -210,12 +218,12 @@ expected values from the rule rather than the code. No other layer may add a
 `_base/Makefile.tmpl` lists the enabled suites in `SUITES`; `make test` runs
 `test-<suite>` for each. `_base/scripts/test-packages.sh` selects a suite's Go
 packages by location and fails when there are none, which also stops
-`test-race` and `cover`. Those two run `./...`, so a suite in another language
-belongs in `test-feature` and needs its own step in `ci` and the pipelines.
+`test-race` and `cover`. Those two run `./...`, so start a suite in another
+language from a Go package in `tests/`, as the browser tests do. Then every
+command includes it.
 
-`_type/fullstack/tests/browser` is a Go package that runs the Playwright specs
-of `web/tests`, so each of those commands includes it without a step of its
-own. It starts the database through `tests/support` and works for every `_db`
+`_type/fullstack/tests/browser` runs the Playwright specs of `web/tests`. It
+starts the database through `tests/support` and works for every `_db`
 layer unchanged. Its `groups` pair specs with API settings: add one for specs
 that need other settings. `TestBrowserSuite` runs it in a generated project and
 skips without the pinned Node.js and pnpm.
