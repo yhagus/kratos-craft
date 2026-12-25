@@ -8,6 +8,8 @@ import (
 )
 
 type Settings struct {
+	// Type is the project type: the API alone, or with a web application.
+	Type                                            string
 	Transport, DB, ORM, Pattern, Layout, DevEnv, CI string
 	// UnitTests adds supplementary unit tests to the mandatory feature suite.
 	UnitTests                                     bool
@@ -15,7 +17,7 @@ type Settings struct {
 }
 
 func Defaults() Settings {
-	return Settings{Transport: "both", DB: "postgres", ORM: "gorm", Pattern: "standard", Layout: "layer", DevEnv: "local", CI: "github"}
+	return Settings{Type: "api", Transport: "both", DB: "postgres", ORM: "gorm", Pattern: "standard", Layout: "layer", DevEnv: "local", CI: "github"}
 }
 
 // Choice is a selectable value with the label the wizard shows for it.
@@ -31,6 +33,15 @@ func values[T comparable](choices []Choice[T]) []T {
 	}
 	return vs
 }
+
+// TypeChoices lists the selectable project types, the default first: the API
+// alone, or the same API with a separate web application in web/.
+func TypeChoices() []Choice[string] {
+	return []Choice[string]{{"api", "API only"}, {"fullstack", "Fullstack"}}
+}
+
+// Types lists the values of TypeChoices.
+func Types() []string { return values(TypeChoices()) }
 
 // TransportChoices lists the selectable transports, the default first: HTTP
 // with gRPC, or HTTP alone.
@@ -148,6 +159,9 @@ func CompatiblePairings(db, orm string) []Choice[Pairing] {
 // Goose migrations of the other relational ones.
 func (s Settings) Relational() bool { return s.DB != "mongodb" }
 
+// Fullstack reports whether the project includes the web application.
+func (s Settings) Fullstack() bool { return s.Type == "fullstack" }
+
 // DatabaseChoices lists the selectable databases, the default first, each
 // paired with orm or, when orm is empty, with its default data access option.
 // Databases that orm cannot reach are left out. An empty db accepts any.
@@ -183,6 +197,7 @@ func (s Settings) selections() []selection {
 		}
 	}
 	return []selection{
+		{"type", s.Type, Types()},
 		{"transport", s.Transport, Transports()},
 		{"db", s.DB, dbs},
 		{"orm", s.ORM, orms},

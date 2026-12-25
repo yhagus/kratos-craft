@@ -1,0 +1,28 @@
+isolated: [web]
+sections:
+  web: |
+    ## Web application
+
+    `web/` holds a client-rendered Nuxt application with its own
+    dependencies, checks and build. It needs the Node.js and pnpm versions
+    that `web/package.json` requires under `engines`. The API, its Make
+    targets, pipeline and production image need neither and leave `web/` out.
+
+    With the API running, start the web application in another terminal and
+    open http://localhost:3000:
+
+    ```sh
+    cd web
+    pnpm install --frozen-lockfile
+    pnpm dev
+    ```
+
+    `make check` and `make ci` cover the API only. Run `pnpm check` and
+    `pnpm build` in `web/` before you push a change there. `web/README.md`
+    explains how to install pnpm, configure the application, add components
+    and deploy the static build. When you deploy it, set `WEB_APP_URL` and
+    `CORS_ORIGINS` of the API to its origin.
+
+    `web/package.json` and `web/pnpm-lock.yaml` pin every dependency, and
+    nothing upgrades them for you. To upgrade, change a version, run
+    `pnpm install`, then the check and the build, and commit both files.

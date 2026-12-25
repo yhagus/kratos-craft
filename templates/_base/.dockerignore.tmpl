@@ -7,3 +7,5 @@ Dockerfile*
 compose*.yaml
 bin/
 coverage.out
+{{range .Isolated}}{{.}}/
+{{end}}

@@ -23,10 +23,12 @@ import (
 
 // The choices the installer offers, the defaults first. They are written out
 // here rather than read from the installer, and TestOfferedChoices compares
-// the two: 40 application combos, 240 renders.
+// the two: 40 application combos, 240 renders. Project types stay out of that
+// matrix; fullstack_test.go covers them.
 var (
-	transports = []string{"both", "http"}
-	pairings   = []pairing{
+	projectTypes = []string{"api", "fullstack"}
+	transports   = []string{"both", "http"}
+	pairings     = []pairing{
 		{"postgres", "gorm"}, {"mysql", "gorm"}, {"postgres", "sqlc"}, {"mysql", "sqlc"}, {"mongodb", "mongo-driver"},
 	}
 	patterns = []string{"standard", "cqrs"}
@@ -150,7 +152,7 @@ func TestOfferedChoices(t *testing.T) {
 		}
 	}
 	for flag, want := range map[string][]string{
-		"--transport": transports, "--db": dbs, "--orm": orms, "--pattern": patterns,
+		"--type": projectTypes, "--transport": transports, "--db": dbs, "--orm": orms, "--pattern": patterns,
 		"--layout": layouts, "--dev-env": devEnvs, "--ci": cis,
 	} {
 		out, err := plan(flag, "unknown")
