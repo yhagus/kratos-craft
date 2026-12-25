@@ -53,13 +53,14 @@ matrix:
 		go test -count=1 -timeout 6h -v -run '^TestApplicationMatrix$$' ./tests/installer
 
 # Generates $(PLAYGROUND)/$(NAME) from the working tree, replacing an earlier
-# one. TYPE, TRANSPORT, DB, ORM, PATTERN, LAYOUT, DEV_ENV, CI and UNIT_TESTS
-# override the installer's defaults (a lone DB selects its default data access
-# option), for example: make playground TYPE=fullstack DB=mysql LAYOUT=feature
+# one. TYPE, TRANSPORT, DB, ORM, PATTERN, LAYOUT, DEV_ENV, CI, UNIT_TESTS and
+# GUIDE override the installer's defaults (a lone DB selects its default data
+# access option), for example: make playground TYPE=fullstack DB=mysql LAYOUT=feature
 playground:
 	rm -rf "$(PLAYGROUND)/$(NAME)"
 	go run ./cmd/kratos-craft "$(PLAYGROUND)/$(NAME)" --yes --no-git \
 		$(call answer,type,TYPE) $(call answer,transport,TRANSPORT) $(call answer,db,DB) \
 		$(call answer,orm,ORM) $(call answer,pattern,PATTERN) \
 		$(call answer,layout,LAYOUT) $(call answer,dev-env,DEV_ENV) \
-		$(call answer,ci,CI) $(call answer,unit-tests,UNIT_TESTS)
+		$(call answer,ci,CI) $(call answer,unit-tests,UNIT_TESTS) \
+		$(call answer,guide,GUIDE)
