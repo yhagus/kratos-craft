@@ -32,7 +32,7 @@ Use `make playground` for local inspection in the ignored `.playground/` directo
 
 ## Project setup implementation
 
-The [approved design](project-setup.md) extends the existing installer. The following order keeps each change independently verifiable. Expose a choice in the wizard, flags and presets together once its files and setup steps work.
+The [project setup design](project-setup.md) extended the installer in the following order, which kept each change independently verifiable. The acceptance checks still apply. Expose a choice in the wizard, flags and presets together once its files and setup steps work.
 
 | Work | Acceptance check |
 | --- | --- |
@@ -54,7 +54,26 @@ Generated projects expose `make test`, `make test-feature` and, with `--unit-tes
 
 Exercise email verification and CSRF as runtime settings. Smoke-test production images and containerized development for each of the five persistence pairings.
 
-`go test ./...` renders all 240 combinations and checks that the pairwise subset covers every pair of application choices. `make matrix` runs the application matrix in Docker: generate, build, `make generate-check`, and the generated feature suites with coverage, failing when an operation is never reached over a selected transport. `MATRIX=pairwise` runs the subset that `.github/workflows/ci.yml` runs on pull requests and pushes to main. `MATRIX=full` runs all 40 combos with cold builds, as `.github/workflows/release-gate.yml` does before a release. `SHARD=index/count` splits either run.
+Pull requests and pushes to main run two jobs without Docker (`.github/workflows/ci.yml`):
+
+- `make check` runs the fast installer tests. They render and vet the pairwise subset of the backend combos, which covers every pair of application choices, and the [representative optional combinations](../tests/installer/optional_test.go).
+- `make test-web` installs the web package with the Node.js and pnpm versions it pins, checks and builds it, and regenerates its API types. No other pull request check compiles or lints the web sources, and this one takes about a minute once its downloads are cached. The browser journeys need Docker and several minutes, so they wait for the release gate.
+
+Before a release, `.github/workflows/release-gate.yml` runs every test of the installer in parallel jobs. Each job runs Make targets that also work locally:
+
+| Target | Covers |
+| --- | --- |
+| `make matrix MATRIX=full SHARD=0/10` | The feature suites of all 40 backend combos, in ten shards, with cold builds |
+| `make test-gate` | All 240 renders and every test that no other target names |
+| `make test-web` | The web package and its generated types |
+| `make test-browser` | The browser journeys of a generated project, and that a broken journey fails its feature suite |
+| `make test-options SHARD=0/2` | `make ci` or the pipeline's commands in projects with Fullstack, unit tests and Project Guide together, on two contrasting backends |
+| `make test-smoke SMOKE=TestProductionImage` | Production images for each persistence pairing; also `TestContainerDevelopment`, `TestContainerFullstack` and `TestLocalDevelopment` for starting both development modes |
+| `make test-archives` | The release archives and the shell installer |
+
+These targets set `KRATOS_CRAFT_GATE`. A test that would be skipped because Node.js, pnpm or a free port is missing then fails, so a release never passes without it. `TestReleaseGateRunsEveryTest` fails when no job selects a test. A new test runs in `make test-gate` unless the Makefile gives it another target.
+
+`make matrix` runs the application matrix in Docker: generate, build, `make generate-check`, and the generated feature suites with coverage, failing when an operation is never reached over a selected transport. `MATRIX=pairwise` is a smaller local run. `SHARD=index/count` splits either.
 
 ## Releases
 
@@ -62,6 +81,6 @@ Offer GitHub Actions, GitLab CI/CD or no generated pipeline. Infer the provider 
 
 Version the installer and templates together. Use major releases for breaking CLI or contract changes, minor releases for compatible features and patch releases for compatible fixes and dependency updates. Record the installer version in each generated README.
 
-Before each release, run `scripts/check-node.sh`. It compares the Node.js version pinned in `templates/_type/fullstack/web` with the latest LTS patch on nodejs.org and fails when a newer one exists. Then update the web package as [Embedded layers](../templates/README.md#web-application) describes and, with the pinned Node.js and pnpm on `PATH`, run `go test -count=1 -v -run '^(TestWebPackageBuilds|TestGeneratedWebTypes|TestLocalDevelopment)$' ./tests/installer`. The first two tests, and the part of the third that starts both applications on ports 8000 and 3000, skip when those exact versions are missing or a port is taken, so check that they ran. The script is a manual step because it needs the network; `make check` and project generation do not.
+Before each release, run `scripts/check-node.sh`. It compares the Node.js version pinned in `templates/_type/fullstack/web` with the latest LTS patch on nodejs.org and fails when a newer one exists. Then update the web package as [Embedded layers](../templates/README.md#web-application) describes and, with the pinned Node.js and pnpm on `PATH`, run `make test-web test-browser` and `make test-smoke SMOKE=TestLocalDevelopment`. They fail when those exact versions are missing. The last one also needs ports 8000 and 3000. The script is a manual step because it needs the network; `make check` and project generation do not.
 
-Release by adding the version's section to `CHANGELOG.md` and pushing tag `vX.Y.Z`. `.github/workflows/release.yml` checks the notes, runs `release-gate.yml` and the installer scenarios, builds the checksummed archives with `scripts/release.sh`, renders a project offline from the Linux archive and creates the GitHub release with that section as its notes. `tests/installer/release_test.go` builds the same archives, installs through `install.sh` from a local server, rejects a tampered archive and installs a tagged version with `go install` from a local module proxy.
+Release by adding the version's section to `CHANGELOG.md` and pushing tag `vX.Y.Z`. `.github/workflows/release.yml` checks the notes, waits for every job of `release-gate.yml`, builds the checksummed archives with `scripts/release.sh`, tests them, renders an API only and a Fullstack project offline from the Linux archive and creates the GitHub release with that section as its notes. `tests/installer/release_test.go` builds the same archives, compares the packaged web application with the sources in Git, installs through `install.sh` from a local server, rejects a tampered archive and installs a tagged version with `go install` from a local module proxy.

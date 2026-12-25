@@ -1,10 +1,10 @@
 # Generated project conventions
 
-These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages and testing options.
+These conventions apply to every Go backend. The [project setup design](project-setup.md) records the decisions behind the web application and the testing options.
 
 Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. The root commands link them, with the Node.js and pnpm versions `web/` pins: `make generate` and `make generate-check` cover the types generated from the API, the feature suite runs the [browser tests](#browser-tests), and `make check` and `make ci` include the [checks and build](#pipelines) of `web/`.
 
-The web application has a sign-in page at `/login` and a protected `/dashboard` with the user's own profile and sign-out. It keeps the access token in memory only and ignores the refresh token in the response body, since the API also sets it as an HttpOnly, `SameSite=Strict` cookie. Deploy both on the same site, as [ADR 0023](adr/0023-use-same-site-browser-sessions.md) requires.
+The web application has pages to register, verify an email address, sign in and recover a password (`/register`, `/verify-email`, `/login`, `/forgot-password`, `/reset-password`) and a protected `/dashboard` with the user's own profile and sign-out. It keeps the access token in memory only and ignores the refresh token in the response body, since the API also sets it as an HttpOnly, `SameSite=Strict` cookie. Deploy both on the same site, as [ADR 0023](adr/0023-use-same-site-browser-sessions.md) requires.
 
 Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, and needs nothing but Claude Code. A Fullstack project's `AGENTS.md` also covers the web application's conventions, commands and typed API client, while the agent stays out of `web/`.
 

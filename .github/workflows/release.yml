@@ -48,6 +48,10 @@ jobs:
           # no network.
           sudo unshare --net sudo -u "$USER" ./kratos-craft app --yes --no-install --no-git
           grep -F "kratos-craft version ${GITHUB_REF_NAME#v} " app/README.md
+          sudo unshare --net sudo -u "$USER" ./kratos-craft shop --yes --no-install --no-git \
+            --type fullstack --unit-tests --guide claude-code
+          test -s shop/web/pnpm-lock.yaml
+          test -s shop/web/.nvmrc
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

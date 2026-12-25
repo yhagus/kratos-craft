@@ -1,3 +1,6 @@
+# Quick feedback on pull requests and pushes to main, without Docker. make
+# check renders and vets the pairwise subset of the application combos. The
+# feature suites of the combos run before a release, in release-gate.yml.
 name: CI
 
 on:
@@ -25,3 +28,17 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make check
+
+  # The browser journeys need Docker and take far longer, so they wait for the
+  # release gate, like the feature suites of the application matrix.
+  web:
+    name: Web package and generated types
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/web-tools
+      - run: make test-web

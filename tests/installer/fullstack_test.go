@@ -446,15 +446,30 @@ func webTools(t *testing.T) (node, pnpm string) {
 	return strings.TrimSpace(projectFile(t, webSource, ".nvmrc")), match[1]
 }
 
-// requireWebTools skips the test unless the pinned Node.js and pnpm are on
-// PATH.
+// gateEnv is set by the Make targets of the release gate. It turns a missing
+// tool or a taken port from a reason to skip a test into a failure.
+const gateEnv = "KRATOS_CRAFT_GATE"
+
+// unavailable ends a test that this machine cannot run. It skips the test,
+// but fails it in the release gate, where a skipped test would approve a
+// release that nobody tested.
+func unavailable(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv(gateEnv) != "" {
+		t.Fatalf(format, args...)
+	}
+	t.Skipf(format, args...)
+}
+
+// requireWebTools ends the test as unavailable unless the pinned Node.js and
+// pnpm are on PATH.
 func requireWebTools(t *testing.T) {
 	t.Helper()
 	node, pnpm := webTools(t)
-	for tool, want := range map[string]string{"node": "v" + node, "pnpm": pnpm} {
-		out, err := exec.Command(tool, "--version").Output()
-		if got := strings.TrimSpace(string(out)); err != nil || got != want {
-			t.Skipf("needs %s %s on PATH to check the web package, found %q (%v)", tool, want, got, err)
+	for _, tool := range []struct{ name, version string }{{"node", "v" + node}, {"pnpm", pnpm}} {
+		out, err := exec.Command(tool.name, "--version").Output()
+		if got := strings.TrimSpace(string(out)); err != nil || got != tool.version {
+			unavailable(t, "needs %s %s on PATH to check the web package, found %q (%v)", tool.name, tool.version, got, err)
 		}
 	}
 }

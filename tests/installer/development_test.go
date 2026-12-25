@@ -240,17 +240,11 @@ func TestLocalDevelopment(t *testing.T) {
 	})
 
 	t.Run("default ports", func(t *testing.T) {
-		node, pnpm := webPins(t)
-		for tool, want := range map[string]string{"node": "v" + node, "pnpm": pnpm} {
-			out, err := exec.Command(tool, "--version").Output()
-			if got := strings.TrimSpace(string(out)); err != nil || got != want {
-				t.Skipf("needs %s %s on PATH, found %q (%v)", tool, want, got, err)
-			}
-		}
+		requireWebTools(t)
 		const api, web = "http://localhost:8000/readyz", "http://localhost:3000/"
 		for _, target := range []string{api, web} {
 			if _, status := get(target); status != 0 {
-				t.Skipf("another program answers at %s", target)
+				unavailable(t, "another program answers at %s", target)
 			}
 		}
 		command("pnpm", "--dir", "web", "install", "--frozen-lockfile")

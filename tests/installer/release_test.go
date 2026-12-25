@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -227,6 +228,36 @@ func TestRelease(t *testing.T) {
 		}
 		if !strings.Contains(string(readme), "kratos-craft version "+version+" ") {
 			t.Errorf("README.md lacks installer version %s:\n%.300s", version, readme)
+		}
+
+		// A project with every option is complete without network access, Git,
+		// Node.js or anything else on PATH: the web package has each file that
+		// Git keeps, dotfiles and licenses included, and nothing that a
+		// developer's install or build left beside them.
+		shop := filepath.Join(dir, "shop")
+		create(t, filepath.Join(bin, "kratos-craft"), shop, "--type", "fullstack", "--unit-tests", "--guide", "claude-code")
+		listed, err := exec.Command("git", "-C", webSource, "ls-files", "--cached", "--others", "--exclude-standard").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources := strings.Fields(string(listed))
+		slices.Sort(sources)
+		web := snapshot(t, filepath.Join(shop, "web"))
+		if got := slices.Sorted(maps.Keys(web)); !slices.Equal(got, sources) {
+			t.Errorf("the archive holds the web files %q, want %q", got, sources)
+		}
+		for _, name := range sources {
+			if web[name] != projectFile(t, webSource, name) {
+				t.Errorf("the archive changes web/%s", name)
+			}
+		}
+		for name, want := range map[string]string{
+			"LICENSE": "MIT License", "web/app/components/ui/LICENSE": "MIT License", "web/.gitignore": "node_modules/", "web/pnpm-lock.yaml": "lockfileVersion:",
+			"CLAUDE.md": "@AGENTS.md\n", "internal/biz/role_test.go": "package biz",
+		} {
+			if !strings.Contains(projectFile(t, shop, name), want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
 		}
 	})
 

@@ -170,7 +170,7 @@ func TestContainerFullstack(t *testing.T) {
 		const api, web = "http://localhost:8000/readyz", "http://localhost:3000/"
 		for _, target := range []string{api, web} {
 			if _, status := get(target); status != 0 {
-				t.Skipf("another program answers at %s", target)
+				unavailable(t, "another program answers at %s", target)
 			}
 		}
 		s.publish(t, map[string]string{"app": "127.0.0.1:8000:8000", "web": "127.0.0.1:3000:3000"})

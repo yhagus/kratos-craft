@@ -1,6 +1,6 @@
 # kratos-craft v1
 
-This document describes the v1 API baseline. The [project setup design](project-setup.md) records the agreed extensions to the wizard and generated projects.
+This document describes the v1 API baseline. The [project setup design](project-setup.md) records the later additions: the Fullstack project type, unit tests, the Project Guide and the migration command.
 
 A developer runs one Go executable to create a standalone Kratos v3 backend with authentication, users, roles, permissions, sessions and queued email. Existing create-nest-kit clients retain their HTTP integration. The developer owns the resulting source. The installer has no runtime role.
 
