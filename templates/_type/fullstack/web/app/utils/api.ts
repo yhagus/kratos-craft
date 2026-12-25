@@ -31,9 +31,12 @@ function isErrorResponse(body: unknown): body is ErrorResponse {
   return typeof body === "object" && body !== null && "errorCode" in body && "message" in body;
 }
 
-/** Sends the refresh cookie with every request. Middleware added with `use()` can do the rest. */
-export function createApiClient(baseUrl: string): ApiClient {
-  return createClient<paths>({ baseUrl, credentials: "include" });
+/** Sends the refresh cookie with every request. `customFetch` can do the rest. */
+export function createApiClient(
+  baseUrl: string,
+  customFetch?: (request: Request) => Promise<Response>,
+): ApiClient {
+  return createClient<paths>({ baseUrl, credentials: "include", fetch: customFetch });
 }
 
 type SuccessfulResult = { data: unknown; error?: never; response: Response };

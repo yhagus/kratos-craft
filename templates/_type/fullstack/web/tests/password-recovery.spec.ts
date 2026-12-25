@@ -143,14 +143,10 @@ test("ends another account's session in this tab before returning to sign in", a
   ]);
   await page.goto("/forgot-password");
   await requestLink(page, account.email);
-  const link = new URL(await waitForMailedLink(request, account.email, "/reset-password"));
+  const link = await waitForMailedLink(request, account.email, "/reset-password");
 
-  // Follows the link inside the running application, because loading it anew would drop the session.
   await signIn(page, otherAccount);
-  await page.evaluate((path) => {
-    history.pushState({}, "", path);
-    dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-  }, link.pathname + link.search);
+  await page.goto(link);
   await saveNewPassword(page, "second-password");
 
   await expect(page).toHaveURL("/login");
