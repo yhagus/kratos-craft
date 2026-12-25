@@ -237,10 +237,6 @@ function send(request: Request, accessToken: string): Promise<Response> {
   return fetch(request);
 }
 
-function isRefusal(error: unknown, errorCode: ApiErrorCode): boolean {
-  return error instanceof ApiError && error.errorCode === errorCode;
-}
-
 function rejectAfter(milliseconds: number): Promise<never> {
   return new Promise((_, reject) => {
     setTimeout(() => reject(new Error("The API did not answer in time.")), milliseconds);

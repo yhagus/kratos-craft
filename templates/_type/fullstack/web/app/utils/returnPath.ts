@@ -1,7 +1,7 @@
 const DEFAULT_PATH = "/dashboard";
 
 /** The sign-in page, set to continue at `returnPath` afterwards. */
-export function signInLocation(returnPath: string) {
+export function signInLocation(returnPath: string): { path: string; query: { redirect: string } } {
   return { path: "/login", query: { redirect: returnPath } };
 }
 

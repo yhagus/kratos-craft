@@ -11,8 +11,7 @@ export function describeApiError(error: unknown): string {
 
 /** The names of the fields the API rejected. Its messages vary, so pages supply their own. */
 export function rejectedFields(error: unknown): string[] {
-  const isRejection = error instanceof ApiError && error.errorCode === "VALIDATION_FAILED";
-  return isRejection ? error.details.map((detail) => detail.field) : [];
+  return isRefusal(error, "VALIDATION_FAILED") ? error.details.map((detail) => detail.field) : [];
 }
 
 /** The message for an `email` field, or `undefined` when the API did not reject its format. */

@@ -37,7 +37,7 @@ const nameError = computed(() =>
   rejectedFields(error.value).includes("name") ? "Enter your name." : undefined,
 );
 const emailError = computed(() =>
-  isEmailTaken(error.value)
+  isRefusal(error.value, "USER_EMAIL_TAKEN")
     ? "An account with this email address already exists. Sign in, or enter another address."
     : describeEmailRejection(error.value),
 );
@@ -57,10 +57,6 @@ useHead({ title });
 
 // The form that had the focus is gone, so continue from the top of what replaced it.
 watch(isCreated, () => heading.value?.focus(), { flush: "post" });
-
-function isEmailTaken(failure: unknown): boolean {
-  return failure instanceof ApiError && failure.errorCode === "USER_EMAIL_TAKEN";
-}
 </script>
 
 <template>
