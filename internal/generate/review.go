@@ -21,7 +21,7 @@ func Review(w io.Writer, p options.Project, files map[string][]byte) {
 			fmt.Fprintln(w, "  run", step)
 		}
 	}
-	if p.DevEnv == "docker" {
+	if project.SetsUpContainers(p.Settings) {
 		fmt.Fprintln(w, " ", project.ContainerSetup)
 	}
 	if !p.NoGit {

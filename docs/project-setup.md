@@ -51,7 +51,7 @@ Publish complete source before installing dependencies. If a local prerequisite 
 
 | Selection | Dependency setup |
 | --- | --- |
-| API only | Use the existing Go workflow, which needs no host setup with Docker development. Skip all JavaScript tooling. |
+| API only | Use the existing Go workflow. Skip all JavaScript tooling. |
 | Fullstack, local development | Set up Go dependencies at the root and install web dependencies from the pinned lockfile in `web/`. Report the required Node.js and pnpm versions when either is missing. |
 | Fullstack, Docker development | Run web setup inside the container. Starting development requires neither Go, Node.js nor pnpm on the host. |
 | Any project with `--no-install` | Skip all installer dependency setup and print the relevant next steps. Include all selected files and lockfiles. |

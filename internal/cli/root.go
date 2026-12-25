@@ -150,7 +150,7 @@ func printNextSteps(w io.Writer, p options.Project, failures []*project.Failure)
 	for _, step := range quickStart(p.Settings, pending) {
 		fmt.Fprintln(w, "  "+step)
 	}
-	if p.DevEnv == "docker" {
+	if project.SetsUpContainers(p.Settings) {
 		fmt.Fprintln(w, project.ContainerSetup)
 	}
 	if !p.Fullstack() {
