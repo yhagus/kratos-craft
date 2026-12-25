@@ -6,7 +6,7 @@ NAME ?= app
 
 # answer passes --flag value for an installer answer given on the make
 # command line, so environment variables such as CI=true are ignored.
-answer = $(if $(filter command line,$(origin $(2))),--$(1) $($(2)))
+answer = $(if $(filter command line,$(origin $(2))),--$(1)=$($(2)))
 
 .PHONY: check tests-check test test-short test-gate test-smoke test-archives vet matrix playground
 check:
@@ -53,13 +53,13 @@ matrix:
 		go test -count=1 -timeout 6h -v -run '^TestApplicationMatrix$$' ./tests/installer
 
 # Generates $(PLAYGROUND)/$(NAME) from the working tree, replacing an earlier
-# one. TRANSPORT, DB, ORM, PATTERN, LAYOUT, DEV_ENV and CI override the
-# installer's defaults (a lone DB selects its default data access option), for
-# example: make playground DB=mysql ORM=sqlc LAYOUT=feature
+# one. TRANSPORT, DB, ORM, PATTERN, LAYOUT, DEV_ENV, CI and UNIT_TESTS
+# override the installer's defaults (a lone DB selects its default data access
+# option), for example: make playground DB=mysql LAYOUT=feature UNIT_TESTS=true
 playground:
 	rm -rf "$(PLAYGROUND)/$(NAME)"
 	go run ./cmd/kratos-craft "$(PLAYGROUND)/$(NAME)" --yes --no-git \
 		$(call answer,transport,TRANSPORT) $(call answer,db,DB) \
 		$(call answer,orm,ORM) $(call answer,pattern,PATTERN) \
 		$(call answer,layout,LAYOUT) $(call answer,dev-env,DEV_ENV) \
-		$(call answer,ci,CI)
+		$(call answer,ci,CI) $(call answer,unit-tests,UNIT_TESTS)

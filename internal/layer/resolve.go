@@ -40,6 +40,9 @@ func Resolve(s options.Settings) (Plan, error) {
 	if s.Relational() {
 		roots = append(roots, "_sql")
 	}
+	if s.UnitTests {
+		roots = append(roots, "_unit")
+	}
 	// Layout rules apply to files in every selected layer.
 	for _, root := range roots {
 		if err := p.include(root); err != nil {
