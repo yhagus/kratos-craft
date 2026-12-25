@@ -97,16 +97,22 @@ Some situations still cost a session or some time:
 - A tab that cannot get its turn within 10 seconds reports that the server could not be reached. The user can try again.
 - Browsers have Web Locks only on HTTPS and localhost. On any other address, two tabs that refresh in the same instant can end the session.
 
+## Registration
+
+`/register` creates an account and continues at `/login`. It starts no session. When another tab signed in meanwhile, that session stays and `/register` confirms the new account itself. The web application does not know whether the API requires a verified email address, so the same build works when `EMAIL_VERIFICATION_ENABLED` changes. The API decides at sign-in: when it answers `AUTH_EMAIL_NOT_VERIFIED`, the sign-in page explains what to do and offers a new link.
+
 ## Emailed links
 
-The API emails links such as `/reset-password?token=...`. The token is as good as a password until it is used or expires, so:
+The API emails links to `/verify-email?token=...` and `/reset-password?token=...`. The token is as good as a password until it is used or expires, so:
 
 - `definePageMeta({ middleware: "emailed-token" })` moves it out of the address before the page loads. The page gets it once from `takeEmailedToken()` and keeps it in memory. Never store or log it.
 - A reload therefore loses the token. The page then asks the user to open the email again, where the link still works until it is used.
 - `nuxt.config.ts` sets a referrer policy that keeps the address of a page out of every request.
 - The first request for the page does carry the token, so it can appear in the access log of the static host.
 
-`/forgot-password` shows the same answer for every address, because the API does not say whether an account exists. Keep it that way when you change the text.
+`/verify-email` sends the token only when the visitor presses its button. Mail scanners open links too, and one that verified on load could use up the link or confirm an address that somebody else registered with.
+
+`/forgot-password` and the form for a new verification link show the same answer for every address, because the API does not say whether an account exists. Keep it that way when you change the text.
 
 Changing the password ends every session of the account, so `/reset-password` also ends the session in this browser and continues at `/login`. To confirm a finished step there, set `useSignInNotice()` before the navigation and add its text to `app/pages/login.vue`.
 
@@ -133,8 +139,10 @@ The specs in `tests/short-access-token` wait for access tokens to expire, so the
 pnpm exec playwright install --only-shell chromium
 NUXT_PUBLIC_API_BASE_URL="$E2E_API_URL" pnpm build
 pnpm serve:static 3000 # keeps running; use another terminal for the next command
-pnpm test:e2e
+pnpm test:e2e 'tests/[^/]+\.spec\.ts$'
 ```
+
+That runs the tests directly in `tests/`, which need `EMAIL_VERIFICATION_ENABLED=true`. To run those in a directory, restart the API with the settings of its group in `../tests/browser/browser_test.go` and name the directory, such as `pnpm test:e2e verification-off`.
 
 Tests share the administrator and must not change it. `tests/support/accounts.ts` creates an account for one test, and `tests/support/mail.ts` finds the links it was sent.
 

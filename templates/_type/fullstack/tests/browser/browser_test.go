@@ -31,7 +31,8 @@ type group struct {
 // put the specs in a directory below it and add a group that selects it.
 var groups = []group{
 	{name: "default", specs: `web/tests/[^/]+\.spec\.ts$`},
-	{name: "csrf-off", specs: `web/tests/session\.spec\.ts$`, settings: []string{"CSRF_ENABLED=false"}},
+	{name: "csrf-off", specs: `web/tests/(session|registration)\.spec\.ts$`, settings: []string{"CSRF_ENABLED=false"}},
+	{name: "verification-off", specs: `web/tests/verification-off/[^/]+\.spec\.ts$`, settings: []string{"EMAIL_VERIFICATION_ENABLED=false"}},
 	{name: "short-access-token", specs: `web/tests/short-access-token/[^/]+\.spec\.ts$`, settings: []string{"ACCESS_TOKEN_TTL=3s"}},
 }
 
