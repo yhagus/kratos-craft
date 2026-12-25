@@ -180,7 +180,7 @@ func TestObservability(t *testing.T) {
 	})
 
 	t.Run("unreachable backend", func(t *testing.T) {
-		p := start(t, binary, "OTEL_EXPORTER_OTLP_ENDPOINT=http://"+closedAddr(t))
+		p := start(t, binary, "OTEL_EXPORTER_OTLP_ENDPOINT=http://"+deadAddr(t))
 		p.get(t, "/livez")
 		begin := time.Now()
 		p.shutdown(t)
@@ -271,7 +271,7 @@ func setup(t *testing.T) *suite {
 	for key, value := range map[string]string{
 		"APP_ENV": "test", "REDIS_ADDR": redisAddr,
 		"JWT_SECRET": "test-only-generated-project-observability-suite", "OUTBOX_ENCRYPTION_KEY": outboxKey,
-		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": closedAddr(t), "LOG_LEVEL": "debug",
+		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": deadAddr(t), "LOG_LEVEL": "debug",
 	} {
 		t.Setenv(key, value)
 	}
@@ -405,6 +405,9 @@ func start(t *testing.T, binary string, env ...string) *process {
 		case <-p.done:
 		default:
 			p.stop()
+		}
+		if t.Failed() {
+			t.Logf("server log:\n%s", p.out.String())
 		}
 	})
 	waitFor(t, "liveness", func() bool {
@@ -551,8 +554,27 @@ func freeAddr(t *testing.T) string {
 	return l.Addr().String()
 }
 
-// closedAddr returns a local address that refuses connections.
-func closedAddr(t *testing.T) string { return freeAddr(t) }
+// deadAddr returns a local address where nothing answers: it hangs up on every
+// connection until the test ends. Holding the port matters. Another program
+// can take a port that is merely free, and a client then waits for its reply.
+func deadAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	return l.Addr().String()
+}
 
 type syncBuffer struct {
 	mu  sync.Mutex

@@ -1,6 +1,6 @@
 # Runs the project's Make checks on merge requests and on the default
 # branch. Reproduce a failing job locally with the make command it runs.
-# The test and image jobs need a runner that allows privileged
+# The test and production-image jobs need a runner that allows privileged
 # Docker-in-Docker services.
 workflow:
   rules:
@@ -83,7 +83,7 @@ build:
   script:
     - make build
 
-image:
+production-image:
   stage: build
   extends: .docker
   image: docker:28
