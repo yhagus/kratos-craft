@@ -47,7 +47,7 @@ matrix:
 
 # Generates $(PLAYGROUND)/$(NAME) from the working tree, replacing an earlier
 # one. TRANSPORT, DB, ORM, PATTERN, LAYOUT, DEV_ENV and CI override the
-# installer's defaults (a lone DB selects its only data access option), for
+# installer's defaults (a lone DB selects its default data access option), for
 # example: make playground DB=mysql ORM=sqlc LAYOUT=feature
 playground:
 	rm -rf "$(PLAYGROUND)/$(NAME)"
