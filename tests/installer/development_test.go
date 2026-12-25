@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -284,19 +285,23 @@ func TestLocalDevelopment(t *testing.T) {
 	}
 }
 
-// Each application also runs alone. API only and Docker projects have the one
-// dev target they had before.
+// Each application also runs alone, on the host or in Docker. API only projects
+// have the one dev target they had before.
 func TestDevelopmentApart(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, tc := range []struct {
 		name string
 		args []string
-		// targets maps each development target to the one program it starts.
+		// targets maps each development target to the one command it runs, with
+		// the pattern syntax of path.Match.
 		targets map[string]string
 	}{
-		{"fullstack", []string{"--type", "fullstack"}, map[string]string{"dev-api": "go", "dev-web": "pnpm"}},
-		{"API only", nil, map[string]string{"dev": "go"}},
-		{"fullstack in Docker", []string{"--type", "fullstack", "--dev-env", "docker"}, map[string]string{}},
+		{"fullstack", []string{"--type", "fullstack"}, map[string]string{"dev-api": "go run github.com/air-verse/air@*", "dev-web": "pnpm dev"}},
+		{"API only", nil, map[string]string{"dev": "go run github.com/air-verse/air@*"}},
+		{"API only in Docker", []string{"--dev-env", "docker"}, map[string]string{"dev": "docker compose up --build"}},
+		{"fullstack in Docker", []string{"--type", "fullstack", "--dev-env", "docker"}, map[string]string{
+			"dev": "docker compose up --build", "dev-api": "docker compose up --build app", "dev-web": "docker compose up --build web",
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "shop")
@@ -310,9 +315,14 @@ func TestDevelopmentApart(t *testing.T) {
 			if separate := len(defined) > 0; separate != (tc.targets["dev-api"] != "") {
 				t.Errorf("separate targets: %v", defined)
 			}
-			for target, program := range tc.targets {
-				d := startDev(t, dir, target, standIns(t, map[string]string{"go": longRunning("go"), "pnpm": longRunning("pnpm")}))
-				d.started(t, program)
+			for target, want := range tc.targets {
+				program, _, _ := strings.Cut(want, " ")
+				d := startDev(t, dir, target, standIns(t, map[string]string{"go": longRunning("go"), "pnpm": longRunning("pnpm"), "docker": longRunning("docker")}))
+				call, _ := d.started(t, program)
+				_, command, _ := strings.Cut(call, ": ")
+				if ok, err := path.Match(want, command); err != nil || !ok {
+					t.Errorf("make %s runs %q, want %q (%v)", target, command, want, err)
+				}
 				if err := syscall.Kill(-d.cmd.Process.Pid, syscall.SIGTERM); err != nil {
 					t.Fatal(err)
 				}

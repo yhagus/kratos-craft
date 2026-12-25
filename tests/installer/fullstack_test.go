@@ -8,11 +8,14 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/yhagus/kratos-craft/templates"
 	"github.com/yhagus/kratos-craft/tests/support"
@@ -164,17 +167,27 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 		".dockerignore": {{"coverage.out\n", "coverage.out\nweb/\n"}},
 		"README.md": {
 			{"\ntype=api ", "\ntype=fullstack "},
-			{"Docker is enough to develop;", "Docker is enough to develop the API;"},
 			{"with expectations written by hand.\n", "with expectations written by hand.\n\n`make generate` and `make generate-check` also cover the web application's\nAPI types, which takes Node.js and pnpm; see [Web application](#web-application).\n"},
-			{"You need Docker only;", "You need Docker only, except for the web application, which runs on\nthe host;"},
 		},
 	}
-	// Docker development runs the web application on the host. Local
-	// development starts it beside the API, which keeps its own command.
+	// Both environments start the web application beside the API, which keeps
+	// its own command.
 	workflow := map[string]map[string][]edit{
-		"docker": {"README.md": {
-			{"Keep the generated files.\n", "Keep the generated files.\nThe installer does not install the web dependencies; see\n[Web application](#web-application).\n"},
-		}},
+		"docker": {
+			"Makefile": {
+				{"\n.PHONY: observability\n", "\n.PHONY: dev-api\ndev-api:\n\tdocker compose up --build app\n" +
+					"\n.PHONY: dev-web\ndev-web:\n\tdocker compose up --build web\n\n.PHONY: observability\n"},
+			},
+			"README.md": {
+				{"Docker is enough to develop;", "Docker is enough to develop\nboth applications;"},
+				{"If you skipped dependency setup or the download failed, restore network\naccess and run `go mod download` here. Keep the generated files.\n",
+					"The installer sets up nothing on this machine: each container installs the\ndependencies of its application when it first starts.\n"},
+				{"API types, which takes Node.js and pnpm; see [Web application](#web-application).\n",
+					"API types, which takes Node.js and pnpm; see [Web application](#web-application).\n" +
+						"Without them on the host, refresh the specification and then the types in\nthe containers:\n\n```sh\n" +
+						"docker compose exec app make proto\ndocker compose exec web sh /app/scripts/web-container.sh pnpm generate:api\n```\n"},
+			},
+		},
 		"local": {
 			"Makefile": {
 				{"\n.PHONY: dev\ndev:\n", "\n.PHONY: dev\ndev:\n\tsh scripts/dev.sh\n\n.PHONY: dev-api\ndev-api:\n"},
@@ -213,10 +226,23 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 			if c.pairing.orm == "sqlc" {
 				lastCheck = "\t@sh scripts/check-sqlc.sh '$(SQLC)'\n"
 			}
-			if _, ok := full["scripts/dev.sh"]; ok != (devEnv == "local") {
-				t.Errorf("ships scripts/dev.sh: %t", ok)
+			for name, env := range map[string]string{"scripts/dev.sh": "local", "scripts/web-container.sh": "docker", "Dockerfile.web.dev": "docker"} {
+				if _, ok := full[name]; ok != (devEnv == env) {
+					t.Errorf("ships %s: %t", name, ok)
+				}
+				delete(full, name)
 			}
-			delete(full, "scripts/dev.sh")
+			if devEnv == "docker" {
+				// These sections describe one application or both.
+				full["README.md"] = withoutSection(t, full["README.md"], "Development in Docker")
+				api["README.md"] = withoutSection(t, api["README.md"], "Development in Docker")
+				const override = "compose.override.yaml"
+				if got, want := withoutWebService(t, full[override], c.pairing.db), composeFile(t, api[override]); !reflect.DeepEqual(got, want) {
+					t.Errorf("Fullstack changes the API container: %v, want %v", got, want)
+				}
+				delete(full, override)
+				delete(api, override)
+			}
 			for name, body := range full {
 				if strings.HasPrefix(name, "web/") || name == "scripts/web-types.sh" {
 					continue
@@ -554,6 +580,35 @@ func TestFullstackKeepsExistingWeb(t *testing.T) {
 	if !maps.Equal(before, snapshot(t, dir)) {
 		t.Error("the refused run changed the project")
 	}
+}
+
+func composeFile(t *testing.T, body string) map[string]map[string]any {
+	t.Helper()
+	var file map[string]map[string]any
+	if err := yaml.Unmarshal([]byte(body), &file); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// withoutWebService parses a Compose file and removes what Fullstack adds to
+// it: the web service with its volume, and the services that the API, started
+// alone, needs.
+func withoutWebService(t *testing.T, body, db string) map[string]map[string]any {
+	t.Helper()
+	file := composeFile(t, body)
+	web, _ := file["services"]["web"].(map[string]any)
+	if web == nil || web["depends_on"] != nil {
+		t.Errorf("the web service is missing or waits for another one: %v", web)
+	}
+	app, _ := file["services"]["app"].(map[string]any)
+	if needs := []any{db, "redis", "mailpit"}; !reflect.DeepEqual(app["depends_on"], needs) {
+		t.Errorf("the API starts %v first, want %v", app["depends_on"], needs)
+	}
+	delete(app, "depends_on")
+	delete(file["services"], "web")
+	delete(file["volumes"], "web-modules")
+	return file
 }
 
 // withoutSection removes the second-level section titled title from a

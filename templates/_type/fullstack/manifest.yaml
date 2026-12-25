@@ -9,10 +9,11 @@ sections:
     production image need neither and leave `web/` out. Among the root Make
     targets, `generate` and `generate-check` use them, and therefore `check`
     and `ci`, which run `generate-check`. In local development, `dev` and
-    `dev-web` use them too.
+    `dev-web` use them too. In Docker development, the web container has its
+    own.
 
-    Install the dependencies from the lockfile, after cloning or when the
-    installer did not:
+    On the host, install the dependencies from the lockfile after cloning or
+    when the installer did not:
 
     ```sh
     cd web
