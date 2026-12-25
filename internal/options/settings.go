@@ -149,6 +149,10 @@ func SoleORM(db string) (string, bool) {
 	return orms[0], true
 }
 
+// Relational reports whether the selected database speaks SQL and shares the
+// Goose migrations of the other relational ones.
+func (s Settings) Relational() bool { return s.DB != "mongodb" }
+
 // Validate rejects selections outside the available choices. Keep unverified
 // layers unavailable until their generated projects work.
 func (s Settings) Validate() error {
