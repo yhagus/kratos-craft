@@ -212,12 +212,24 @@ belongs in `test-feature` and needs its own step in `ci` and the pipelines.
 
 ## Development environments
 
-`_dev/local` and `_dev/docker` each supply the `dev` Make target. Docker mode
-also ships `Dockerfile.dev` and `compose.override.yaml`, which runs the
-application with Air using the `container` addresses. Every project gets the
-production `Dockerfile`, which builds all of `cmd/` and copies `configs/` and
-`migrations/` when present, without Air. `README.md.tmpl` and
-`quickStart` in `internal/cli/root.go` keep the per-mode commands in step.
+`_dev/<environment>` holds what both project types share in one development
+environment, and `_dev/<environment>-<type>` what one type adds:
+`_dev/local-api` runs Air as `make dev`, while `_dev/local-fullstack` runs it
+as `make dev-api` beside `make dev-web`, and starts both from `make dev`
+through `scripts/dev.sh`. Keep Air on one version in both manifests and in
+`_dev/docker/Dockerfile.dev`. `_dev/docker` still supplies one `dev` target
+for both types, which starts the API alone. It also ships `Dockerfile.dev`
+and `compose.override.yaml`, which runs the application with Air using the
+`container` addresses.
+
+`project.Steps` in `internal/project/setup.go` lists the dependency steps the
+installer runs, shows in a dry run and reports when they fail. It reads the
+Node.js and pnpm versions from the published `web/package.json`. Keep
+`README.md.tmpl` and `quickStart` in `internal/cli/root.go` in step for every
+mode.
+
+Every project gets the production `Dockerfile`, which builds all of `cmd/` and
+copies `configs/` and `migrations/` when present, without Air.
 When a persistence pairing becomes selectable, add it to `persistence` in
 `tests/installer/image_test.go` to smoke-test its image and container
 development.

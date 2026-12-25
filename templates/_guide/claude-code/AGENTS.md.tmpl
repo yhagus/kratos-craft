@@ -45,7 +45,9 @@ commands there. Tests, checks and generators run on the host with Go.
 - Schema: `docker compose exec app make db-status`, `docker compose exec app make db-rollback`.
 {{- else -}}
 - Start: `docker compose up -d --wait` for the dependencies, `make db-migrate`, `make db-seed`, then
-  `make dev`, which reloads when a file changes.
+  {{if .Fullstack}}`make dev-api`, which reloads when a file changes. `make dev` starts `web/` beside it.
+{{- else}}`make dev`, which reloads when a file changes.
+{{- end}}
 - Schema: `make db-status`, `make db-rollback`.
 {{- end}}
 - Test: `make test` runs every suite and needs Docker. One suite: `go test -count=1 ./tests/migration`.

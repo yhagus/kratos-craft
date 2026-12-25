@@ -39,8 +39,9 @@ func Resolve(s options.Settings) (Plan, error) {
 		"_base", "_type/" + s.Type, "_transport/" + s.Transport, "_db/" + s.DB, "_orm/" + s.ORM,
 		// Code an access option needs for one database only, such as its GORM dialect.
 		"_persistence/" + s.DB + "-" + s.ORM,
-		"_pattern/" + s.Pattern, "_layout/" + s.Layout, "_dev/" + s.DevEnv, "_ci/" + s.CI,
-		"_guide/" + s.Guide,
+		"_pattern/" + s.Pattern, "_layout/" + s.Layout, "_ci/" + s.CI, "_guide/" + s.Guide,
+		// The development environment, and the workflow of one project type in it.
+		"_dev/" + s.DevEnv, "_dev/" + s.DevEnv + "-" + s.Type,
 	}
 	if s.Relational() {
 		roots = append(roots, "_sql")

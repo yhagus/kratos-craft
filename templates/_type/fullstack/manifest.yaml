@@ -7,17 +7,20 @@ sections:
     dependencies, checks and build. It needs the Node.js and pnpm versions
     that `web/package.json` requires under `engines`. The API and its
     production image need neither and leave `web/` out. Among the root Make
-    targets, only `generate` and `generate-check` use them, and therefore
-    `check` and `ci`, which run `generate-check`.
+    targets, `generate` and `generate-check` use them, and therefore `check`
+    and `ci`, which run `generate-check`. In local development, `dev` and
+    `dev-web` use them too.
 
-    With the API running, start the web application in another terminal and
-    open http://localhost:3000:
+    Install the dependencies from the lockfile, after cloning or when the
+    installer did not:
 
     ```sh
     cd web
     pnpm install --frozen-lockfile
-    pnpm dev
     ```
+
+    With the API running, `pnpm dev` starts the web application alone on
+    http://localhost:3000.
 
     The types of the API in `web/app/generated` come from the OpenAPI
     specification and are committed with it, so a build never generates
@@ -38,9 +41,9 @@ sections:
 
     Apart from these types, `make check` and `make ci` cover the API only.
     Run `pnpm check` and `pnpm build` in `web/` before you push a change
-    there. `web/README.md` explains how to install pnpm, configure the application, add components
-    and deploy the static build. When you deploy it, set `WEB_APP_URL` and
-    `CORS_ORIGINS` of the API to its origin.
+    there. `web/README.md` explains how to install pnpm, configure the
+    application, add components and deploy the static build. When you deploy
+    it, set `WEB_APP_URL` and `CORS_ORIGINS` of the API to its origin.
 
     `web/package.json` and `web/pnpm-lock.yaml` pin every dependency, and
     nothing upgrades them for you. To upgrade, change a version, run

@@ -53,7 +53,7 @@ func TestFullstackWebPackage(t *testing.T) {
 				t.Errorf("%s layout: unexpected web/%s", layout, name)
 			}
 		}
-		for _, step := range []string{"web/", "pnpm install --frozen-lockfile", "pnpm dev", "web/README.md"} {
+		for _, step := range []string{"cd web", "pnpm install --frozen-lockfile", "make dev", "make dev-api", "make dev-web"} {
 			if !strings.Contains(out, step) {
 				t.Errorf("next steps lack %q: %s", step, out)
 			}
@@ -164,10 +164,35 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 		".dockerignore": {{"coverage.out\n", "coverage.out\nweb/\n"}},
 		"README.md": {
 			{"\ntype=api ", "\ntype=fullstack "},
-			{"Keep the generated files.\n", "Keep the generated files.\nThe installer does not install the web dependencies; see\n[Web application](#web-application).\n"},
 			{"Docker is enough to develop;", "Docker is enough to develop the API;"},
 			{"with expectations written by hand.\n", "with expectations written by hand.\n\n`make generate` and `make generate-check` also cover the web application's\nAPI types, which takes Node.js and pnpm; see [Web application](#web-application).\n"},
 			{"You need Docker only;", "You need Docker only, except for the web application, which runs on\nthe host;"},
+		},
+	}
+	// Docker development runs the web application on the host. Local
+	// development starts it beside the API, which keeps its own command.
+	workflow := map[string]map[string][]edit{
+		"docker": {"README.md": {
+			{"Keep the generated files.\n", "Keep the generated files.\nThe installer does not install the web dependencies; see\n[Web application](#web-application).\n"},
+		}},
+		"local": {
+			"Makefile": {
+				{"\n.PHONY: dev\ndev:\n", "\n.PHONY: dev\ndev:\n\tsh scripts/dev.sh\n\n.PHONY: dev-api\ndev-api:\n"},
+				{"\n.PHONY: observability\n", "\n.PHONY: dev-web\ndev-web:\n\tcd web && pnpm dev\n\n.PHONY: observability\n"},
+			},
+			"README.md": {
+				{"Keep the generated files.\n", "Keep the generated files.\nIf the web dependencies are missing, install them as\n[Web application](#web-application) describes.\n"},
+				{"Compose starts the dependencies only. `make dev` runs", "" +
+					"`make dev` starts the API on port 8000 and the web application on port 3000.\n" +
+					"Ctrl+C stops both, and when one of them exits the other stops too. Run\n" +
+					"`make dev-api` or `make dev-web` to start one alone. None of them changes the\n" +
+					"schema: apply new migrations with `make db-migrate`.\n\n" +
+					"Compose starts the dependencies only. `make dev-api` runs"},
+				{"`go run ./cmd/server`.\n", "`go run ./cmd/server`.\n\n" +
+					"To use other ports, set `HTTP_ADDR` for the API and `NUXT_PORT` for the web\n" +
+					"application. Point `NUXT_PUBLIC_API_BASE_URL` at the new API address, and\n" +
+					"`CORS_ORIGINS` and `WEB_APP_URL` at the new web address.\n"},
+			},
 		},
 	}
 	installer := support.BuildInstaller(t)
@@ -188,6 +213,10 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 			if c.pairing.orm == "sqlc" {
 				lastCheck = "\t@sh scripts/check-sqlc.sh '$(SQLC)'\n"
 			}
+			if _, ok := full["scripts/dev.sh"]; ok != (devEnv == "local") {
+				t.Errorf("ships scripts/dev.sh: %t", ok)
+			}
+			delete(full, "scripts/dev.sh")
 			for name, body := range full {
 				if strings.HasPrefix(name, "web/") || name == "scripts/web-types.sh" {
 					continue
@@ -196,9 +225,9 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 					body = withoutSection(t, body, "Web application")
 				}
 				want := api[name]
-				edits := intended[name]
+				edits := slices.Concat(intended[name], workflow[devEnv][name])
 				if name == "Makefile" {
-					edits = append(slices.Clone(edits), edit{lastCheck, lastCheck + "\t@sh scripts/web-types.sh check\n"})
+					edits = append(edits, edit{lastCheck, lastCheck + "\t@sh scripts/web-types.sh check\n"})
 				}
 				for _, e := range edits {
 					if e.api == "" {
@@ -210,7 +239,7 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 				if body != want {
 					t.Errorf("Fullstack changes %s beyond the intended differences", name)
 				}
-				if len(intended[name]) > 0 && body == api[name] {
+				if len(edits) > 0 && body == api[name] {
 					t.Errorf("Fullstack leaves %s unaware of web/", name)
 				}
 				delete(api, name)
@@ -264,7 +293,7 @@ func TestBackendWithoutNode(t *testing.T) {
 					t.Errorf("%s %v: %v %s", filepath.Base(name), args, err, out)
 				}
 			}
-			run(installer, dir, "--yes", "--type", projectType)
+			run(installer, dir, "--yes", "--no-install", "--type", projectType)
 			if projectType == "fullstack" {
 				for name, body := range map[string]string{
 					"broken.go":      "package  broken\nimport \"no.example/such/module\"\n",
