@@ -13,7 +13,7 @@ This repository builds the Go installer. Its embedded layers in `templates/` bec
 ## Verification
 
 - Write feature tests through public entry points. Exercise the built installer, wizard or generated application. Helpers may arrange fixtures and inspect observable outcomes.
-- Never use a tautological assertion. Choose the expected outcome independently and identify the regression the test would catch. Optional unit tests only supplement feature coverage.
+- Never use a tautological assertion. Choose the expected outcome independently and identify the regression the test would catch. Optional unit tests only supplement feature coverage. Follow the [test review guide](docs/test-review.md).
 - Run `make test-short` for quick feedback and `make test` for installer scenarios and renders. See the [verification plan](docs/implementation.md#verification) for Docker and release checks.
 
 ## Project Guide

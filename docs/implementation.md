@@ -48,6 +48,8 @@ The [approved design](project-setup.md) extends the existing installer. The foll
 
 Follow [feature testing](adr/0017-test-through-public-entry-points.md) and [matrix coverage](adr/0018-separate-render-and-runtime-coverage.md). Exercise the wizard through a pseudoterminal. Check exit codes, output and generated files.
 
+`make check` rejects tautological assertions with `make tests-check`. Judge every other assertion with the [test review guide](test-review.md).
+
 Generated projects expose `make test` and group feature scenarios under `tests/` with helpers in `tests/support`. Share scenarios across transports. Run the selected database, Redis and Mailpit through Testcontainers for Go. Use a single-node MongoDB replica set locally and in tests for transaction support.
 
 Exercise email verification and CSRF as runtime settings. Smoke-test production images and containerized development for each of the five persistence pairings.

@@ -1,3 +1,8 @@
+# What the Protobuf definitions cannot say about the HTTP API. `make proto`
+# reads this file, then scripts/openapi.yq describes the bodies that
+# internal/server reshapes. Until an entry here says otherwise, an operation
+# needs a bearer token and replies 200. List the operations that differ, and
+# the fields that are always present or have a narrower type than Protobuf's.
 openapiOptions:
   file:
     - file: api/health/v1/health.proto
@@ -5,3 +10,226 @@ openapiOptions:
         info:
           title: Service API
           version: v1
+        securityDefinitions:
+          security:
+            bearer:
+              type: TYPE_API_KEY
+              in: IN_HEADER
+              name: Authorization
+              description: "Access token from login or refresh, sent as `Bearer <accessToken>`."
+        security:
+          - securityRequirement: {bearer: {}}
+        responses:
+          default:
+            description: The request failed. Branch on errorCode, never on message.
+            schema: {jsonSchema: {ref: "#/definitions/ErrorResponse"}}
+
+  method:
+    - method: api.health.v1.HealthService.Live
+      option: {security: &public [{}]} # one empty requirement: no token needed
+    - method: api.health.v1.HealthService.Check
+      option: {security: *public}
+    - method: api.auth.v1.AuthService.Register
+      option:
+        security: *public
+        responses:
+          "201": {description: The account was created., schema: {jsonSchema: {ref: .api.auth.v1.UserView}}}
+    - method: api.auth.v1.AuthService.VerifyEmail
+      option: {security: *public, responses: &empty {"204": {description: Done. The body is empty.}}}
+    - method: api.auth.v1.AuthService.ResendVerification
+      option: {security: *public, responses: &accepted {"202": {description: "Accepted, whether or not the account exists. The body is empty."}}}
+    - method: api.auth.v1.AuthService.ForgotPassword
+      option: {security: *public, responses: *accepted}
+    - method: api.auth.v1.AuthService.ResetPassword
+      option: {security: *public, responses: *empty}
+    - method: api.auth.v1.AuthService.ChangePassword
+      option: {responses: *empty}
+    - method: api.auth.v1.AuthService.Login
+      option:
+        security: *public
+        responses: &tokens
+          "200":
+            headers:
+              Set-Cookie:
+                type: string
+                description: >-
+                  The refresh token as the refresh_token cookie: HttpOnly, SameSite=Strict,
+                  Path=/api/v1/auth, Max-Age of the refresh lifetime, and Secure outside
+                  development and test.
+    - method: api.auth.v1.AuthService.Refresh
+      option:
+        security: *public
+        description: >-
+          Rotates the refresh token, read from the body or, when absent there, from the
+          refresh_token cookie. Reusing a rotated token revokes its session.
+        responses: *tokens
+    - method: api.auth.v1.AuthService.Logout
+      option:
+        responses:
+          "204":
+            description: Done. The body is empty.
+            headers:
+              Set-Cookie: {type: string, description: Clears the refresh_token cookie.}
+    - method: api.auth.v1.SessionService.RevokeMySession
+      option: {responses: *empty}
+    - method: api.auth.v1.SessionService.RevokeOtherSessions
+      option: {responses: *empty}
+    - method: api.auth.v1.SessionService.RevokeUserSession
+      option: {responses: *empty}
+    - method: api.auth.v1.UserService.CreateUser
+      option:
+        responses:
+          "201": {description: The user was created., schema: {jsonSchema: {ref: .api.auth.v1.UserView}}}
+    - method: api.auth.v1.UserService.DeleteUser
+      option: {responses: *empty}
+    - method: api.role.v1.RoleService.CreateRole
+      option:
+        responses:
+          "201": {description: The role was created., schema: {jsonSchema: {ref: .api.role.v1.RoleView}}}
+    - method: api.role.v1.RoleService.DeleteRole
+      option: {responses: *empty}
+
+  # Replies always hold every field, so list them all. A body is optional when
+  # none of its fields is required.
+  message:
+    - message: api.health.v1.LiveResponse
+      option: {jsonSchema: {required: [status]}}
+    - message: api.health.v1.CheckResponse
+      option: {jsonSchema: {required: [status]}}
+    - message: api.auth.v1.UserView
+      option: {jsonSchema: {required: [id, email, name, emailVerified, roles, permissions, createdAt, updatedAt]}}
+    - message: api.auth.v1.UserView.Role
+      option: {jsonSchema: {required: [id, name]}}
+    - message: api.auth.v1.TokenPair
+      option: {jsonSchema: {required: [accessToken, refreshToken, expiresIn, tokenType]}}
+    - message: api.auth.v1.LoginResponse
+      option: {jsonSchema: {required: [accessToken, refreshToken, expiresIn, tokenType, user]}}
+    - message: api.auth.v1.SessionView
+      option: {jsonSchema: {required: [id, userAgent, ip, createdAt, lastUsedAt, expiresAt, current]}}
+    - message: api.auth.v1.ListUsersResponse
+      option: {jsonSchema: {required: [items, total, page, limit]}}
+    - message: api.role.v1.RoleView
+      option: {jsonSchema: {required: [id, name, description, permissions, isSystem, createdAt, updatedAt]}}
+    - message: api.auth.v1.RegisterRequest
+      option: {jsonSchema: {required: [email, password, name]}}
+    - message: api.auth.v1.VerifyEmailRequest
+      option: {jsonSchema: {required: [token]}}
+    - message: api.auth.v1.ResendVerificationRequest
+      option: {jsonSchema: {required: [email]}}
+    - message: api.auth.v1.ForgotPasswordRequest
+      option: {jsonSchema: {required: [email]}}
+    - message: api.auth.v1.ResetPasswordRequest
+      option: {jsonSchema: {required: [token, password]}}
+    - message: api.auth.v1.ChangePasswordRequest
+      option: {jsonSchema: {required: [currentPassword, newPassword]}}
+    - message: api.auth.v1.LoginRequest
+      option: {jsonSchema: {required: [email, password]}}
+    - message: api.auth.v1.UpdateProfileRequest
+      option: {jsonSchema: {required: [name]}}
+    - message: api.auth.v1.CreateUserRequest
+      option: {jsonSchema: {required: [email, name, password]}}
+    - message: api.role.v1.CreateRoleRequest
+      option: {jsonSchema: {required: [name, permissions]}}
+
+  field:
+    - field: api.health.v1.LiveResponse.status
+      option: &ok {enum: [ok]}
+    - field: api.health.v1.CheckResponse.status
+      option: *ok
+    - field: api.auth.v1.TokenPair.token_type
+      option: &tokenType {enum: [Bearer]}
+    - field: api.auth.v1.LoginResponse.token_type
+      option: *tokenType
+    - field: api.auth.v1.TokenPair.expires_in
+      option: &expiresIn {description: Lifetime of the access token in seconds.}
+    - field: api.auth.v1.LoginResponse.expires_in
+      option: *expiresIn
+
+    - field: api.auth.v1.SessionView.user_agent
+      option: &nullable {extensions: {x-nullable: true}}
+    - field: api.auth.v1.SessionView.ip
+      option: *nullable
+
+    - field: api.auth.v1.UserView.permissions
+      option: &permissions
+        enum:
+          - users:read
+          - users:create
+          - users:update
+          - users:delete
+          - roles:read
+          - roles:create
+          - roles:update
+          - roles:delete
+          - sessions:read
+          - sessions:revoke
+    - field: api.role.v1.RoleView.permissions
+      option: *permissions
+    - field: api.role.v1.Permissions.values
+      option: *permissions
+    - field: api.role.v1.ListPermissionsResponse.items
+      option: *permissions
+
+    - field: api.auth.v1.UserView.email
+      option: &email {format: email}
+    - field: api.auth.v1.RegisterRequest.email
+      option: *email
+    - field: api.auth.v1.LoginRequest.email
+      option: *email
+    - field: api.auth.v1.ResendVerificationRequest.email
+      option: *email
+    - field: api.auth.v1.ForgotPasswordRequest.email
+      option: *email
+    - field: api.auth.v1.CreateUserRequest.email
+      option: *email
+    - field: api.auth.v1.UpdateUserRequest.email
+      option: *email
+
+    - field: api.auth.v1.RegisterRequest.password
+      option: &password {minLength: 8, maxLength: 128}
+    - field: api.auth.v1.ResetPasswordRequest.password
+      option: *password
+    - field: api.auth.v1.ChangePasswordRequest.new_password
+      option: *password
+    - field: api.auth.v1.CreateUserRequest.password
+      option: *password
+    - field: api.auth.v1.UpdateUserRequest.password
+      option: *password
+
+    - field: api.auth.v1.ListUsersRequest.page
+      option: {description: Page number from 1. Defaults to 1.}
+    - field: api.auth.v1.ListUsersRequest.limit
+      option: {description: Users per page from 1 to 100. Defaults to 20.}
+    - field: api.auth.v1.ListUsersRequest.search
+      option: {description: Matches part of an email or name in any case.}
+
+    - field: api.auth.v1.UserView.id
+      option: &uuid {format: uuid}
+    - field: api.auth.v1.UserView.Role.id
+      option: *uuid
+    - field: api.auth.v1.SessionView.id
+      option: *uuid
+    - field: api.auth.v1.RoleIds.values
+      option: *uuid
+    - field: api.auth.v1.RevokeMySessionRequest.id
+      option: *uuid
+    - field: api.auth.v1.ListUserSessionsRequest.id
+      option: *uuid
+    - field: api.auth.v1.RevokeUserSessionRequest.id
+      option: *uuid
+    - field: api.auth.v1.RevokeUserSessionRequest.session_id
+      option: *uuid
+    - field: api.auth.v1.GetUserRequest.id
+      option: *uuid
+    - field: api.auth.v1.UpdateUserRequest.id
+      option: *uuid
+    - field: api.auth.v1.DeleteUserRequest.id
+      option: *uuid
+    - field: api.role.v1.RoleView.id
+      option: *uuid
+    - field: api.role.v1.GetRoleRequest.id
+      option: *uuid
+    - field: api.role.v1.UpdateRoleRequest.id
+      option: *uuid
+    - field: api.role.v1.DeleteRoleRequest.id
+      option: *uuid

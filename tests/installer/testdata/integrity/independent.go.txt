@@ -1,0 +1,44 @@
+package fixture_test
+
+import (
+	"bytes"
+	"reflect"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestIndependentExpectations(t *testing.T) {
+	got := response(t)
+	if got.Status != 201 || got.User.Email != "ada@example.test" {
+		t.Error("literal expectation")
+	}
+	if diff := cmp.Diff([]string{"role.read"}, got.Permissions); diff != "" {
+		t.Error(diff)
+	}
+	if len(got.Items) == 0 || len(got.Items) > 20 {
+		t.Error("possible lengths")
+	}
+
+	// Repeated calls can differ, so comparing them tests uniqueness or
+	// determinism.
+	if newToken() == newToken() {
+		t.Error("tokens repeat")
+	}
+	if !bytes.Equal(render(got), render(got)) || !reflect.DeepEqual(<-events, <-events) {
+		t.Error("output varies")
+	}
+	assert.NotEqual(t, newToken(), newToken())
+	// A type's own Equal method is behavior under test.
+	if !got.Money.Equal(got.Money) {
+		t.Error("not reflexive")
+	}
+	// Constants can vary with the platform or build tags.
+	if raceEnabled {
+		t.Skip("too slow")
+	}
+	for true {
+		break
+	}
+}
