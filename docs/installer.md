@@ -44,7 +44,7 @@ The wizard asks for the target and module, then offers two paths. It skips that 
 
 `--unit-tests` adds unit test examples beside the business rules they exercise and a `make test-unit` command. Every project has the feature tests, with or without it.
 
-`--guide claude-code` adds a Project Guide for Claude Code: `AGENTS.md` with the project's structure, commands and conventions, `CLAUDE.md` with the single line `@AGENTS.md`, the `go-implementer` agent for the Go backend and four skills in `.claude/skills/`. The text follows the selected transport, database, pattern, layout, development environment and tests. It comes from the installer alone and never from your home directory. `--guide none` is the default: it adds no guidance and leaves existing `AGENTS.md`, `CLAUDE.md` and `.claude/` files as they are. When the guide would replace one of them, the usual overwrite confirmation applies.
+`--guide claude-code` adds a Project Guide for Claude Code: `AGENTS.md` with the project's structure, commands and conventions, `CLAUDE.md` with the single line `@AGENTS.md`, the `go-implementer` agent for the Go backend and four skills in `.claude/skills/`. The text follows the selected project type, transport, database access, pattern, layout, development environment, CI provider and tests. It comes from the installer alone and never from your home directory. `--guide none` is the default: it adds no guidance and leaves existing `AGENTS.md`, `CLAUDE.md` and `.claude/` files as they are. When the guide would replace one of them, the usual overwrite confirmation applies.
 
 Both paths show the resolved choices and the generation plan for confirmation before writing.
 
