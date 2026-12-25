@@ -8,14 +8,16 @@ sections:
     that `web/package.json` requires under `engines`. The API, its Make
     targets, pipeline and production image need neither and leave `web/` out.
 
-    With the API running, start the web application in another terminal and
-    open http://localhost:3000:
+    Install the dependencies from the lockfile, after cloning or when the
+    installer did not:
 
     ```sh
     cd web
     pnpm install --frozen-lockfile
-    pnpm dev
     ```
+
+    With the API running, `pnpm dev` starts the web application alone on
+    http://localhost:3000.
 
     `make check` and `make ci` cover the API only. Run `pnpm check` and
     `pnpm build` in `web/` before you push a change there. `web/README.md`
