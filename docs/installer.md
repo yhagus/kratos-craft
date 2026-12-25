@@ -22,6 +22,7 @@ pattern: standard
 layout: layer
 dev-env: local
 ci: github
+unit-tests: false
 no-email-verification: false
 no-csrf: false
 no-install: true
@@ -35,7 +36,7 @@ Keep the directory, application name and Go module path distinct. Derive the app
 The wizard asks for the target and module, then offers two paths. It skips that choice when only questions common to both are open.
 
 - **Recommended settings** asks for the database and uses defaults for everything else.
-- **Customize everything** asks for the transport, database with its access option, pattern, layout, development environment, CI provider, email verification, CSRF, dependency installation and Git initialization.
+- **Customize everything** asks for the transport, database with its access option, pattern, layout, development environment, CI provider, unit tests, email verification, CSRF, dependency installation and Git initialization.
 
 Both paths show the resolved choices and the generation plan for confirmation before writing.
 

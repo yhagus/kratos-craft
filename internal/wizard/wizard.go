@@ -123,6 +123,7 @@ func (a asker) questions(s *options.Settings) []question {
 		{customize, a.selection("layout", "Layout", options.LayoutChoices(), &s.Layout)},
 		{customize, a.selection("dev-env", "Development environment", options.DevEnvChoices(), &s.DevEnv)},
 		{customize, a.selection("ci", "CI provider", options.CIChoices(), &s.CI)},
+		{customize, a.optIn("unit-tests", "Add unit tests?", &s.UnitTests)},
 		{customize, a.optOut("no-email-verification", "Require email verification?", &s.NoEmailVerification)},
 		{customize, a.optOut("no-csrf", "Enable CSRF checks?", &s.NoCSRF)},
 		{customize, a.optOut("no-install", "Install dependencies?", &s.NoInstall)},
@@ -152,6 +153,15 @@ func (a asker) pairing(title string, choices []options.Choice[options.Pairing], 
 		s.DB, s.ORM = pairing.DB, pairing.ORM
 		return nil
 	}
+}
+
+// optIn asks whether to add what flag turns on, or is nil when flag is
+// answered.
+func (a asker) optIn(flag, title string, add *bool) func() error {
+	if a.answered(flag) {
+		return nil
+	}
+	return func() error { return a.run(huh.NewConfirm().Title(title).Value(add)) }
 }
 
 // optOut asks whether to keep what a --no-* flag turns off, or is nil when

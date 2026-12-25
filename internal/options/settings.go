@@ -9,7 +9,9 @@ import (
 
 type Settings struct {
 	Transport, DB, ORM, Pattern, Layout, DevEnv, CI string
-	NoEmailVerification, NoCSRF, NoInstall, NoGit   bool
+	// UnitTests adds supplementary unit tests to the mandatory feature suite.
+	UnitTests                                     bool
+	NoEmailVerification, NoCSRF, NoInstall, NoGit bool
 }
 
 func Defaults() Settings {
@@ -198,7 +200,7 @@ func (s Settings) Summary() string {
 	for _, c := range s.selections() {
 		chosen = append(chosen, c.name+"="+c.value)
 	}
-	return fmt.Sprintf("%s\nemail verification=%t csrf=%t install=%t git=%t", strings.Join(chosen, " "), !s.NoEmailVerification, !s.NoCSRF, !s.NoInstall, !s.NoGit)
+	return fmt.Sprintf("%s\nunit tests=%t email verification=%t csrf=%t install=%t git=%t", strings.Join(chosen, " "), s.UnitTests, !s.NoEmailVerification, !s.NoCSRF, !s.NoInstall, !s.NoGit)
 }
 
 // Validate rejects selections outside the available choices. Keep unverified
