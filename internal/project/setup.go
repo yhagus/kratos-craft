@@ -70,12 +70,24 @@ func (s Step) Tools(dir string) ([]Tool, error) {
 	return s.tools(filepath.Join(dir, s.Dir))
 }
 
+// SetsUpContainers reports whether containers install all dependencies, so
+// that the host needs Docker only: Fullstack with Docker development.
+func SetsUpContainers(s options.Settings) bool {
+	return s.Fullstack() && s.DevEnv == "docker"
+}
+
+// ContainerSetup says what replaces the Steps when SetsUpContainers.
+const ContainerSetup = "The containers install the dependencies on their first start. Nothing is installed on this machine."
+
 // Steps lists the dependency setup of a project in order, whether or not
-// NoInstall skips it. With Docker development the web dependencies are absent:
-// nothing installs them on the host.
+// NoInstall skips it. There are none when containers install everything: a tool
+// missing on the host must not fail that setup.
 func Steps(s options.Settings) []Step {
+	if SetsUpContainers(s) {
+		return nil
+	}
 	steps := []Step{{Command: []string{"go", "mod", "download"}, env: []string{"GOWORK=off"}, tools: goTools}}
-	if s.Fullstack() && s.DevEnv == "local" {
+	if s.Fullstack() {
 		steps = append(steps, Step{Command: []string{"pnpm", "install", "--frozen-lockfile"}, Dir: "web", tools: webTools})
 	}
 	return steps
