@@ -49,7 +49,7 @@ commands there. Tests, checks and generators run on the host with Go.
 {{- end}}
 - Schema: `make db-status`, `make db-rollback`.
 {{- end}}
-- Test: `make test` runs every suite and needs Docker. One suite: `go test -count=1 ./tests/migration`.
+- Test: `make test` runs every suite and needs Docker{{if .Fullstack}} and, for the browser tests, the tools of `web/`{{end}}. One suite: `go test -count=1 ./tests/migration`.
 {{- if .UnitTests}}
   `make test-feature` runs the scenarios alone, and `make test-unit` the unit tests, without Docker.
 {{- end}}
@@ -109,8 +109,10 @@ components and hosting. It needs the Node.js and pnpm versions that `web/package
   `web/app/composables/useProfile.ts`. Branch on the `errorCode` of an `ApiError`, not its message.
 - `web/app/generated` holds types written from the OpenAPI document. After the API changes, run
   `make generate`, then `pnpm check`, which reports the code that no longer matches.
-- Credentials: keep the access token in memory, out of browser storage, URLs and logs. The refresh
-  token stays in the HttpOnly cookie the API sets.
-- Verify: `pnpm check` and `pnpm build` in `web/`.
-{{- /* The command of the browser suite belongs on the line above. */}}
+- Credentials: only `$session`, in `web/app/utils/session.ts`, knows the access token. Keep it in
+  memory, out of browser storage, URLs and logs. The refresh token stays in the HttpOnly cookie the
+  API sets.
+- Verify: `pnpm check` in `web/`, then `go test -count=1 ./tests/browser` in the project root. It builds
+  the application and runs the specs in `web/tests` in Chromium against the real API. When a tool is
+  missing, it prints how to install it.
 {{- end}}
