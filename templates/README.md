@@ -165,8 +165,9 @@ from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
 `cmd/migrate`. `_orm/<orm>` owns the stores and keeps their SQL portable across
 databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
 such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
-`options.Pairings` (with a wizard label) once its suite passes. A database
-with a single access option gets it when `--db` is selected alone.
+`options.PairingChoices` (with a wizard label) once its suite passes, and a
+new database in `options.DatabaseChoices`. The first pairing listed for a
+database is its default access option when `--db` is selected alone.
 
 `_base/internal/migration` numbers new migrations for every database. Its
 `Create` validates the name, holds a lock file in `migrations/`, rejects

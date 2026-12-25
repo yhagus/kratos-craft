@@ -32,7 +32,14 @@ Without `--ci` or a preset value, infer the pipeline from the target directory's
 
 Keep the directory, application name and Go module path distinct. Derive the application name from the directory. Suggest an editable module path from an available Git remote or use the directory name as a fallback.
 
-Ask for the target and module, transport, database, compatible data access option, pattern, layout, email verification, CSRF, development environment, CI provider, dependency installation and Git initialization. Show a summary for confirmation before writing.
+The wizard asks for the target and module, then offers two paths. It skips that choice when only questions common to both are open.
+
+- **Recommended settings** asks for the database and uses defaults for everything else.
+- **Customize everything** asks for the transport, database with its access option, pattern, layout, development environment, CI provider, email verification, CSRF, dependency installation and Git initialization.
+
+Both paths show the resolved choices and the generation plan for confirmation before writing.
+
+`--db` alone selects that database's default access option: GORM for PostgreSQL and MySQL, the official driver for MongoDB. **Customize everything** still offers the alternatives. With `--orm` alone, the wizard offers only the databases that option supports. Unattended runs keep PostgreSQL and reject an option that does not support it.
 
 ## Execution
 

@@ -16,10 +16,6 @@ func Defaults() Settings {
 	return Settings{Transport: "both", DB: "postgres", ORM: "gorm", Pattern: "standard", Layout: "layer", DevEnv: "local", CI: "github"}
 }
 
-func (s Settings) Summary() string {
-	return fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s\nemail verification=%t csrf=%t install=%t git=%t", s.Transport, s.DB, s.ORM, s.Pattern, s.Layout, s.DevEnv, s.CI, !s.NoEmailVerification, !s.NoCSRF, !s.NoInstall, !s.NoGit)
-}
-
 // Choice is a selectable value with the label the wizard shows for it.
 type Choice[T comparable] struct {
 	Value T
@@ -134,28 +130,47 @@ func PairingChoices() []Choice[Pairing] {
 // Pairings lists the values of PairingChoices.
 func Pairings() []Pairing { return values(PairingChoices()) }
 
-// SoleORM returns the data access option of db when it is db's only one, so
-// selecting the database alone completes the pairing.
-func SoleORM(db string) (string, bool) {
-	var orms []string
-	for _, p := range Pairings() {
-		if p.DB == db {
-			orms = append(orms, p.ORM)
+// CompatiblePairings lists the pairings that use db and orm, the default for
+// that selection first. An empty db or orm accepts any.
+func CompatiblePairings(db, orm string) []Choice[Pairing] {
+	var compatible []Choice[Pairing]
+	for _, c := range PairingChoices() {
+		if (db == "" || c.Value.DB == db) && (orm == "" || c.Value.ORM == orm) {
+			compatible = append(compatible, c)
 		}
 	}
-	if len(orms) != 1 {
-		return "", false
-	}
-	return orms[0], true
+	return compatible
 }
 
 // Relational reports whether the selected database speaks SQL and shares the
 // Goose migrations of the other relational ones.
 func (s Settings) Relational() bool { return s.DB != "mongodb" }
 
-// Validate rejects selections outside the available choices. Keep unverified
-// layers unavailable until their generated projects work.
-func (s Settings) Validate() error {
+// DatabaseChoices lists the selectable databases, the default first, each
+// paired with orm or, when orm is empty, with its default data access option.
+// Databases that orm cannot reach are left out. An empty db accepts any.
+func DatabaseChoices(db, orm string) []Choice[Pairing] {
+	var databases []Choice[Pairing]
+	for _, d := range []Choice[string]{{"postgres", "PostgreSQL"}, {"mysql", "MySQL"}, {"mongodb", "MongoDB"}} {
+		if db != "" && d.Value != db {
+			continue
+		}
+		if pairings := CompatiblePairings(d.Value, orm); len(pairings) > 0 {
+			databases = append(databases, Choice[Pairing]{pairings[0].Value, d.Label})
+		}
+	}
+	return databases
+}
+
+// selection is a setting with the values it accepts.
+type selection struct {
+	name, value string
+	available   []string
+}
+
+// selections lists the settings chosen from fixed values, named after their
+// flags. Validate checks each one and Summary shows it.
+func (s Settings) selections() []selection {
 	var dbs, orms []string
 	for _, p := range Pairings() {
 		if !slices.Contains(dbs, p.DB) {
@@ -165,10 +180,7 @@ func (s Settings) Validate() error {
 			orms = append(orms, p.ORM)
 		}
 	}
-	for _, choice := range []struct {
-		name, value string
-		available   []string
-	}{
+	return []selection{
 		{"transport", s.Transport, Transports()},
 		{"db", s.DB, dbs},
 		{"orm", s.ORM, orms},
@@ -176,7 +188,23 @@ func (s Settings) Validate() error {
 		{"layout", s.Layout, Layouts()},
 		{"dev-env", s.DevEnv, DevEnvs()},
 		{"ci", s.CI, CIs()},
-	} {
+	}
+}
+
+// Summary describes the resolved settings: the selections on one line and the
+// switches on the next.
+func (s Settings) Summary() string {
+	var chosen []string
+	for _, c := range s.selections() {
+		chosen = append(chosen, c.name+"="+c.value)
+	}
+	return fmt.Sprintf("%s\nemail verification=%t csrf=%t install=%t git=%t", strings.Join(chosen, " "), !s.NoEmailVerification, !s.NoCSRF, !s.NoInstall, !s.NoGit)
+}
+
+// Validate rejects selections outside the available choices. Keep unverified
+// layers unavailable until their generated projects work.
+func (s Settings) Validate() error {
+	for _, choice := range s.selections() {
 		if !slices.Contains(choice.available, choice.value) {
 			return fmt.Errorf("unsupported --%s selection (available: %s)", choice.name, strings.Join(choice.available, ", "))
 		}

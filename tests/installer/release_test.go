@@ -269,7 +269,7 @@ func TestRelease(t *testing.T) {
 		launcher := `env -i ` + strings.Join(env, " ") + ` sh -s -- shop --module example.org/team/shop ` +
 			`--no-csrf=false --no-email-verification=false --no-install --no-git < "$1"`
 		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
-			response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
+			customize, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
 			response{"Development environment", "\r"}, response{"CI provider", "\r"},
 			response{"Create project?", "y"})
 		if err != nil || !strings.Contains(out, "module example.org/team/shop") {
@@ -291,7 +291,7 @@ func TestRelease(t *testing.T) {
 		launcher := `env -i ` + strings.Join(env, " ") + ` sh -s < "$1"`
 		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
 			response{"Project directory", "\r"}, response{"Module path", "\x15example.org/team/cart\r"},
-			response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
+			customize, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
 			response{"Development environment", "\r"}, response{"CI provider", "\r"},
 			response{"Require email verification?", "\r"}, response{"Enable CSRF checks?", "\r"},
 			response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},

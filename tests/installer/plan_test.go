@@ -1,11 +1,12 @@
 package installer_test
 
 import (
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -38,19 +39,7 @@ func TestOfflineGenerationPlan(t *testing.T) {
 	}
 	render := func(dir string) map[string]string {
 		run(dir, "--yes", "--no-install", "--no-git")
-		files := map[string]string{}
-		err := fs.WalkDir(os.DirFS(dir), ".", func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			data, err := os.ReadFile(filepath.Join(dir, path))
-			files[path] = string(data)
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return files
+		return snapshot(t, dir)
 	}
 	files := render(target)
 	planned := map[string]bool{}
@@ -73,6 +62,56 @@ func TestOfflineGenerationPlan(t *testing.T) {
 	delete(second, ".env")
 	if !reflect.DeepEqual(files, second) {
 		t.Error("non-secret files vary across identical selections")
+	}
+}
+
+// A dry run neither prints a credential nor runs Go, which would download.
+// The same installer run for real does both, so the checks can detect either.
+func TestDryRunRevealsNothing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in go command is a shell script")
+	}
+	installer := support.BuildInstaller(t)
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls")
+	script := "#!/bin/sh\necho \"go $*\" >>'" + calls + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(dir, mode string) string {
+		t.Helper()
+		cmd := exec.Command(installer, dir, mode, "--force", "--no-git")
+		cmd.Env = append(os.Environ(), "PATH="+bin)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", mode, err, out)
+		}
+		return string(out)
+	}
+	// Generated credentials are 64 hexadecimal digits.
+	credential := regexp.MustCompile(`[0-9a-fA-F]{32,}`)
+
+	existing := existingProject(t, ".env", "notes")
+	for _, dir := range []string{existing, filepath.Join(t.TempDir(), "shop")} {
+		out := run(dir, "--dry-run")
+		if credential.MatchString(out) || strings.Contains(out, "keep .env") {
+			t.Errorf("dry run printed a secret: %s", out)
+		}
+		if ran, err := os.ReadFile(calls); !os.IsNotExist(err) {
+			t.Fatalf("dry run ran %q (%v)", ran, err)
+		}
+	}
+	if entries, err := os.ReadDir(existing); err != nil || len(entries) != 2 {
+		t.Errorf("dry run changed the directory: %v %v", entries, err)
+	}
+
+	created := filepath.Join(t.TempDir(), "shop")
+	run(created, "--yes")
+	if ran, err := os.ReadFile(calls); err != nil || string(ran) != "go mod download\n" {
+		t.Errorf("stand-in go recorded %q (%v)", ran, err)
+	}
+	if !credential.MatchString(projectFile(t, created, ".env")) {
+		t.Error("the credential pattern misses generated credentials")
 	}
 }
 
