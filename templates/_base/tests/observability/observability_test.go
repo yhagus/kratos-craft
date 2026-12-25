@@ -218,15 +218,16 @@ func TestObservability(t *testing.T) {
 		}
 	})
 
-	// The outbox dispatcher retries against the unreachable database, which
-	// must not outlast a stop signal.
+	// A stop signal must interrupt the outbox dispatcher's work on the
+	// unreachable database. A database call may take 10 seconds to give up,
+	// so a slower stop means the server waited for one.
 	t.Run("stops while the database is down", func(t *testing.T) {
 		p := start(t, binary)
-		time.Sleep(3 * time.Second) // several dispatch intervals
+		time.Sleep(time.Second) // lets the first dispatch reach for the database
 		begin := time.Now()
 		p.shutdown(t)
-		if elapsed := time.Since(begin); elapsed > 10*time.Second {
-			t.Errorf("shutdown took %s without a database, want under 10s", elapsed)
+		if elapsed := time.Since(begin); elapsed > 5*time.Second {
+			t.Errorf("shutdown took %s without a database, want under 5s", elapsed)
 		}
 	})
 }
