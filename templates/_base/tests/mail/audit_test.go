@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,6 +21,11 @@ func testAudit(t *testing.T, s *suite) {
 	for _, mode := range []string{"test", "production"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("APP_ENV", mode)
+			if mode == "production" {
+				// Production accepts the unencrypted test database over loopback
+				// alone, and a pipeline can run the containers on another host.
+				t.Setenv("DB_ADDR", loopbackProxy(t, os.Getenv("DB_ADDR")))
+			}
 			since := s.state.Now(t)
 			api := start(t, s.binary, "api")
 			worker := start(t, s.binary, "worker")

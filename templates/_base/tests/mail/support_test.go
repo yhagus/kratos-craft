@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os/exec"
@@ -444,6 +445,48 @@ func start(t *testing.T, binary, mode string, env ...string) *process {
 		}
 	})
 	return p
+}
+
+// loopbackProxy returns a loopback address that forwards every connection to
+// target until t ends. Start the programs that use it afterwards, so they end
+// first.
+func loopbackProxy(t *testing.T, target string) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var connections sync.WaitGroup
+	connections.Go(func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return // the cleanup closed the listener
+			}
+			connections.Go(func() { forward(client, target) })
+		}
+	})
+	t.Cleanup(func() {
+		_ = listener.Close()
+		connections.Wait()
+	})
+	return listener.Addr().String()
+}
+
+// forward copies between client and target until either side closes. A failed
+// dial closes client, which its owner reports as a lost connection.
+func forward(client net.Conn, target string) {
+	defer client.Close()
+	server, err := net.Dial("tcp", target)
+	if err != nil {
+		return
+	}
+	defer server.Close()
+	go func() {
+		_, _ = io.Copy(server, client)
+		_ = server.Close()
+	}()
+	_, _ = io.Copy(client, server)
 }
 
 func (p *process) logs() string { return p.out.String() }
