@@ -7,7 +7,8 @@ keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
 Selected directories under `_transport`, `_db`, `_orm`, `_persistence`, `_pattern`,
-`_layout`, `_dev` and `_ci` add files relative to their root. For example,
+`_layout`, `_dev` and `_ci` add files relative to their root, and so does
+`_unit` with `--unit-tests`. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
@@ -32,7 +33,8 @@ package itself and defaults to the base name of `dir`. `rename` renames its
 package-level identifiers, at their declarations and at every qualified use.
 `split` divides the package by file name: a file matching an entry's `files`
 patterns (`path.Match`) moves to that entry's package, with its own `dir`,
-`package` and `rename`, and every other file follows the rule. Rendering
+`package` and `rename`, and every other file follows the rule. A test file
+follows the file it tests: `auth_test.go` goes where `auth.go` does. Rendering
 rewrites import paths and qualifiers by where each identifier went
 (`biz.UserRepo` becomes `user.Repository`, `biz.Auditor` becomes
 `platform.Auditor`), qualifies and imports references between the parts of a
@@ -161,6 +163,21 @@ a rule there with a line in
 look-alike in `independent.go.txt`. Report only what the source alone proves:
 a false positive costs more than a miss. Checks for browser tests belong in
 the same generated target.
+
+## Test suites
+
+Feature suites live in `tests/` and are mandatory. `_unit` holds the
+supplementary unit tests, each named after the file it tests and in the same
+package, `internal/biz/role_test.go` for `role.go`. They must pass with every
+pattern, layout and database, so test only shared `_base` code, and take
+expected values from the rule rather than the code. No other layer may add a
+`_test.go` outside `tests/`: `TestUnitTestsOption` rejects it.
+
+`_base/Makefile.tmpl` lists the enabled suites in `SUITES`; `make test` runs
+`test-<suite>` for each. `_base/scripts/test-packages.sh` selects a suite's Go
+packages by location and fails when there are none, which also stops
+`test-race` and `cover`. Those two run `./...`, so a suite in another language
+belongs in `test-feature` and needs its own step in `ci` and the pipelines.
 
 ## Development environments
 
