@@ -19,6 +19,9 @@ type Source struct {
 	Dir string
 	// Package renames the package of a relocated Go file.
 	Package string
+	// Verbatim marks a file of an isolated directory, which is copied
+	// without rendering or rewriting it.
+	Verbatim bool
 }
 
 type Plan struct {
@@ -31,8 +34,9 @@ func Resolve(s options.Settings) (Plan, error) {
 	if err := s.Validate(); err != nil {
 		return p, err
 	}
+	// A choice that adds nothing has no directory, as with _type/api.
 	roots := []string{
-		"_base", "_transport/" + s.Transport, "_db/" + s.DB, "_orm/" + s.ORM,
+		"_base", "_type/" + s.Type, "_transport/" + s.Transport, "_db/" + s.DB, "_orm/" + s.ORM,
 		// Code an access option needs for one database only, such as its GORM dialect.
 		"_persistence/" + s.DB + "-" + s.ORM,
 		"_pattern/" + s.Pattern, "_layout/" + s.Layout, "_dev/" + s.DevEnv, "_ci/" + s.CI,
@@ -57,9 +61,13 @@ func Resolve(s options.Settings) (Plan, error) {
 			if source == root+"/manifest.yaml" {
 				return nil
 			}
-			name := strings.TrimSuffix(strings.TrimPrefix(source, root+"/"), ".tmpl")
-			file := Source{Path: source, Dir: path.Dir(name)}
-			if dir, rule := p.Relocate.MoveFile(file.Dir, path.Base(name)); dir != file.Dir || rule != nil {
+			name := strings.TrimPrefix(source, root+"/")
+			verbatim := p.isolates(name)
+			if !verbatim {
+				name = strings.TrimSuffix(name, ".tmpl")
+			}
+			file := Source{Path: source, Dir: path.Dir(name), Verbatim: verbatim}
+			if dir, rule := p.Relocate.MoveFile(file.Dir, path.Base(name)); !verbatim && (dir != file.Dir || rule != nil) {
 				if !fs.ValidPath(dir) || strings.ContainsAny(dir, "\\:") || rule != nil && !validRule(*rule) {
 					return fmt.Errorf("invalid relocation of %s", name)
 				}

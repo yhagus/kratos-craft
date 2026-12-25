@@ -87,6 +87,32 @@ func TestFullstackWebPackage(t *testing.T) {
 	}
 }
 
+// Text in an isolated directory can look like a template or like Go code of the
+// API, yet it reaches the project as written.
+func TestIsolatedDirectoryIsCopied(t *testing.T) {
+	const page = "<p>{{ data.User }}</p> from internal/data and example.com/starter\n"
+	installer := fixtureInstaller(t, map[string]string{
+		"_layout/feature/manifest.yaml": "relocate:\n  internal/data: {dir: internal/platform/data}",
+		"_base/notes.md.tmpl":           "{{.Name}} keeps data.User in internal/data\n",
+		"_type/fullstack/manifest.yaml": "isolated: [client]",
+		"_type/fullstack/client/a.vue":  page,
+		"_type/fullstack/client/b.tmpl": page,
+	})
+	dir := filepath.Join(t.TempDir(), "shop")
+	create(t, installer, dir, "--type", "fullstack", "--layout", "feature")
+	for name, want := range map[string]string{
+		"client/a.vue": page, "client/b.tmpl": page,
+		"notes.md": "shop keeps data.User in internal/platform/data\n",
+	} {
+		if got := projectFile(t, dir, name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if mod := projectFile(t, dir, "go.mod"); !strings.Contains(mod, "\nignore ./client\n") {
+		t.Errorf("Go commands still look for packages in client: %s", mod)
+	}
+}
+
 // Working in the web package leaves installed dependencies, build output and
 // local settings beside its sources. Embedded, they would reach every project.
 func TestEmbeddedFilesAreSources(t *testing.T) {
