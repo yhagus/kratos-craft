@@ -170,7 +170,8 @@ of `internal/server` that the generator cannot express. Change those inputs,
 run `make generate` in a generated Fullstack project with its web dependencies
 installed, then copy back the file and the types made from it,
 `_type/fullstack/web/app/generated/api.ts`. `TestGeneratedWebTypes` fails when
-the two disagree; it skips without the Node.js and pnpm versions `web/` pins.
+the two disagree. Run it with `make test-web`, which fails without the Node.js
+and pnpm versions `web/` pins, where `go test` skips it.
 A change to
 `encodeResponse`, `decodeBody` or the error envelope needs the matching change
 in `openapi.yq`; a new operation, field or error code needs its entry in the
@@ -203,8 +204,8 @@ a false positive costs more than a miss.
 In a Fullstack project the target then runs the pinned Oxlint over `web/tests`
 with `_type/fullstack/scripts/web-tests.oxlintrc.json`, whose rule lives in
 `web-tests-plugin.mjs` beside it. Its fixtures are `tautologies.ts.txt` and
-`independent.ts.txt`. `TestWebPackageBuilds` runs them and skips without the
-pinned Node.js and pnpm.
+`independent.ts.txt`. `TestWebPackageBuilds` runs them, also through
+`make test-web`.
 
 ## Test suites
 
@@ -225,8 +226,8 @@ command includes it.
 `_type/fullstack/tests/browser` runs the Playwright specs of `web/tests`. It
 starts the database through `tests/support` and works for every `_db`
 layer unchanged. Its `groups` pair specs with API settings: add one for specs
-that need other settings. `TestBrowserSuite` runs it in a generated project and
-skips without the pinned Node.js and pnpm.
+that need other settings. `make test-browser` runs it in a generated project
+and fails without the pinned Node.js and pnpm.
 
 ## Development environments
 

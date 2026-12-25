@@ -1,6 +1,6 @@
 # Project setup
 
-**Approved for implementation.** This design covers the next installer changes. The [installer reference](installer.md) lists the options available today.
+**Implemented.** This design records what was agreed for the project type, unit tests, Project Guide, web application and migration command, in the words of the time it was approved. The [installer reference](installer.md) describes the resulting options.
 
 The default creates a standalone Go API with feature tests. A developer can independently add the web application, unit tests or Project Guide. The same installer release must produce the same source and dependency inputs for the same choices, while generating fresh local secrets.
 
