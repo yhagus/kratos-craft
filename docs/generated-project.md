@@ -1,6 +1,6 @@
 # Generated project conventions
 
-These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned web application, testing options, Project Guide and migration creation command.
+These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned web application, testing options and Project Guide.
 
 ## Runtime
 
@@ -15,6 +15,7 @@ These conventions apply to every Go backend. See the [approved project setup des
 - Provide `make generate`, `make proto`, `make proto-lint` and `make proto-breaking`.
 - Run Air through `make dev` for local rebuilds and restarts. Keep Air out of production builds.
 - Provide consistent Make targets for formatting with gofmt, import organization with goimports, linting with golangci-lint, static checks with go vet, vulnerability scanning with govulncheck, and Go tests with race detection and coverage.
+- Reject tautological tests through `make tests-check`, part of `make check`, so every pipeline and projects without one apply it. The generated README explains the [review](test-review.md) it cannot replace.
 
 ## Authentication and authorization
 
@@ -36,6 +37,7 @@ These conventions apply to every Go backend. See the [approved project setup des
 ## Operations
 
 - Run migrations explicitly before deployment. Server startup never applies migrations. Local setup uses `make db-migrate`, `make db-seed`, then `make dev`.
+- PostgreSQL and MySQL projects create migrations with `make db-create NAME=add_phone_to_users`, without a database connection. Migrating refuses every pending migration while one has an unfinished Up section, and rolling back refuses a migration whose Down section is unfinished. MongoDB projects do not have this command yet.
 - Keep `/health` compatible with the Nest contract by checking the database and Redis. Expose `/livez` for process liveness and `/readyz` for traffic readiness. Serve Swagger UI at `/docs` and the specification at `/openapi.json`. Allow disabling documentation in production.
 - Make OpenTelemetry trace export over OTLP and restricted Prometheus `/metrics` exposure configurable. Starting the application requires no telemetry backend. Shut down HTTP, gRPC, workers and database clients gracefully.
 - Default Docker Compose services are the selected database, Redis and Mailpit. The optional `observability` profile adds Prometheus, Grafana, OpenTelemetry Collector and Jaeger. Include a dashboard for request rates, latency, errors and background jobs.
@@ -53,3 +55,5 @@ Production rejects missing secrets, known placeholders and insecure development 
 ## Generated artifacts
 
 Run `make generate-check` in generated-project CI and the kit verification pipelines. Regenerate Protobuf bindings, OpenAPI specifications and applicable sqlc output with pinned tools and fail on differences, including added or missing files. Ordinary builds use committed artifacts.
+
+The OpenAPI specification describes the responses in the [HTTP contract](contract.md), which the adapter shapes outside Protobuf. `configs/openapi.yaml` and `scripts/openapi.yq` hold those corrections as generation inputs. The contract scenario in `tests/migration/contract_test.go` compares live responses and the published specification with hand-written expectations.

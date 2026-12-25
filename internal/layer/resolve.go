@@ -37,6 +37,9 @@ func Resolve(s options.Settings) (Plan, error) {
 		"_persistence/" + s.DB + "-" + s.ORM,
 		"_pattern/" + s.Pattern, "_layout/" + s.Layout, "_dev/" + s.DevEnv, "_ci/" + s.CI,
 	}
+	if s.Relational() {
+		roots = append(roots, "_sql")
+	}
 	// Layout rules apply to files in every selected layer.
 	for _, root := range roots {
 		if err := p.include(root); err != nil {

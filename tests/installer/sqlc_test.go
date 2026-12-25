@@ -67,6 +67,10 @@ func checkSQLCBindings(t *testing.T, db string) {
 	run(true, "make", "generate")
 	run(true, "make", "generate-check")
 
+	// A new migration without its SQL changes no binding.
+	run(true, "make", "db-create", "NAME=add_phone_to_users")
+	run(true, "make", "generate-check")
+
 	// A query edited without regenerating is drift too.
 	query := filepath.Join(dir, "internal/data/queries/token.sql")
 	source, err := os.ReadFile(query)

@@ -8,12 +8,19 @@ NAME ?= app
 # command line, so environment variables such as CI=true are ignored.
 answer = $(if $(filter command line,$(origin $(2))),--$(1) $($(2)))
 
-.PHONY: check test test-short test-gate test-smoke test-archives vet matrix playground
+.PHONY: check tests-check test test-short test-gate test-smoke test-archives vet matrix playground
 check:
 	@files=$$(gofmt -l .) && { test -z "$$files" || { echo "$$files"; exit 1; }; }
+	$(MAKE) tests-check
 	go vet ./...
 	go mod tidy -diff
 	$(MAKE) test-short
+
+# Rejects assertions that cannot fail, in the installer's tests and in the
+# test sources of every layer, with the checker generated projects ship.
+GO_TESTS := .
+tests-check:
+	go run templates/_base/scripts/check-tests.go $(GO_TESTS)
 
 test:
 	go test -timeout 40m ./...
