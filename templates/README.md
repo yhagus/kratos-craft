@@ -285,8 +285,9 @@ or the installer.
 `internal/data`, migrations, Compose service and settings. `_sql` joins
 every relational selection (`options.Settings.Relational`) with what
 PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
-from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
-`tests/schema/lifecycle_test.go`, the migration lifecycle scenario. MongoDB
+from `_db/<db>/cmd/migrate/dialect.go`, its Make targets,
+`tests/schema/lifecycle_test.go`, the migration lifecycle scenario, and
+`tests/support/state.go`, the fixtures whose SQL both accept. MongoDB
 has its own `cmd/migrate`, targets and scenario, and `_base/tests/schema`
 holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps
 their SQL portable across databases. `_persistence/<db>-<orm>` holds what
@@ -345,9 +346,10 @@ run `make sqlc` in a generated project and copy `internal/data/sqlcdb` back.
 The feature suite under `_base/tests` is shared by every pairing. Each
 `_db` layer supplies `tests/support` with the same API: `StartDatabase`,
 `LatestMigration` and `OpenState`, whose `State` reads and adjusts stored
-records the suite cannot reach through public interfaces.
-Keep SQL and driver calls out of the shared tests; add a `State` method to
-every `_db` layer instead. Scenarios exercise behavior through Make targets,
+records the suite cannot reach through public interfaces. For PostgreSQL and
+MySQL, `_sql` holds `State` itself and the methods they share.
+Keep SQL and driver calls out of the shared tests; add a `State` method for
+every database instead, in `_sql` when both dialects accept its SQL. Scenarios exercise behavior through Make targets,
 the built server, HTTP and gRPC, never through business, store or server
 packages. `State` only prepares fixtures and faults (`RefuseGrant`,
 `RefuseMail`, `BreakProfiles`), moves due times (`LoseHandoff`, `ExpireClaim`)
