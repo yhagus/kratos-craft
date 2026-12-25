@@ -20,10 +20,10 @@ EDITED_GO_FILES := $(GO_FILES) | xargs grep -L '^// Code generated .* DO NOT EDI
 generate: proto{{if eq .ORM "sqlc"}} sqlc{{end}}
 
 # The pipeline runs check, cover, build and image; `make ci` runs them here.
-.PHONY: ci check fmt fmt-check imports imports-check lint vet vuln
+.PHONY: ci check fmt fmt-check tests-check imports imports-check lint vet vuln
 ci: check cover build image
 
-check: fmt-check imports-check vet lint vuln generate-check
+check: fmt-check tests-check imports-check vet lint vuln generate-check
 
 fmt:
 	$(GO_FILES) | xargs gofmt -w
@@ -31,6 +31,12 @@ fmt:
 fmt-check:
 	@out=$$($(GO_FILES) | xargs gofmt -l); \
 	if [ -n "$$out" ]; then echo "Not formatted (run make fmt):"; echo "$$out"; exit 1; fi
+
+# Rejects assertions that cannot fail. Checks for tests in other languages
+# belong in this target too, so every pipeline runs them.
+GO_TESTS := .
+tests-check:
+	go run scripts/check-tests.go $(GO_TESTS)
 
 imports:
 	$(EDITED_GO_FILES) | xargs $(GOIMPORTS) -local {{.Module}} -w

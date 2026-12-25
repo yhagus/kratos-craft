@@ -153,6 +153,15 @@ last group: write `example.com/starter` imports after third-party ones.
 `tests/installer/pipeline_test.go` checks that every `make` step a pipeline
 runs exists.
 
+`make tests-check` runs `_base/scripts/check-tests.go`, which rejects
+tautological assertions using only the standard library. This repository's
+`make tests-check` runs the same file over its own tests and every layer. Add
+a rule there with a line in
+`tests/installer/testdata/integrity/tautologies.go.txt`, and a legitimate
+look-alike in `independent.go.txt`. Report only what the source alone proves:
+a false positive costs more than a miss. Checks for browser tests belong in
+the same generated target.
+
 ## Development environments
 
 `_dev/local` and `_dev/docker` each supply the `dev` Make target. Docker mode
