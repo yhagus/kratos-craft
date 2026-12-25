@@ -21,17 +21,17 @@ Open http://localhost:3000.
 
 ## Commands
 
-| Command             | Purpose                                                                       |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `pnpm dev`          | Start the development server on port 3000.                                    |
-| `pnpm build`        | Build the static files into `.output/public`.                                 |
-| `pnpm preview`      | Serve the last build on port 3000.                                            |
-| `pnpm check`        | Run the format, lint and type checks.                                         |
-| `pnpm format`       | Format every file with Oxfmt. `pnpm format:check` only reports.               |
-| `pnpm lint`         | Lint with Oxlint. Warnings fail.                                              |
-| `pnpm typecheck`    | Check types with vue-tsc.                                                     |
-| `pnpm generate:api` | Write the API types from the OpenAPI document. See [API client](#api-client). |
-| `pnpm test:api`     | Test the API client against the running, seeded API.                          |
+| Command             | Purpose                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `pnpm dev`          | Start the development server on port 3000.                                     |
+| `pnpm build`        | Build the static files into `.output/public`.                                  |
+| `pnpm serve:static` | Serve the last build on port 3000. See [Browser tests](#browser-tests).        |
+| `pnpm check`        | Run the format, lint and type checks.                                          |
+| `pnpm format`       | Format every file with Oxfmt. `pnpm format:check` only reports.                |
+| `pnpm lint`         | Lint with Oxlint. Warnings fail.                                               |
+| `pnpm typecheck`    | Check types with vue-tsc.                                                      |
+| `pnpm generate:api` | Write the API types from the OpenAPI document. See [API client](#api-client).  |
+| `pnpm test:e2e`     | Test the running application in Chromium. See [Browser tests](#browser-tests). |
 
 ## Settings
 
@@ -54,7 +54,7 @@ const profile = await unwrap($api.GET("/api/v1/auth/me"));
 
 When the API refuses a request, `unwrap` throws an `ApiError` with `status`, `errorCode` and `details`. Branch on `errorCode`, never on the message. `UNEXPECTED_RESPONSE` means the answer did not come from the API, for example a proxy's error page. If no answer arrives, the error from `fetch` passes through. `useAsyncData` wraps errors, so read the `ApiError` from `error.value.cause`, as with `useProfile()`.
 
-The client sends cookies but no access token. Add one with [middleware](https://openapi-ts.dev/openapi-fetch/middleware-auth): `$api.use({ onRequest({ request }) { ... } })`.
+The client sends cookies, and the [session](#sessions) adds the access token.
 
 ### After the API contract changes
 
@@ -69,9 +69,38 @@ make generate-check
 
 To refresh only the types from the current document, without Go, run `pnpm generate:api`.
 
-### Testing the client
+## Sessions
 
-With the API running and seeded, `pnpm test:api` signs in as the administrator from `../.env`. Set `NUXT_PUBLIC_API_BASE_URL` when the API is not on http://localhost:8000.
+`$session`, in `app/utils/session.ts`, is the only code that knows the access token. Pages use `isSignedIn`, `signIn()` and `signOut()`.
+
+- The access token lives in memory. A reload discards it, so the user signs in again.
+- The refresh token arrives as an HttpOnly cookie. The copy in the response body is ignored. Never put either token in `localStorage`, `sessionStorage` or a readable cookie.
+- A page is protected by `definePageMeta({ requiresSession: true })`. `app/plugins/route-guard.ts` sends signed-out visitors to `/login`, both when they open the page and when their session ends while they are on it, and returns them afterwards.
+- Signing out always ends the session in the browser. When the API does not confirm it, the sign-in page says that the session may still be active.
+
+This only controls what the browser shows. The API checks every request itself.
+
+## Browser tests
+
+The Playwright tests in `tests/` run against the static build and a real, seeded API. They start neither. These variables say where everything is, and the run stops at once when one is missing:
+
+| Variable                                 | Value                                      |
+| ---------------------------------------- | ------------------------------------------ |
+| `E2E_WEB_URL`                            | Address of the static build.               |
+| `E2E_API_URL`                            | Address of the API, as given to the build. |
+| `E2E_MAILPIT_URL`                        | Address of Mailpit's web interface.        |
+| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | The seeded administrator, from `../.env`.  |
+
+Use the same host name for both applications, such as `localhost`. The browser treats `localhost` and `127.0.0.1` as different sites and withholds the refresh cookie. The API needs the web address in `WEB_APP_URL` and `CORS_ORIGINS`, and a higher sign-in limit than usual, for example `AUTH_THROTTLE_LOGIN=1000/1m`.
+
+```sh
+pnpm exec playwright install --only-shell chromium
+NUXT_PUBLIC_API_BASE_URL="$E2E_API_URL" pnpm build
+pnpm serve:static 3000 # keeps running; use another terminal for the next command
+pnpm test:e2e
+```
+
+`pnpm serve:static` takes the port as its argument or from `PORT`, listens on `HOST` (`localhost` by default) and fails when the port is taken.
 
 ## Components
 
@@ -84,6 +113,8 @@ pnpm dlx shadcn-vue@2.9.0 add card
 This can add dependencies. Commit `package.json` and `pnpm-lock.yaml` with the new component.
 
 ## Deployment
+
+Deploy the web application and the API on the same site, for example `https://app.example.com` and `https://api.example.com`. The refresh cookie is `SameSite=Strict`, so the browser withholds it from an API on an unrelated domain. Build with `NUXT_PUBLIC_API_BASE_URL` set to the API's address, and set `WEB_APP_URL` and `CORS_ORIGINS` in the API to the exact origin of the web application. Requests from any other origin fail, and the pages then say that the server could not be reached.
 
 Upload the contents of `.output/public` to any static host. Configure the host to answer every path that is not a file with `200.html` and status 200, without a redirect, so that links into the application open directly and keep their query string. For nginx:
 

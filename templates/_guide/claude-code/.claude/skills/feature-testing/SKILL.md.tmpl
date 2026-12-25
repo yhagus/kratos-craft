@@ -17,8 +17,7 @@ it survives any refactoring that keeps the behavior.
 | `tests/schema` | Creating, applying and rolling back migrations |
 | `tests/observability` | Logs, traces and metrics |
 {{- if .Fullstack}}
-| `web/tests` | The web API client against a running, seeded API: `pnpm test:api` in `web/`, outside `make test` |
-{{- /* The browser suite gets its row here. */}}
+| `web/tests` | The web application in Chromium, which `tests/browser` runs against the built server and a fresh static build |
 {{- end}}
 
 `tests/support` starts the database and gives access to stored state. Its `State` prepares fixtures
