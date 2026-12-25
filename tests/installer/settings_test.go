@@ -83,6 +83,16 @@ no-email-verification: true
 	}
 }
 
+func TestDatabaseSelectsDefaultAccessOption(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	for db, orm := range map[string]string{"postgres": "gorm", "mysql": "gorm", "mongodb": "mongo-driver"} {
+		out, err := exec.Command(installer, filepath.Join(t.TempDir(), "app"), "--dry-run", "--db", db).CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "db="+db+" orm="+orm+" ") {
+			t.Errorf("--db %s: want %s, got %v %s", db, orm, err, out)
+		}
+	}
+}
+
 func TestRejectInvalidPresets(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, body := range []string{"password: sensitive", "force: true", "yes: true", "db: postgres\ndb: postgres", "no-git: 'false'", "module: null", "db: [postgres]", "db: postgres\n---\npassword: sensitive", "db: sqlite"} {
