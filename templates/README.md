@@ -7,7 +7,7 @@ keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
 Selected directories under `_type`, `_transport`, `_db`, `_orm`, `_persistence`,
-`_pattern`, `_layout`, `_dev` and `_ci` add files relative to their root, and
+`_pattern`, `_layout`, `_dev`, `_ci` and `_guide` add files relative to their root, and
 so does `_unit` with `--unit-tests`. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
@@ -222,6 +222,19 @@ When a persistence pairing becomes selectable, add it to `persistence` in
 `tests/installer/image_test.go` to smoke-test its image and container
 development.
 
+## Project Guide
+
+`_guide/claude-code` supplies the guide of `--guide claude-code` and its README
+section; the default, None, adds no layer. Its templates render from the
+project fields, so describe a choice only inside the condition that selects it.
+Relocation rewrites whole directories and qualified names (`internal/data`,
+`biz.RoleUsecase`) but cannot tell which feature a file joins: choose between
+`internal/biz/role.go` and `internal/role/role.go` with `.Layout`. Write every
+command, path and name as code. `TestProjectGuide` checks that each one exists
+in contrasting projects, that no other choice is mentioned, and the line
+limits. Keep the text self-contained: it may not rely on personal
+configuration, hooks, MCP servers or the installer.
+
 ## Persistence
 
 `_db/<db>` owns what every access option shares for one database: `Open` in
@@ -287,12 +300,14 @@ run `make sqlc` in a generated project and copy `internal/data/sqlcdb` back.
 
 The feature suite under `_base/tests` is shared by every pairing. Each
 `_db` layer supplies `tests/support` with the same API: `StartDatabase`,
-`LatestMigration`, `OpenStore` and `OpenState`, whose `State` reads and
-adjusts stored records the suite cannot reach through public interfaces.
+`LatestMigration` and `OpenState`, whose `State` reads and adjusts stored
+records the suite cannot reach through public interfaces.
 Keep SQL and driver calls out of the shared tests; add a `State` method to
 every `_db` layer instead. Scenarios exercise behavior through Make targets,
 the built server, HTTP and gRPC, never through business, store or server
-packages. `State` only prepares fixtures and faults (`RefuseGrant`) and reads
-what was stored. A behavior that needs changed sources, such as an operation
+packages. `State` only prepares fixtures and faults (`RefuseGrant`,
+`RefuseMail`, `BreakProfiles`), moves due times (`LoseHandoff`, `ExpireClaim`)
+and reads what was stored. The mail suite shares one set of containers, so its
+scenarios run in turn and undo every fault they inject. A behavior that needs changed sources, such as an operation
 without a policy, belongs in `tests/installer`, which edits a generated
 project and drives its server.

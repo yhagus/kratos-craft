@@ -24,6 +24,7 @@ layout: layer
 dev-env: local
 ci: github
 unit-tests: false
+guide: none
 no-email-verification: false
 no-csrf: false
 no-install: true
@@ -38,10 +39,12 @@ Keep the directory, application name and Go module path distinct. Derive the app
 
 The wizard asks for the target and module, then offers two paths. It skips that choice when only questions common to both are open.
 
-- **Recommended settings** asks for the project type and database and uses defaults for everything else.
-- **Customize everything** asks for the project type, transport, database with its access option, pattern, layout, development environment, CI provider, unit tests, email verification, CSRF, dependency installation and Git initialization.
+- **Recommended settings** asks for the project type, database and Project Guide and uses defaults for everything else.
+- **Customize everything** asks for the project type, transport, database with its access option, pattern, layout, development environment, CI provider, unit tests, Project Guide, email verification, CSRF, dependency installation and Git initialization.
 
 `--unit-tests` adds unit test examples beside the business rules they exercise and a `make test-unit` command. Every project has the feature tests, with or without it.
+
+`--guide claude-code` adds a Project Guide for Claude Code: `AGENTS.md` with the project's structure, commands and conventions, `CLAUDE.md` with the single line `@AGENTS.md`, the `go-implementer` agent for the Go backend and four skills in `.claude/skills/`. The text follows the selected transport, database, pattern, layout, development environment and tests. It comes from the installer alone and never from your home directory. `--guide none` is the default: it adds no guidance and leaves existing `AGENTS.md`, `CLAUDE.md` and `.claude/` files as they are. When the guide would replace one of them, the usual overwrite confirmation applies.
 
 Both paths show the resolved choices and the generation plan for confirmation before writing.
 
@@ -49,7 +52,7 @@ Both paths show the resolved choices and the generation plan for confirmation be
 
 ## Execution
 
-- Resolve base, project type, transport, database, persistence, pattern, layout, CI, development and unit test layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
+- Resolve base, project type, transport, database, persistence, pattern, layout, CI, development, unit test and Project Guide layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
 - Print the plan and exit without writing on `--dry-run`. Support `--help` and `--version` independently of generation.
 - Allow non-empty targets with `--force`. This flag alone does not authorize overwrites. Follow the [staging and merge policy](adr/0016-stage-generation-before-updating-the-target.md).
 - Install dependencies and initialize Git by default, subject to `--no-install` and `--no-git`. Rendering itself requires no network access.

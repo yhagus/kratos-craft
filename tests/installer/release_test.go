@@ -270,7 +270,7 @@ func TestRelease(t *testing.T) {
 			`--no-csrf=false --no-email-verification=false --no-install --no-git < "$1"`
 		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
 			customize, apiOnly, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
-			response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"},
+			response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"}, noGuide,
 			response{"Create project?", "y"})
 		if err != nil || !strings.Contains(out, "module example.org/team/shop") {
 			t.Fatalf("piped wizard: %v %q", err, out)
@@ -292,7 +292,7 @@ func TestRelease(t *testing.T) {
 		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
 			response{"Project directory", "\r"}, response{"Module path", "\x15example.org/team/cart\r"},
 			customize, apiOnly, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
-			response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"},
+			response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"}, noGuide,
 			response{"Require email verification?", "\r"}, response{"Enable CSRF checks?", "\r"},
 			response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},
 			response{"Create project?", "y"})

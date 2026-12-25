@@ -2,99 +2,73 @@ package mail_test
 
 import (
 	"bytes"
-	"errors"
-	"strings"
-	"sync"
+	"net/http"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/moby/moby/client"
 	tc "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
-
-	"example.com/starter/internal/biz"
-	"example.com/starter/internal/data"
 )
 
-// TestOutbox drives mail that registrations queue through the API, worker
-// and combined processes against a real database, Redis and Mailpit.
-func TestOutbox(t *testing.T) {
+// testOutbox follows mail that registrations record from the database change
+// that commits it, through the API, worker and combined processes, to
+// Mailpit. Delivery is at-least-once: these scenarios cover repeated handoffs
+// and a crash before sending, where one event must still mean one mail.
+func testOutbox(t *testing.T, s *suite) {
 	ctx := t.Context()
-	s := setup(t)
-	allowAccounts(t)
-	store, outbox, binary, redis, redisAddr := s.store, s.outbox, s.binary, s.redis, s.redisAddr
-	api := start(t, binary, "api")
+	api := start(t, s.binary, "api")
 	api.waitHealthy(t)
 
-	// No request fails after queuing its mail, so the store's transaction is
-	// driven directly to prove that a failed business write takes its mail
-	// with it.
-	t.Run("rollback discards the delivery request", func(t *testing.T) {
-		var id string
-		failed := errors.New("business write failed")
-		err := store.WithOutboxTransaction(ctx, func(w biz.OutboxWriter) error {
-			var err error
-			if id, err = outbox.Record(ctx, w, biz.OutboxMessage{Kind: "test", Payload: []byte("secret link")}); err != nil {
-				return err
-			}
-			return failed
-		})
-		if !errors.Is(err, failed) || id == "" {
-			t.Fatalf("WithOutboxTransaction() = %v, want %v after recording", err, failed)
-		}
-		if state := s.eventState(t, id); state != "" {
-			t.Fatalf("rolled back event persisted with state %q", state)
-		}
-	})
-
 	t.Run("payload is encrypted at rest", func(t *testing.T) {
-		id := s.register(t, api, newAddress(), "plain-text-name")
+		addr := newAddress()
+		id := s.register(t, api, addr, "plain-text-name")
 		e, _ := s.state.OutboxEvent(t, id)
-		payload := e.Payload
-		if len(payload) == 0 || bytes.Contains(payload, []byte("plain-text-name")) {
-			t.Fatalf("payload stored as %q, want ciphertext", payload)
+		if len(e.Payload) == 0 || bytes.Contains(e.Payload, []byte("plain-text-name")) || bytes.Contains(e.Payload, []byte(addr)) {
+			t.Fatalf("payload stored as %q, want ciphertext", e.Payload)
 		}
 	})
 
-	// Racing claims on one event need workers that pick it at the same
-	// instant, which no process schedule produces reliably, so the claims go
-	// to the store directly.
-	t.Run("concurrent claims are exclusive", func(t *testing.T) {
-		id := s.register(t, api, newAddress(), "Ada")
-		var wg sync.WaitGroup
-		var mu sync.Mutex
-		claimed := 0
-		for range 8 {
-			wg.Go(func() {
-				now := time.Now()
-				_, ok, err := store.ClaimOutboxEvent(ctx, id, biz.OutboxClaim{Token: uuid.NewString(), Now: now, Until: now.Add(time.Minute)})
-				if err != nil {
-					t.Error(err)
-				}
-				if ok {
-					mu.Lock()
-					claimed++
-					mu.Unlock()
-				}
-			})
-		}
-		wg.Wait()
-		if claimed != 1 {
-			t.Fatalf("claims won = %d, want 1", claimed)
-		}
-	})
-
-	pending := s.register(t, api, newAddress(), "Ada")
-	time.Sleep(2500 * time.Millisecond)
-	if state := s.eventState(t, pending); state != "pending" {
-		t.Fatalf("api-only process changed event state to %q", state)
+	// The account and its mail commit together or not at all, whichever of
+	// the two writes fails. The retried address proves it: a leftover account
+	// would refuse it and a leftover event would mail it twice.
+	var retried []string
+	for _, tt := range []struct {
+		name  string
+		fault func(*testing.T) (lift func())
+	}{
+		{"registration that fails after recording its mail leaves neither", s.state.BreakProfiles},
+		{"registration that cannot record its mail leaves neither", s.state.RefuseMail},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			addr := newAddress()
+			before := s.register(t, api, newAddress(), "Ada")
+			lift := tt.fault(t)
+			status := attempt(ctx, api.auth()+"/register", `{"email":"`+addr+`","password":"`+accountPassword+`","name":"Ada"}`)
+			lift()
+			if status != http.StatusInternalServerError {
+				t.Fatalf("register = %d, want 500", status)
+			}
+			if after := s.state.LatestOutboxEvent(t); after != before {
+				t.Errorf("failed registration left outbox event %s", after)
+			}
+			s.register(t, api, addr, "Ada")
+			retried = append(retried, addr)
+		})
 	}
 
-	worker := start(t, binary, "worker")
-	t.Run("worker delivers events committed before it started", func(t *testing.T) {
+	t.Run("events wait for a worker process", func(t *testing.T) {
+		pending := s.register(t, api, newAddress(), "Ada")
+		time.Sleep(2500 * time.Millisecond)
+		if state := s.eventState(t, pending); state != "pending" {
+			t.Fatalf("api-only process changed event state to %q", state)
+		}
+		worker := start(t, s.binary, "worker")
 		s.waitDelivered(t, pending)
 		s.waitMail(t, pending, 1)
+		for _, addr := range retried {
+			s.waitMailTo(t, addr, 1)
+		}
+		worker.shutdown(t)
 	})
 
 	t.Run("queue outage after commit", func(t *testing.T) {
@@ -110,82 +84,108 @@ func TestOutbox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		writer := start(t, binary, "api", "REDIS_ADDR="+throttleAddr)
+		writer := start(t, s.binary, "api", "REDIS_ADDR="+throttleAddr)
 		writer.waitHealthy(t)
-		docker, err := tc.NewDockerClientWithOpts(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer docker.Close()
-		if _, err := docker.ContainerPause(ctx, redis.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
-			t.Fatal(err)
-		}
+		worker := start(t, s.binary, "worker")
+		s.waitDelivered(t, s.register(t, api, newAddress(), "Ada")) // The worker is up.
+		resume := pause(t, s.redis)
 		id := s.register(t, writer, newAddress(), "Ada")
 		time.Sleep(3 * time.Second)
 		state := s.eventState(t, id)
-		if _, err := docker.ContainerUnpause(ctx, redis.GetContainerID(), client.ContainerUnpauseOptions{}); err != nil {
-			t.Fatal(err)
-		}
+		resume()
 		if state == "delivered" {
 			t.Fatal("event delivered while the queue was unavailable")
 		}
 		s.waitDelivered(t, id)
 		s.waitMail(t, id, 1)
+		worker.shutdown(t)
 	})
 
-	// A queue may hand a task out more than once; replaying the event's
-	// task directly stands in for that redelivery.
-	t.Run("duplicate claims deliver once", func(t *testing.T) {
-		queue := data.NewQueue(redisAddr)
-		defer queue.Close()
-		id := s.register(t, api, newAddress(), "Ada")
-		var wg sync.WaitGroup
-		for range 8 {
-			wg.Go(func() {
-				if err := queue.Enqueue(ctx, id); err != nil {
-					t.Error(err)
-				}
-			})
-		}
-		wg.Wait()
-		s.waitDelivered(t, id)
-		delivered := s.updatedAt(t, id)
-		for range 3 {
-			if err := queue.Enqueue(ctx, id); err != nil {
-				t.Fatal(err)
-			}
-		}
-		time.Sleep(2 * time.Second)
-		s.waitMail(t, id, 1)
-		if !s.updatedAt(t, id).Equal(delivered) {
-			t.Fatal("replayed task changed a completed event")
-		}
+	t.Run("repeated handoffs of a finished event deliver once", func(t *testing.T) {
+		s.deliverRepeatedHandoffs(t, api, 0)
+	})
+	t.Run("repeated handoffs to racing workers deliver once", func(t *testing.T) {
+		s.deliverRepeatedHandoffs(t, api, 2)
 	})
 
-	t.Run("worker restart resumes dispatch", func(t *testing.T) {
-		worker.kill(t)
+	t.Run("event of a crashed worker is delivered once its claim ends", func(t *testing.T) {
+		resume := pause(t, s.mailpit.container)
+		crashed := start(t, s.binary, "worker")
 		id := s.register(t, api, newAddress(), "Ada")
-		time.Sleep(1500 * time.Millisecond)
-		if state := s.eventState(t, id); state != "pending" {
-			t.Fatalf("state without worker = %q, want pending", state)
+		s.waitState(t, id, "processing")
+		crashed.kill(t)
+		resume()
+
+		// The later event passes through a whole dispatch round, which must
+		// leave the claimed one alone.
+		later := s.register(t, api, newAddress(), "Ada")
+		successor := start(t, s.binary, "worker")
+		s.waitDelivered(t, later)
+		if r := s.row(t, id); r.State != "processing" || r.Attempts != 1 {
+			t.Fatalf("event under a live claim = %+v, want it untouched after one attempt", r)
 		}
-		restarted := start(t, binary, "worker")
+
+		s.state.ExpireClaim(t, id)
 		s.waitDelivered(t, id)
+		successor.shutdown(t)
 		s.waitMail(t, id, 1)
-		restarted.shutdown(t)
+		if r := s.row(t, id); r.Attempts != 2 {
+			t.Errorf("recovered event took %d attempts, want 2", r.Attempts)
+		}
 	})
 
 	api.shutdown(t)
 	t.Run("combined process serves and delivers", func(t *testing.T) {
-		combined := start(t, binary, "")
+		combined := start(t, s.binary, "")
 		combined.waitHealthy(t)
 		addr := newAddress()
 		id := s.register(t, combined, addr, "combined-name")
 		s.waitDelivered(t, id)
 		s.waitMail(t, id, 1)
 		combined.shutdown(t)
-		if strings.Contains(combined.logs(), "combined-name") || strings.Contains(combined.logs(), addr) || strings.Contains(combined.logs(), outboxKey) {
-			t.Fatal("worker logged sensitive content")
-		}
+		requireRedacted(t, combined.logs(), "combined-name", addr, outboxKey)
 	})
+}
+
+// deliverRepeatedHandoffs queues one event three times, as a dispatcher does
+// that believes the queue lost it, and requires a single attempt and mail.
+// Without racers one worker takes the tasks in turn, the later ones after
+// the event finished. Racers are extra workers that take the tasks while the
+// first claim is still sending.
+func (s *suite) deliverRepeatedHandoffs(t *testing.T, api *process, racers int) {
+	t.Helper()
+	// Mailpit is frozen, so its first mail keeps the only slot of this worker
+	// busy while its dispatcher goes on filling the queue.
+	resume := pause(t, s.mailpit.container)
+	workers := []*process{start(t, s.binary, "worker", "WORKER_CONCURRENCY=1")}
+	blocker := s.register(t, api, newAddress(), "Ada")
+	s.waitState(t, blocker, "processing")
+	id := s.register(t, api, newAddress(), "Ada")
+	s.waitState(t, id, "queued")
+	for range 2 {
+		handedOff := s.updatedAt(t, id)
+		s.state.LoseHandoff(t, id)
+		s.waitRow(t, id, func(row) bool { return s.updatedAt(t, id).After(handedOff) })
+	}
+	// The queue is first in, first out: a worker that reaches the last event
+	// has taken every task of the repeated one.
+	last := s.register(t, api, newAddress(), "Ada")
+	s.waitState(t, last, "queued")
+	for range racers {
+		workers = append(workers, start(t, s.binary, "worker"))
+	}
+	if racers > 0 {
+		s.waitState(t, last, "processing")
+	}
+	resume()
+	s.waitDelivered(t, blocker)
+	s.waitDelivered(t, last)
+	for _, w := range workers {
+		w.shutdown(t) // Lets running deliveries finish.
+	}
+	s.waitDelivered(t, id)
+	s.waitMail(t, id, 1)
+	if r := s.row(t, id); r.Attempts != 1 {
+		t.Errorf("event handed off three times took %d attempts, want 1", r.Attempts)
+	}
 }

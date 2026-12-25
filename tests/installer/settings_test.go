@@ -26,7 +26,7 @@ func TestUnattendedDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("defaults: %v %s", err, out)
 	}
-	for _, expected := range []string{"billing", "type=api", "both", "postgres", "gorm", "standard", "layer", "local", "github", "unit tests=false", "email verification=true", "csrf=true", "install=false", "git=false"} {
+	for _, expected := range []string{"billing", "type=api", "both", "postgres", "gorm", "standard", "layer", "local", "github", "guide=none", "unit tests=false", "email verification=true", "csrf=true", "install=false", "git=false"} {
 		if !strings.Contains(string(out), expected) {
 			t.Errorf("missing %q in %s", expected, out)
 		}
@@ -54,6 +54,7 @@ no-git: true
 no-csrf: true
 no-email-verification: true
 unit-tests: true
+guide: claude-code
 `), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +62,11 @@ unit-tests: true
 		target := filepath.Join(t.TempDir(), "app")
 		args := []string{target, "--yes", "--config", preset, "--db", "postgres"}
 		module := "example.org/preset"
-		csrf, units, projectType := "csrf=false", "unit tests=true", "type=fullstack"
+		csrf, units, projectType, guide := "csrf=false", "unit tests=true", "type=fullstack", "guide=claude-code"
 		if override {
-			args = append(args, "--module", "example.org/override", "--no-csrf=false", "--unit-tests=false", "--type", "api")
+			args = append(args, "--module", "example.org/override", "--no-csrf=false", "--unit-tests=false", "--type", "api", "--guide", "none")
 			module = "example.org/override"
-			csrf, units, projectType = "csrf=true", "unit tests=false", "type=api"
+			csrf, units, projectType, guide = "csrf=true", "unit tests=false", "type=api", "guide=none"
 		}
 		cmd := exec.Command(installer, args...)
 		cmd.Env = append(os.Environ(), "PATH=")
@@ -77,7 +78,7 @@ unit-tests: true
 		if err != nil || !strings.HasPrefix(string(data), "module "+module+"\n") {
 			t.Fatalf("module: %v %s", err, data)
 		}
-		for _, expected := range []string{"db=postgres", "pattern=cqrs", "email verification=false", csrf, units, projectType, "install=false", "git=false"} {
+		for _, expected := range []string{"db=postgres", "pattern=cqrs", "email verification=false", csrf, units, projectType, guide, "install=false", "git=false"} {
 			if !strings.Contains(string(out), expected) {
 				t.Errorf("missing %q in %s", expected, out)
 			}
@@ -97,7 +98,7 @@ func TestDatabaseSelectsDefaultAccessOption(t *testing.T) {
 
 func TestRejectInvalidPresets(t *testing.T) {
 	installer := support.BuildInstaller(t)
-	for _, body := range []string{"password: sensitive", "force: true", "yes: true", "db: postgres\ndb: postgres", "no-git: 'false'", "unit-tests: 'true'", "unit-tests: maybe", "type: web", "type: true", "module: null", "db: [postgres]", "db: postgres\n---\npassword: sensitive", "db: sqlite"} {
+	for _, body := range []string{"password: sensitive", "force: true", "yes: true", "db: postgres\ndb: postgres", "no-git: 'false'", "unit-tests: 'true'", "unit-tests: maybe", "type: web", "type: true", "guide: cursor", "guide: true", "module: null", "db: [postgres]", "db: postgres\n---\npassword: sensitive", "db: sqlite"} {
 		dir := t.TempDir()
 		preset := filepath.Join(dir, "preset.yaml")
 		if err := os.WriteFile(preset, []byte(body), 0600); err != nil {
@@ -116,7 +117,7 @@ func TestRejectInvalidPresets(t *testing.T) {
 
 func TestStandaloneControls(t *testing.T) {
 	installer := support.BuildInstaller(t)
-	for option, wants := range map[string][]string{"--help": {"--force", "--unit-tests", "--type", "fullstack"}, "--version": {"kratos-craft version"}} {
+	for option, wants := range map[string][]string{"--help": {"--force", "--unit-tests", "--type", "fullstack", "--guide", "claude-code"}, "--version": {"kratos-craft version"}} {
 		out, err := exec.Command(installer, option, "--config", "missing.yaml").CombinedOutput()
 		if err != nil {
 			t.Errorf("%s: %v %s", option, err, out)

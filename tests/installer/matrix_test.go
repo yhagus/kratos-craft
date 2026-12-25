@@ -23,8 +23,8 @@ import (
 
 // The choices the installer offers, the defaults first. They are written out
 // here rather than read from the installer, and TestOfferedChoices compares
-// the two: 40 application combos, 240 renders. Project types stay out of that
-// matrix; fullstack_test.go covers them.
+// the two: 40 application combos, 240 renders. Project types and guides stay out of
+// that matrix; fullstack_test.go and guide_test.go cover them.
 var (
 	projectTypes = []string{"api", "fullstack"}
 	transports   = []string{"both", "http"}
@@ -35,6 +35,7 @@ var (
 	layouts  = []string{"layer", "feature"}
 	devEnvs  = []string{"local", "docker"}
 	cis      = []string{"github", "gitlab", "none"}
+	guides   = []string{"none", "claude-code"}
 )
 
 // operationCount is the number of operations each transport serves.
@@ -153,7 +154,7 @@ func TestOfferedChoices(t *testing.T) {
 	}
 	for flag, want := range map[string][]string{
 		"--type": projectTypes, "--transport": transports, "--db": dbs, "--orm": orms, "--pattern": patterns,
-		"--layout": layouts, "--dev-env": devEnvs, "--ci": cis,
+		"--layout": layouts, "--dev-env": devEnvs, "--ci": cis, "--guide": guides,
 	} {
 		out, err := plan(flag, "unknown")
 		if err == nil || !strings.Contains(out, "(available: "+strings.Join(want, ", ")+")") {
@@ -233,7 +234,7 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 	if err != nil {
 		t.Fatalf("kratos-craft %s: %v\n%s", strings.Join(args[1:], " "), err, out)
 	}
-	review := fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s\n",
+	review := fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s guide=none\n",
 		c.transport, c.pairing.db, c.pairing.orm, c.pattern, c.layout, devEnv, ci)
 	if !strings.Contains(string(out), review) {
 		t.Errorf("review lacks %q:\n%s", review, out)
