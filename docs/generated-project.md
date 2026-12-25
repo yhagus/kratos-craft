@@ -53,3 +53,5 @@ Production rejects missing secrets, known placeholders and insecure development 
 ## Generated artifacts
 
 Run `make generate-check` in generated-project CI and the kit verification pipelines. Regenerate Protobuf bindings, OpenAPI specifications and applicable sqlc output with pinned tools and fail on differences, including added or missing files. Ordinary builds use committed artifacts.
+
+The OpenAPI specification describes the responses in the [HTTP contract](contract.md), which the adapter shapes outside Protobuf. `configs/openapi.yaml` and `scripts/openapi.yq` hold those corrections as generation inputs. The contract scenario in `tests/migration/contract_test.go` compares live responses and the published specification with hand-written expectations.

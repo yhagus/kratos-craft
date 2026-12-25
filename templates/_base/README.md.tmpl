@@ -146,6 +146,13 @@ tools through Go. Run `make generate-check` to detect drift without
 overwriting files. Use `make proto-breaking` to compare against the local
 `main` branch or `make proto-breaking AGAINST=../baseline` for another checkout.
 
+`configs/openapi.yaml` records what Protobuf cannot say about the HTTP API:
+success statuses other than 200, public operations, required and nullable
+fields, and enums. `scripts/openapi.yq` describes the error envelope, bare
+arrays and empty bodies. When you add an operation, describe it in
+`configs/openapi.yaml` and in `tests/migration/contract_test.go`, which
+compares live responses and the specification with expectations written by hand.
+
 ## Developer commands
 
 | Command | Does |
