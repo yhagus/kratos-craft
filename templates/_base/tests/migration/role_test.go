@@ -1,14 +1,11 @@
 package migration_test
 
 import (
-	"context"
 	"encoding/json"
-	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
-	"time"
 
-	khttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	grpcHealth "google.golang.org/grpc/health/grpc_health_v1"
@@ -19,11 +16,7 @@ import (
 
 	authv1 "example.com/starter/api/auth/v1"
 	v1 "example.com/starter/api/role/v1"
-	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
-	"example.com/starter/internal/data"
-	"example.com/starter/internal/server"
-	"example.com/starter/internal/service"
 	"example.com/starter/tests/support"
 )
 
@@ -43,7 +36,7 @@ func testRoles(t *testing.T, base string, conn *grpc.ClientConn, token string) {
 			t.Fatalf("RPC permission catalog: %v %v", grants, err)
 		}
 	}
-	for _, body := range []string{`{"name":"A","permissions":[]}`, `{"name":"reader"}`, `{"name":"reader","permissions":["bogus"]}`} {
+	for _, body := range []string{`{"name":"A","permissions":[]}`, `{"name":"reader"}`, `{"name":"reader","permissions":["bogus"]}`, `{"name":"reader","permissions":["roles:read","roles:read"]}`} {
 		apiHTTP(t, base, "POST", "roles", body, token, 400, "VALIDATION_FAILED")
 	}
 	b, _ = apiHTTP(t, base, "POST", "roles", `{"name":" reader ","description":" View ","permissions":["roles:read"]}`, token, 201, "")
@@ -112,13 +105,14 @@ func testRoles(t *testing.T, base string, conn *grpc.ClientConn, token string) {
 		t.Fatalf("deleted membership: %s", b)
 	}
 	authHTTP(t, base, "POST", "logout", "", member, 204, "")
+	testRoleRollback(t, base, conn, token)
+	if rpcEnabled {
+		testUndeclaredRPC(t, conn, token)
+	}
 }
 
 func testCurrentGrants(t *testing.T, base string, conn *grpc.ClientConn, admin, roleID, userRoleID string) string {
-	cfg, err := conf.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Helper()
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+admin)
 	b, _ := apiHTTP(t, base, "GET", "users?search=other@example.test", "", admin, 200, "")
 	var found authv1.ListUsersResponse
@@ -156,30 +150,77 @@ func testCurrentGrants(t *testing.T, base string, conn *grpc.ClientConn, admin, 
 		apiHTTP(t, base, "PATCH", "roles/"+roleID, `{"permissions":["roles:read"]}`, admin, 200, "")
 		apiHTTP(t, base, "GET", "roles", "", token, 200, "")
 	}
-	testMissingPolicy(t, cfg, admin)
 	return token
 }
 
-func testMissingPolicy(t *testing.T, cfg *conf.Config, token string) {
-	store := support.OpenStore(t, cfg)
-	cache := data.OpenRedis(cfg.RedisAddr)
-	defer cache.Close()
-	services := server.Services{
-		Health: &service.HealthService{},
-		Auth:   &service.AuthService{Auth: &biz.AuthUsecase{Repo: store, Cache: cache, Secret: []byte(cfg.JwtSecret)}},
-		Users:  &service.UserService{},
-		Roles:  &service.RoleService{},
+// testRoleRollback makes the database refuse a grant, the last write of a
+// role change, and checks that the refused changes left nothing behind.
+func testRoleRollback(t *testing.T, base string, conn *grpc.ClientConn, token string) {
+	t.Helper()
+	cfg, err := conf.Load()
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Standard gRPC health has a method descriptor without the project's policy extension.
-	h := server.NewHTTPServer("127.0.0.1:0", time.Duration(cfg.RequestTimeoutSeconds)*time.Second, services, false, server.Guard{}, server.Observer{})
-	h.Route("/").Handle("GET", "/api/v1/undeclared", func(ctx khttp.Context) error {
-		khttp.SetOperation(ctx, grpcHealth.Health_Check_FullMethodName)
-		_, err := ctx.Middleware(func(context.Context, any) (any, error) { return nil, nil })(ctx, &grpcHealth.HealthCheckRequest{})
-		return err
-	})
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-	apiHTTP(t, ts.URL, "GET", "undeclared", "", "", 401, "AUTH_UNAUTHENTICATED")
-	apiHTTP(t, ts.URL, "GET", "undeclared", "", token, 403, "AUTH_FORBIDDEN")
-	testRPCMissingPolicy(t, services, token)
+	const (
+		create = `{"name":"inspector","permissions":["users:read","sessions:revoke"]}`
+		update = `{"name":"renamed","description":"Changed","permissions":["sessions:revoke"]}`
+	)
+	b, _ := apiHTTP(t, base, "POST", "roles", `{"name":"auditor","description":"Audits","permissions":["users:read"]}`, token, 201, "")
+	var auditor v1.RoleView
+	if err := protojson.Unmarshal(b, &auditor); err != nil {
+		t.Fatal(err)
+	}
+	path := "roles/" + auditor.Id
+
+	allow := support.OpenState(t, cfg).RefuseGrant(t, "sessions:revoke")
+	apiHTTP(t, base, "POST", "roles", create, token, 500, "INTERNAL_ERROR")
+	apiHTTP(t, base, "PATCH", path, update, token, 500, "INTERNAL_ERROR")
+	if rpcEnabled {
+		ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+token)
+		rpc := v1.NewRoleServiceClient(conn)
+		if _, err := rpc.CreateRole(ctx, &v1.CreateRoleRequest{Name: "inspector", Permissions: &v1.Permissions{Values: []string{"users:read", "sessions:revoke"}}}); status.Code(err) != codes.Internal {
+			t.Errorf("RPC create with a refused grant: %v, want Internal", err)
+		}
+		if _, err := rpc.UpdateRole(ctx, &v1.UpdateRoleRequest{Id: auditor.Id, Name: proto.String("renamed"), Permissions: &v1.Permissions{Values: []string{"sessions:revoke"}}}); status.Code(err) != codes.Internal {
+			t.Errorf("RPC update with a refused grant: %v, want Internal", err)
+		}
+	}
+	b, _ = apiHTTP(t, base, "GET", "roles", "", token, 200, "")
+	if strings.Contains(string(b), `"inspector"`) {
+		t.Errorf("refused create left the role behind: %s", b)
+	}
+	b, _ = apiHTTP(t, base, "GET", path, "", token, 200, "")
+	var stored v1.RoleView
+	if err := protojson.Unmarshal(b, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Name != "auditor" || stored.Description != "Audits" || !slices.Equal(stored.Permissions, []string{"users:read"}) {
+		t.Errorf("refused update changed the role: %s", b)
+	}
+
+	// The same requests succeed once the database accepts the grant.
+	allow()
+	b, _ = apiHTTP(t, base, "POST", "roles", create, token, 201, "")
+	var inspector v1.RoleView
+	if err := protojson.Unmarshal(b, &inspector); err != nil {
+		t.Fatal(err)
+	}
+	apiHTTP(t, base, "PATCH", path, update, token, 200, "")
+	for _, id := range []string{auditor.Id, inspector.Id} {
+		apiHTTP(t, base, "DELETE", "roles/"+id, "", token, 204, "")
+	}
+}
+
+// testUndeclaredRPC calls the standard gRPC health service, which declares
+// no access policy: the server denies it to everyone.
+func testUndeclaredRPC(t *testing.T, conn *grpc.ClientConn, token string) {
+	t.Helper()
+	health := grpcHealth.NewHealthClient(conn)
+	if _, err := health.Check(t.Context(), &grpcHealth.HealthCheckRequest{}); status.Code(err) != codes.Unauthenticated {
+		t.Errorf("anonymous call without a policy: %v, want Unauthenticated", err)
+	}
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+token)
+	if _, err := health.Check(ctx, &grpcHealth.HealthCheckRequest{}); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("signed-in call without a policy: %v, want PermissionDenied", err)
+	}
 }

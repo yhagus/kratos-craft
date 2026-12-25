@@ -108,8 +108,9 @@ new package a rule.
 operations: in the business package `user_usecase.go` and `role_usecase.go`
 (Standard) or `*_command.go` and `*_query.go` handlers (CQRS),
 `internal/service/user.go` and `role.go` (`UserService`, `RoleService`),
-`internal/service/profile.go` (`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`),
-`tests/migration/pattern_test.go` (`createRole`) and the README section.
+`internal/service/profile.go` (`AuthService.UpdateProfile`), `cmd/server/services.go` (`newUserServices`)
+and the README section. Neither supplies tests: the shared suite reaches
+both through the running server.
 Both build on the shared `_base/internal/biz/user.go` and `role.go`, which
 keep the repository and transaction contracts and the write steps
 (`newUser`, `insertRole`, `updateRole`, `deleteRole`) so persistence
@@ -241,4 +242,9 @@ The feature suite under `_base/tests` is shared by every pairing. Each
 `LatestMigration`, `OpenStore` and `OpenState`, whose `State` reads and
 adjusts stored records the suite cannot reach through public interfaces.
 Keep SQL and driver calls out of the shared tests; add a `State` method to
-every `_db` layer instead.
+every `_db` layer instead. Scenarios exercise behavior through Make targets,
+the built server, HTTP and gRPC, never through business, store or server
+packages. `State` only prepares fixtures and faults (`RefuseGrant`) and reads
+what was stored. A behavior that needs changed sources, such as an operation
+without a policy, belongs in `tests/installer`, which edits a generated
+project and drives its server.
