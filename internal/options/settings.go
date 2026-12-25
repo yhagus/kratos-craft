@@ -11,13 +11,15 @@ type Settings struct {
 	// Type is the project type: the API alone, or with a web application.
 	Type                                            string
 	Transport, DB, ORM, Pattern, Layout, DevEnv, CI string
+	// Guide is the coding assistant the project carries instructions for.
+	Guide string
 	// UnitTests adds supplementary unit tests to the mandatory feature suite.
 	UnitTests                                     bool
 	NoEmailVerification, NoCSRF, NoInstall, NoGit bool
 }
 
 func Defaults() Settings {
-	return Settings{Type: "api", Transport: "both", DB: "postgres", ORM: "gorm", Pattern: "standard", Layout: "layer", DevEnv: "local", CI: "github"}
+	return Settings{Type: "api", Transport: "both", DB: "postgres", ORM: "gorm", Pattern: "standard", Layout: "layer", DevEnv: "local", CI: "github", Guide: "none"}
 }
 
 // Choice is a selectable value with the label the wizard shows for it.
@@ -90,6 +92,15 @@ func CIChoices() []Choice[string] {
 
 // CIs lists the values of CIChoices.
 func CIs() []string { return values(CIChoices()) }
+
+// GuideChoices lists the selectable Project Guides, the default first: no
+// guide, or instructions, an agent and skills for Claude Code.
+func GuideChoices() []Choice[string] {
+	return []Choice[string]{{"none", "None"}, {"claude-code", "Claude Code"}}
+}
+
+// Guides lists the values of GuideChoices.
+func Guides() []string { return values(GuideChoices()) }
 
 // CIFromRemote infers the pipeline provider from a Git remote URL: GitLab
 // for a host whose name mentions gitlab, otherwise the default, GitHub
@@ -205,6 +216,7 @@ func (s Settings) selections() []selection {
 		{"layout", s.Layout, Layouts()},
 		{"dev-env", s.DevEnv, DevEnvs()},
 		{"ci", s.CI, CIs()},
+		{"guide", s.Guide, Guides()},
 	}
 }
 

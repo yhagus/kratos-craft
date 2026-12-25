@@ -120,6 +120,7 @@ func NewCommand() *cobra.Command {
 	answers.StringVar(&settings.DevEnv, "dev-env", settings.DevEnv, "Development environment")
 	answers.StringVar(&settings.CI, "ci", settings.CI, "CI provider: github, gitlab or none (inferred from the target's Git remote)")
 	answers.BoolVar(&settings.UnitTests, "unit-tests", settings.UnitTests, "Add unit tests to the feature tests")
+	answers.StringVar(&settings.Guide, "guide", settings.Guide, "Project Guide: none or claude-code, which adds AGENTS.md, CLAUDE.md and .claude/")
 	answers.BoolVar(&settings.NoCSRF, "no-csrf", false, "Disable CSRF checks by default")
 	answers.BoolVar(&settings.NoEmailVerification, "no-email-verification", false, "Disable email verification by default")
 	flags := cmd.Flags()
