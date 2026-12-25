@@ -18,6 +18,9 @@ EDITED_GO_FILES := $(GO_FILES) | xargs grep -L '^// Code generated .* DO NOT EDI
 
 .PHONY: generate proto proto-lint proto-breaking generate-check
 generate: proto{{if eq .ORM "sqlc"}} sqlc{{end}}
+{{- if .Fullstack}}
+	@sh scripts/web-types.sh generate
+{{- end}}
 
 # The pipeline runs check, cover, build and image; `make ci` runs them here.
 .PHONY: ci check fmt fmt-check tests-check imports imports-check lint vet vuln
@@ -110,6 +113,11 @@ generate-check:
 	sh scripts/check-proto.sh "$$tmp"
 {{- if eq .ORM "sqlc"}}
 	@sh scripts/check-sqlc.sh '$(SQLC)'
+{{- end}}
+{{- if .Fullstack}}
+	@sh scripts/web-types.sh check
+{{- end}}
+{{- if eq .ORM "sqlc"}}
 
 .PHONY: sqlc
 sqlc:

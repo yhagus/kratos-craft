@@ -132,8 +132,9 @@ local in the package it joins.
 
 ## Web application
 
-API only adds no layer. `_type/fullstack` supplies the web package and its
-README section; `.Fullstack` tells templates that it is there. Both types
+API only adds no layer. `_type/fullstack` supplies the web package, its
+README section and `scripts/web-types.sh`, the last step of `make generate`
+and `make generate-check`; `.Fullstack` tells templates that it is there. Both types
 must ship the same backend: list any other difference, with its reason, in
 `TestProjectTypesShareTheBackend`.
 
@@ -161,7 +162,11 @@ gate gRPC-only test steps on `rpcEnabled`.
 two steps: protoc-gen-openapiv2 reads the Protobuf files and
 `_base/configs/openapi.yaml`, then `_base/scripts/openapi.yq` applies the rules
 of `internal/server` that the generator cannot express. Change those inputs,
-run `make generate` in a generated project and copy the file back. A change to
+run `make generate` in a generated Fullstack project with its web dependencies
+installed, then copy back the file and the types made from it,
+`_type/fullstack/web/app/generated/api.ts`. `TestGeneratedWebTypes` fails when
+the two disagree; it skips without the Node.js and pnpm versions `web/` pins.
+A change to
 `encodeResponse`, `decodeBody` or the error envelope needs the matching change
 in `openapi.yq`; a new operation, field or error code needs its entry in the
 inputs and in `_base/tests/migration/contract_test.go`.
@@ -171,7 +176,8 @@ inputs and in `_base/tests/migration/contract_test.go`.
 `_base/Makefile.tmpl` pins goimports, golangci-lint and govulncheck and
 defines the checks every project shares; `make check` and `make ci` group
 them. `_ci/github` and `_ci/gitlab` ship a pipeline that only runs those
-Make targets, plus the README `ci` section; `_ci/none` ships the section
+Make targets, after installing the web tools `make check` needs in a Fullstack
+project, plus the README `ci` section; `_ci/none` ships the section
 alone. Keep checks in the Makefile so `make ci` reproduces any pipeline,
 and keep the pipelines' Go version (`1.26.x`, `golang:1.26`) on the minor
 version of `_base/go.mod.tmpl`. Templates pass `make lint` (`_base/.golangci.yml`)

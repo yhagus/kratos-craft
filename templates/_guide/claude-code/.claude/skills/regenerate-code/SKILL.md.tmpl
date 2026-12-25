@@ -17,6 +17,9 @@ let the command write the output.
 {{- if $sqlc}}
 | `internal/data/queries`, `migrations/`, `sqlc.yaml` | `make sqlc` | `internal/data/sqlcdb` |
 {{- end}}
+{{- if .Fullstack}}
+| `internal/server/openapi.swagger.json` | `make generate` | `web/app/generated/api.ts` |
+{{- end}}
 
 ## Steps
 
@@ -27,6 +30,10 @@ let the command write the output.
    per operation. `buf.yaml` lists the files that return a shared view instead, under `ignore_only`.
 3. Run `make generate`. It runs through Go, downloads the pinned generators on first use{{if $sqlc}}, and needs a
    C compiler for sqlc{{end}}.
+{{- if .Fullstack}}
+   The last step writes the web client's types and needs Node.js, pnpm and the dependencies of
+   `web/`. When one is missing, the command prints how to install it.
+{{- end}}
 4. Read the diff. Every generated change must follow from your edit. When one does not, look for an
    input someone changed without regenerating.
 5. Update the code that uses the new bindings until `go build ./...` passes.

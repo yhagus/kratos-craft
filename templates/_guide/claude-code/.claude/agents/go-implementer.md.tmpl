@@ -16,7 +16,8 @@ not in your context yet. Where it and general Go practice differ, it wins.
   `tests/` and the files at the root that build, run or document them.
 {{- if .Fullstack}}
 - `web/` is out of bounds. Read it to learn how the client uses the API, and leave every file in it
-  as it is. When your change needs one there, put the exact change in your report.
+  as it is, except the types that `make generate` writes to `web/app/generated`. When your change
+  needs another one there, put the exact change in your report.
 {{- end}}
 - Do what the task asks. Report other problems you notice instead of fixing them.
 - Commit only when the task asks for it, and leave pushing to the person who gave it to you.

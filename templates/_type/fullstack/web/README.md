@@ -21,15 +21,17 @@ Open http://localhost:3000.
 
 ## Commands
 
-| Command          | Purpose                                                         |
-| ---------------- | --------------------------------------------------------------- |
-| `pnpm dev`       | Start the development server on port 3000.                      |
-| `pnpm build`     | Build the static files into `.output/public`.                   |
-| `pnpm preview`   | Serve the last build on port 3000.                              |
-| `pnpm check`     | Run the format, lint and type checks.                           |
-| `pnpm format`    | Format every file with Oxfmt. `pnpm format:check` only reports. |
-| `pnpm lint`      | Lint with Oxlint. Warnings fail.                                |
-| `pnpm typecheck` | Check types with vue-tsc.                                       |
+| Command             | Purpose                                                                       |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `pnpm dev`          | Start the development server on port 3000.                                    |
+| `pnpm build`        | Build the static files into `.output/public`.                                 |
+| `pnpm preview`      | Serve the last build on port 3000.                                            |
+| `pnpm check`        | Run the format, lint and type checks.                                         |
+| `pnpm format`       | Format every file with Oxfmt. `pnpm format:check` only reports.               |
+| `pnpm lint`         | Lint with Oxlint. Warnings fail.                                              |
+| `pnpm typecheck`    | Check types with vue-tsc.                                                     |
+| `pnpm generate:api` | Write the API types from the OpenAPI document. See [API client](#api-client). |
+| `pnpm test:api`     | Test the API client against the running, seeded API.                          |
 
 ## Settings
 
@@ -40,6 +42,40 @@ Set these in the environment or in a `.env` file here. The build stores their va
 | `NUXT_PUBLIC_API_BASE_URL` | `http://localhost:8000` | Address of the API, no trailing slash. |
 
 The application name is in `nuxt.config.ts`.
+
+## API client
+
+`$api` is one client for the whole application, created in `app/plugins/api.ts`. Paths, bodies and responses are typed from the API's OpenAPI document. Wrap each call in `unwrap` to get the response body:
+
+```ts
+const { $api } = useNuxtApp();
+const profile = await unwrap($api.GET("/api/v1/auth/me"));
+```
+
+When the API refuses a request, `unwrap` throws an `ApiError` with `status`, `errorCode` and `details`. Branch on `errorCode`, never on the message. `UNEXPECTED_RESPONSE` means the answer did not come from the API, for example a proxy's error page. If no answer arrives, the error from `fetch` passes through. `useAsyncData` wraps errors, so read the `ApiError` from `error.value.cause`, as with `useProfile()`.
+
+The client sends cookies but no access token. Add one with [middleware](https://openapi-ts.dev/openapi-fetch/middleware-auth): `$api.use({ onRequest({ request }) { ... } })`.
+
+### After the API contract changes
+
+The types in `app/generated` are committed, and `pnpm build` never regenerates them. Do not edit them. Once `../internal/server/openapi.swagger.json` is up to date, run:
+
+```sh
+pnpm generate:api
+pnpm check
+```
+
+Commit the new types with the document. `pnpm check` reports the code that no longer matches the contract.
+
+To see whether the committed types are current without changing them, generate a copy and compare. Any difference is listed and the command fails:
+
+```sh
+OUT=/tmp/api-types pnpm generate:api && diff -r app/generated /tmp/api-types
+```
+
+### Testing the client
+
+With the API running and seeded, `pnpm test:api` signs in as the administrator from `../.env`. Set `NUXT_PUBLIC_API_BASE_URL` when the API is not on http://localhost:8000.
 
 ## Components
 
