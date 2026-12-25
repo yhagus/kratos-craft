@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,6 +36,37 @@ func existingProject(t *testing.T, names ...string) string {
 		}
 	})
 	return dir
+}
+
+// committedProject is an existingProject whose files are in Git history.
+func committedProject(t *testing.T, names ...string) string {
+	t.Helper()
+	dir := existingProject(t, names...)
+	for _, args := range [][]string{{"init"}, {"add", "--all"}, {"-c", "user.name=dev", "-c", "user.email=dev@example.test", "commit", "-m", "start"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	return dir
+}
+
+// snapshot reads every file below dir, keyed by its slash-separated path.
+func snapshot(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	root := os.DirFS(dir)
+	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(root, path)
+		files[path] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 func TestForceCurrentDirectory(t *testing.T) {

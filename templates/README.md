@@ -129,6 +129,17 @@ add a service, add a field to `server.Services`, construct it in
 `cmd/server/main.go`, register it in `NewHTTPServer` and `NewGRPCServer`, and
 gate gRPC-only test steps on `rpcEnabled`.
 
+## API description
+
+`make proto` writes `_base/internal/server/openapi.swagger.json` (OpenAPI 2) in
+two steps: protoc-gen-openapiv2 reads the Protobuf files and
+`_base/configs/openapi.yaml`, then `_base/scripts/openapi.yq` applies the rules
+of `internal/server` that the generator cannot express. Change those inputs,
+run `make generate` in a generated project and copy the file back. A change to
+`encodeResponse`, `decodeBody` or the error envelope needs the matching change
+in `openapi.yq`; a new operation, field or error code needs its entry in the
+inputs and in `_base/tests/migration/contract_test.go`.
+
 ## Pipelines and developer commands
 
 `_base/Makefile.tmpl` pins goimports, golangci-lint and govulncheck and
@@ -162,8 +173,9 @@ in `internal/data`, `cmd/migrate`, Goose migrations, Compose service and
 settings. `_orm/<orm>` owns the stores and keeps their SQL portable across
 databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
 such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
-`options.Pairings` (with a wizard label) once its suite passes. A database
-with a single access option gets it when `--db` is selected alone.
+`options.PairingChoices` (with a wizard label) once its suite passes, and a
+new database in `options.DatabaseChoices`. The first pairing listed for a
+database is its default access option when `--db` is selected alone.
 
 MongoDB pairs only with `mongo-driver`. `_db/mongodb` supplies `Open`,
 which returns a `*data.Database` with `PingContext` and `Close` like

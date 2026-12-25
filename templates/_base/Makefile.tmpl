@@ -1,4 +1,5 @@
 BUF := go run github.com/bufbuild/buf/cmd/buf@v1.76.0
+YQ := go run github.com/mikefarah/yq/v4@v4.55.1
 IMAGE ?= {{.Name}}:latest
 AGAINST ?= .git\#branch=main
 {{- if eq .ORM "sqlc"}}
@@ -71,6 +72,7 @@ image:
 
 proto:
 	$(BUF) generate --path api --path internal/conf $(if $(OUT),--output "$(OUT)")
+	$(YQ) --inplace -p json -o json --from-file scripts/openapi.yq "$(if $(OUT),$(OUT)/)internal/server/openapi.swagger.json"
 
 proto-lint:
 	$(BUF) lint

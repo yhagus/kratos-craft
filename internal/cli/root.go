@@ -30,10 +30,19 @@ func NewCommand() *cobra.Command {
 					return err
 				}
 			}
-			if answers.Changed("db") && !answers.Changed("orm") {
-				if orm, ok := options.SoleORM(settings.DB); ok {
-					settings.ORM = orm
-				}
+			interactive := !yes && !dryRun
+			// One half of the persistence pairing selects its default
+			// counterpart. Validate rejects a half that has none.
+			var pairings []options.Choice[options.Pairing]
+			switch db, orm := answers.Changed("db"), answers.Changed("orm"); {
+			case db && !orm:
+				pairings = options.CompatiblePairings(settings.DB, "")
+			case orm && !db && interactive:
+				// Unattended runs keep the default database instead.
+				pairings = options.CompatiblePairings("", settings.ORM)
+			}
+			if len(pairings) > 0 {
+				settings.DB, settings.ORM = pairings[0].Value.DB, pairings[0].Value.ORM
 			}
 			if answers.Changed("module") && modulePath == "" {
 				return fmt.Errorf("--module cannot be empty")
@@ -47,7 +56,6 @@ func NewCommand() *cobra.Command {
 			}
 			var opts options.Project
 			var err error
-			interactive := !yes && !dryRun
 			if interactive {
 				opts, err = wizard.Locate(dir, modulePath, answers.Changed)
 			} else {
