@@ -4,7 +4,7 @@ These conventions apply to every Go backend. See the [approved project setup des
 
 Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. The one link is the types generated from the API: `make generate` and `make generate-check` cover them and need the Node.js and pnpm versions `web/` pins.
 
-Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, keeps the agent out of `web/` and needs nothing but Claude Code.
+Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, and needs nothing but Claude Code. A Fullstack project's `AGENTS.md` also covers the web application's conventions, commands and typed API client, while the agent stays out of `web/`.
 
 ## Runtime
 

@@ -30,8 +30,7 @@ A Go service on Kratos v3, module `{{.Module}}`. It serves HTTP{{if eq .Transpor
 - `migrations/`: the numbered {{if .Relational}}Goose SQL files{{else}}Go migrations and `migrations/registry.go`, which lists them{{end}}.
 - `tests/`: the feature suites, which drive the built commands from outside.
 {{- if .Fullstack}}
-- `web/`: the web application, a separate package with its own dependencies and checks. The Go
-  commands leave it out. Read `web/README.md` before working there.
+- `web/`: the web application, a separate package. See "Web application" below.
 {{- end}}
 
 ## Commands
@@ -52,12 +51,17 @@ commands there. Tests, checks and generators run on the host with Go.
 {{- end}}
 - Test: `make test` runs every suite and needs Docker. One suite: `go test -count=1 ./tests/migration`.
 {{- if .UnitTests}}
-  `make test-unit` runs the unit tests alone, without Docker.
+  `make test-feature` runs the scenarios alone, and `make test-unit` the unit tests, without Docker.
 {{- end}}
 - Fix: `make fmt` and `make imports`.
 - Verify: `make check` runs the format, test integrity, import, vet, lint, vulnerability and
   generated code checks. `make ci` adds the tests, the build and the image. Both download pinned
-  tools on first use.
+  tools on first use{{if .Fullstack}}, and need the tools of `web/` to check its API types{{end}}.
+{{- if eq .CI "none"}}
+  Run `make ci` before pushing, because no pipeline does it for you.
+{{- else}}
+  The pipeline in `{{if eq .CI "github"}}.github/workflows/ci.yml{{else}}.gitlab-ci.yml{{end}}` runs the same steps.
+{{- end}}
 
 ## Conventions
 
@@ -90,4 +94,23 @@ commands there. Tests, checks and generators run on the host with Go.
   values written as literals. See `README.md`, "Reviewing tests".
 {{- if .UnitTests}} Unit tests beside the code
   supplement them for isolated rules.
+{{- end}}
+{{- if .Fullstack}}
+
+## Web application
+
+`web/` is a client-rendered Nuxt application with its own dependencies, checks and deployment, which
+the Go commands and the `go-implementer` agent leave alone. `web/README.md` covers its setup,
+components and hosting. It needs the Node.js and pnpm versions that `web/package.json` pins.
+
+- Start: {{if eq .DevEnv "docker"}}`cd web && pnpm dev` on the host{{else}}`make dev-web`{{end}}, beside the running API.
+  `NUXT_PUBLIC_API_BASE_URL` points it at an API that is not on port 8000.
+- API calls go through the shared client `$api`, inside `unwrap`, as in
+  `web/app/composables/useProfile.ts`. Branch on the `errorCode` of an `ApiError`, not its message.
+- `web/app/generated` holds types written from the OpenAPI document. After the API changes, run
+  `make generate`, then `pnpm check`, which reports the code that no longer matches.
+- Credentials: keep the access token in memory, out of browser storage, URLs and logs. The refresh
+  token stays in the HttpOnly cookie the API sets.
+- Verify: `pnpm check` and `pnpm build` in `web/`.
+{{- /* The command of the browser suite belongs on the line above. */}}
 {{- end}}
