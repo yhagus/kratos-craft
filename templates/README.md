@@ -181,8 +181,9 @@ in `internal/data`, migrations, Compose service and settings. `_sql` joins
 every relational selection (`options.Settings.Relational`) with what
 PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
 from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
-`tests/schema`, the migration lifecycle suite. MongoDB has its own
-`cmd/migrate`. `_orm/<orm>` owns the stores and keeps their SQL portable across
+`tests/schema/lifecycle_test.go`, the migration lifecycle scenario. MongoDB
+has its own `cmd/migrate`, targets and scenario, and `_base/tests/schema`
+holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps their SQL portable across
 databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
 such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
 `options.PairingChoices` (with a wizard label) once its suite passes, and a
@@ -198,6 +199,17 @@ writes the files. The callback must undo its own work when it fails;
 section for the requested direction holds no SQL or still has the
 placeholder. The placeholder must parse in every sqlc engine and fail in
 every database.
+
+A new MongoDB migration also joins the list in `migrations/registry.go`.
+`_db/mongodb/cmd/migrate/registry.go` parses that file, inserts one entry
+before the closing brace and replaces the file by renaming, after the
+migration itself is written, so the package compiles at every step. It
+refuses a list it cannot read (anything but `var all = []Migration{...}` with
+literal names in order), and creation refuses names Go would skip as test or
+platform files. `migrations/unfinished.go` embeds the package's sources and
+looks for the placeholder variables in a migration's file, which covers each
+function without running it and works in the compiled production command.
+Keep the placeholder names there and in `create.go`'s template in step.
 
 MongoDB pairs only with `mongo-driver`. `_db/mongodb` supplies `Open`,
 which returns a `*data.Database` with `PingContext` and `Close` like
