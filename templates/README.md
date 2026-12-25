@@ -7,7 +7,8 @@ keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
 Selected directories under `_transport`, `_db`, `_orm`, `_persistence`, `_pattern`,
-`_layout`, `_dev` and `_ci` add files relative to their root. For example,
+`_layout`, `_dev` and `_ci` add files relative to their root, and so does
+`_unit` with `--unit-tests`. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
@@ -32,7 +33,8 @@ package itself and defaults to the base name of `dir`. `rename` renames its
 package-level identifiers, at their declarations and at every qualified use.
 `split` divides the package by file name: a file matching an entry's `files`
 patterns (`path.Match`) moves to that entry's package, with its own `dir`,
-`package` and `rename`, and every other file follows the rule. Rendering
+`package` and `rename`, and every other file follows the rule. A test file
+follows the file it tests: `auth_test.go` goes where `auth.go` does. Rendering
 rewrites import paths and qualifiers by where each identifier went
 (`biz.UserRepo` becomes `user.Repository`, `biz.Auditor` becomes
 `platform.Auditor`), qualifies and imports references between the parts of a
@@ -163,6 +165,21 @@ look-alike in `independent.go.txt`. Report only what the source alone proves:
 a false positive costs more than a miss. Checks for browser tests belong in
 the same generated target.
 
+## Test suites
+
+Feature suites live in `tests/` and are mandatory. `_unit` holds the
+supplementary unit tests, each named after the file it tests and in the same
+package, `internal/biz/role_test.go` for `role.go`. They must pass with every
+pattern, layout and database, so test only shared `_base` code, and take
+expected values from the rule rather than the code. No other layer may add a
+`_test.go` outside `tests/`: `TestRenderMatrix` rejects it.
+
+`_base/Makefile.tmpl` lists the enabled suites in `SUITES`; `make test` runs
+`test-<suite>` for each. `_base/scripts/test-packages.sh` selects a suite's Go
+packages by location and fails when there are none, which also stops
+`test-race` and `cover`. Those two run `./...`, so a suite in another language
+belongs in `test-feature` and needs its own step in `ci` and the pipelines.
+
 ## Development environments
 
 `_dev/local` and `_dev/docker` each supply the `dev` Make target. Docker mode
@@ -177,18 +194,20 @@ development.
 
 ## Persistence
 
-`_db/<db>` owns what every access option shares for one database: `Open`
-in `internal/data`, migrations, Compose service and settings. `_sql` joins
+`_db/<db>` owns what every access option shares for one database: `Open` in
+`internal/data`, migrations, Compose service and settings. `_sql` joins
 every relational selection (`options.Settings.Relational`) with what
 PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
 from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
-`tests/schema`, the migration lifecycle suite. MongoDB has its own
-`cmd/migrate`. `_orm/<orm>` owns the stores and keeps their SQL portable across
-databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
-such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
-`options.PairingChoices` (with a wizard label) once its suite passes, and a
-new database in `options.DatabaseChoices`. The first pairing listed for a
-database is its default access option when `--db` is selected alone.
+`tests/schema/lifecycle_test.go`, the migration lifecycle scenario. MongoDB
+has its own `cmd/migrate`, targets and scenario, and `_base/tests/schema`
+holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps
+their SQL portable across databases. `_persistence/<db>-<orm>` holds what
+one pairing alone needs, such as GORM's dialect in
+`internal/data/dialect.go`. List a pairing in `options.PairingChoices` (with
+a wizard label) once its suite passes, and a new database in
+`options.DatabaseChoices`. The first pairing listed for a database is its
+default access option when `--db` is selected alone.
 
 `_base/internal/migration` numbers new migrations for every database. Its
 `Create` validates the name, holds a lock file in `migrations/`, rejects
@@ -199,6 +218,17 @@ writes the files. The callback must undo its own work when it fails;
 section for the requested direction holds no SQL or still has the
 placeholder. The placeholder must parse in every sqlc engine and fail in
 every database.
+
+A new MongoDB migration also joins the list in `migrations/registry.go`.
+`_db/mongodb/cmd/migrate/registry.go` parses that file, inserts one entry
+before the closing brace and replaces the file by renaming, after the
+migration itself is written, so the package compiles at every step. It
+refuses a list it cannot read (anything but `var all = []Migration{...}` with
+literal names in order), and creation refuses names Go would skip as test or
+platform files. `migrations/unfinished.go` embeds the package's sources and
+looks for the placeholder variables in a migration's file, which covers each
+function without running it and works in the compiled production command.
+Keep the placeholder names there and in `create.go`'s template in step.
 
 MongoDB pairs only with `mongo-driver`. `_db/mongodb` supplies `Open`,
 which returns a `*data.Database` with `PingContext` and `Close` like
