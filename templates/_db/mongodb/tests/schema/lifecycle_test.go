@@ -21,6 +21,9 @@ const (
 
 	upPlaceholder   = "return errUpNotImplemented"
 	downPlaceholder = "return errDownNotImplemented"
+
+	replaceUp   = "replace errUpNotImplemented"
+	replaceDown = "replace errDownNotImplemented"
 )
 
 func TestMigrationLifecycle(t *testing.T) {
@@ -34,7 +37,7 @@ func TestMigrationLifecycle(t *testing.T) {
 
 	// Nothing applies while a migration is unfinished, not even the ones
 	// before it.
-	refuse(t, "db-migrate", probe, pending)
+	refuse(t, "db-migrate", probe, replaceUp, pending)
 	for name, up := range map[string]string{
 		"only commented":         "// " + upCode + "\n\t" + upPlaceholder,
 		"implemented in part":    "if err := db.CreateCollection(ctx, \"lifecycle_probe\"); err != nil {\n\t\treturn err\n\t}\n\t" + upPlaceholder,
@@ -42,9 +45,16 @@ func TestMigrationLifecycle(t *testing.T) {
 	} {
 		t.Run("up "+name, func(t *testing.T) {
 			write(t, probe, up, downCode)
-			refuse(t, "db-migrate", probe, pending)
+			refuse(t, "db-migrate", probe, replaceUp, pending)
 		})
 	}
+	registered := read(t, "migrations/registry.go")
+	t.Run("up not listed", func(t *testing.T) {
+		write(t, probe, upCode, downCode)
+		overwrite(t, "migrations/registry.go", strings.Replace(registered, "Up: upLifecycleProbe, ", "", 1))
+		refuse(t, "db-migrate", migrationName(probe), "lists no up function", pending)
+	})
+	overwrite(t, "migrations/registry.go", registered)
 	if probeExists(t) {
 		t.Error("a refused migration created the collection")
 	}
@@ -60,26 +70,31 @@ func TestMigrationLifecycle(t *testing.T) {
 	if !probeExists(t) {
 		t.Error("the applied migration created no collection")
 	}
-	refuse(t, "db-rollback", probe, applied)
+	refuse(t, "db-rollback", probe, replaceDown, applied)
 	write(t, probe, upCode, "if err := db.Collection(\"lifecycle_probe\").Drop(ctx); err != nil {\n\t\treturn err\n\t}\n\t"+downPlaceholder)
-	refuse(t, "db-rollback", probe, applied)
+	refuse(t, "db-rollback", probe, replaceDown, applied)
+	t.Run("down not listed", func(t *testing.T) {
+		write(t, probe, upCode, downCode)
+		overwrite(t, "migrations/registry.go", strings.Replace(registered, ", Down: downLifecycleProbe", "", 1))
+		refuse(t, "db-rollback", migrationName(probe), "lists no down function", applied)
+	})
+	overwrite(t, "migrations/registry.go", registered)
 	if !probeExists(t) {
 		t.Error("a refused rollback dropped the collection")
 	}
 
 	// A later unfinished migration leaves this one's history alone.
-	registryWithProbe := read(t, "migrations/registry.go")
 	run(t, true, "make", "db-create", "NAME=lifecycle_probe_next")
 	next := created(t, "lifecycle_probe_next")
-	refuse(t, "db-migrate", next, applied+"pending "+migrationName(next)+"\n")
+	refuse(t, "db-migrate", next, replaceUp, applied+"pending "+migrationName(next)+"\n")
 	if err := os.Remove(next); err != nil {
 		t.Fatal(err)
 	}
-	overwrite(t, "migrations/registry.go", registryWithProbe)
+	overwrite(t, "migrations/registry.go", registered)
 
 	// A creation that cannot register its migration changes neither the
 	// files nor the history.
-	overwrite(t, "migrations/registry.go", strings.Replace(registryWithProbe, "var all = ", "var all = listed\n\nvar listed = ", 1))
+	overwrite(t, "migrations/registry.go", strings.Replace(registered, "var all = ", "var all = listed\n\nvar listed = ", 1))
 	before := contents(t)
 	if out := run(t, false, "make", "db-create", "NAME=unregistered"); !strings.Contains(out, "migrations/registry.go") {
 		t.Errorf("the failed creation does not name the registry: %s", out)
@@ -90,7 +105,7 @@ func TestMigrationLifecycle(t *testing.T) {
 	if got := status(t); got != applied {
 		t.Errorf("status after the failed creation:\n%s\nwant:\n%s", got, applied)
 	}
-	overwrite(t, "migrations/registry.go", registryWithProbe)
+	overwrite(t, "migrations/registry.go", registered)
 
 	write(t, probe, upCode, downCode)
 	run(t, true, "make", "db-rollback")

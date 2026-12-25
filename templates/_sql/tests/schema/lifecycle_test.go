@@ -15,11 +15,14 @@ const (
 	downSQL = "DROP TABLE lifecycle_probe;\n"
 	// placeholder is the line a new migration has in both sections.
 	placeholder = "SELECT migration_not_implemented();\n"
+
+	replacePlaceholder = "is not implemented: replace its placeholder"
+	writeSQL           = "has no SQL: write"
 )
 
-// unfinished lists the ways a section can lack SQL, by what the developer
-// did to it.
-var unfinished = map[string]string{
+// empty lists the ways a section can lack SQL and the placeholder, by what the
+// developer did to it.
+var empty = map[string]string{
 	"emptied":           "",
 	"only commented":    "-- CREATE TABLE lifecycle_probe (id INTEGER);\n/* later */\n",
 	"only a terminator": ";\n",
@@ -37,18 +40,22 @@ func TestMigrationLifecycle(t *testing.T) {
 
 	// Nothing applies while a migration is unfinished, not even the ones
 	// before it.
-	refuse(t, "db-migrate", probe, pending)
+	refuse(t, "db-migrate", probe, replacePlaceholder, pending)
 	if n := strings.Count(contents(t), placeholder); n != 2 {
 		t.Errorf("new migration has %d placeholders, want one per section", n)
 	}
 	write(t, probe, "-- +goose StatementBegin\n"+placeholder+"-- +goose StatementEnd\n", downSQL)
-	refuse(t, "db-migrate", probe, pending)
-	for name, section := range unfinished {
+	refuse(t, "db-migrate", probe, replacePlaceholder, pending)
+	for name, section := range empty {
 		t.Run("up "+name, func(t *testing.T) {
 			write(t, probe, section, downSQL)
-			refuse(t, "db-migrate", probe, pending)
+			refuse(t, "db-migrate", probe, writeSQL, pending)
 		})
 	}
+	t.Run("up missing", func(t *testing.T) {
+		overwrite(t, probe, "-- +goose Down\n"+downSQL)
+		refuse(t, "db-migrate", probe, writeSQL, pending)
+	})
 
 	// With only Up written the migration applies, once, and stays applied.
 	write(t, probe, upSQL, placeholder)
@@ -60,13 +67,17 @@ func TestMigrationLifecycle(t *testing.T) {
 	if !probeExists(t) {
 		t.Error("the applied migration created no table")
 	}
-	refuse(t, "db-rollback", probe, applied)
-	for name, section := range unfinished {
+	refuse(t, "db-rollback", probe, replacePlaceholder, applied)
+	for name, section := range empty {
 		t.Run("down "+name, func(t *testing.T) {
 			write(t, probe, upSQL, section)
-			refuse(t, "db-rollback", probe, applied)
+			refuse(t, "db-rollback", probe, writeSQL, applied)
 		})
 	}
+	t.Run("down missing", func(t *testing.T) {
+		overwrite(t, probe, "-- +goose Up\n"+upSQL)
+		refuse(t, "db-rollback", probe, writeSQL, applied)
+	})
 	if !probeExists(t) {
 		t.Error("a refused rollback dropped the table")
 	}
@@ -74,7 +85,7 @@ func TestMigrationLifecycle(t *testing.T) {
 	// A later unfinished migration leaves this one's history alone.
 	run(t, true, "make", "db-create", "NAME=lifecycle_probe_next")
 	next := created(t, "lifecycle_probe_next")
-	refuse(t, "db-migrate", next, applied+"pending "+filepath.Base(next)+"\n")
+	refuse(t, "db-migrate", next, replacePlaceholder, applied+"pending "+filepath.Base(next)+"\n")
 	if err := os.Remove(next); err != nil {
 		t.Fatal(err)
 	}
@@ -90,9 +101,15 @@ func TestMigrationLifecycle(t *testing.T) {
 	}
 }
 
+// write gives the migration at path sections with the SQL up and down.
 func write(t *testing.T, path, up, down string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte("-- +goose Up\n"+up+"\n-- +goose Down\n"+down), 0o644); err != nil {
+	overwrite(t, path, "-- +goose Up\n"+up+"\n-- +goose Down\n"+down)
+}
+
+func overwrite(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -60,11 +60,11 @@ func Up(ctx context.Context, db *mongo.Database) error {
 	if err != nil {
 		return err
 	}
-	for _, status := range history {
+	for i, status := range history {
 		if status.Applied {
 			continue
 		}
-		if err := checkFinished(status.Name, upPlaceholder); err != nil {
+		if err := checkFinished(all[i], upPlaceholder); err != nil {
 			return fmt.Errorf("no migration was applied: %w", err)
 		}
 	}
@@ -75,7 +75,7 @@ func Up(ctx context.Context, db *mongo.Database) error {
 		m := all[i]
 		err := m.Up(ctx, db)
 		if errors.Is(err, errUpNotImplemented) {
-			err = &UnfinishedError{m.Name, upPlaceholder}
+			err = &UnfinishedError{name: m.Name, missing: upPlaceholder}
 		}
 		if err != nil {
 			return fmt.Errorf("apply %s: %w", m.Name, err)
@@ -100,12 +100,12 @@ func Down(ctx context.Context, db *mongo.Database) error {
 			continue
 		}
 		m := all[i]
-		if err := checkFinished(m.Name, downPlaceholder); err != nil {
+		if err := checkFinished(m, downPlaceholder); err != nil {
 			return fmt.Errorf("nothing was rolled back: %w", err)
 		}
 		err := m.Down(ctx, db)
 		if errors.Is(err, errDownNotImplemented) {
-			err = &UnfinishedError{m.Name, downPlaceholder}
+			err = &UnfinishedError{name: m.Name, missing: downPlaceholder}
 		}
 		if err != nil {
 			return fmt.Errorf("undo %s: %w", m.Name, err)

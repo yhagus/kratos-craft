@@ -66,12 +66,13 @@ sections:
     partial or repeated application.
 
     A function that still uses its placeholder, `errUpNotImplemented` or
-    `errDownNotImplemented`, is unfinished. While a pending migration has an
-    unfinished up function, `make db-migrate` applies none of the pending
-    migrations. `make db-rollback` refuses to undo a migration whose down
-    function is unfinished and leaves it applied. When a change needs no
-    reversal, say so with `return nil`. The migration commands are compiled
-    from these files: when one does not compile they report the file and line
+    `errDownNotImplemented`, is unfinished, and so is one the registry does
+    not list. While a pending migration has an unfinished up function,
+    `make db-migrate` applies none of the pending migrations.
+    `make db-rollback` refuses to undo a migration whose down function is
+    unfinished and leaves it applied. When a change needs no reversal, say so
+    with `return nil`. The migration commands are compiled from these files:
+    when one does not compile they report the file and line
     and run nothing.
   mongodb: |
     ## MongoDB

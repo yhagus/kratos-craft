@@ -16,18 +16,26 @@ const (
 	directionDown direction = "Down"
 )
 
-// unfinishedError reports a migration without SQL for a direction.
+// unfinishedError reports a migration whose section for a direction is not
+// written yet.
 type unfinishedError struct {
 	file      string
 	direction direction
+	// placeholder is true when the section still has the placeholder of a new
+	// migration, and false when it is missing or empty.
+	placeholder bool
 }
 
 func (e *unfinishedError) Error() string {
-	file := path.Join(migrationsDir, e.file)
+	purpose, action, retry, outcome := "makes the change", "do", "migrate", "No migration was applied"
 	if e.direction == directionDown {
-		return fmt.Sprintf("%s: the Down section is not implemented: replace its placeholder with the SQL that undoes the change, then run the rollback again. Nothing was rolled back", file)
+		purpose, action, retry, outcome = "undoes the change", "undo", "run the rollback", "Nothing was rolled back"
 	}
-	return fmt.Sprintf("%s: the Up section is not implemented: replace its placeholder with the SQL that makes the change, then migrate again. No migration was applied", file)
+	problem := "has no SQL: write the SQL that " + purpose + ", or SELECT 1; when there is nothing to " + action
+	if e.placeholder {
+		problem = "is not implemented: replace its placeholder with the SQL that " + purpose
+	}
+	return fmt.Sprintf("%s: the %s section %s, then %s again. %s", path.Join(migrationsDir, e.file), e.direction, problem, retry, outcome)
 }
 
 // finishedFS serves migrations to goose, except those whose section for
@@ -45,8 +53,9 @@ func (f finishedFS) Open(name string) (fs.File, error) {
 			return nil, err
 		}
 		sql := section(string(body), f.direction)
-		if strings.Trim(sql, "; \t\r\n") == "" || strings.Contains(sql, strings.TrimSuffix(placeholder, ";")) {
-			return nil, &unfinishedError{name, f.direction}
+		hasPlaceholder := strings.Contains(sql, strings.TrimSuffix(placeholder, ";"))
+		if hasPlaceholder || strings.Trim(sql, "; \t\r\n") == "" {
+			return nil, &unfinishedError{name, f.direction, hasPlaceholder}
 		}
 	}
 	return f.FS.Open(name)
