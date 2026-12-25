@@ -16,6 +16,10 @@ it survives any refactoring that keeps the behavior.
 | `tests/mail` | Accounts, mailed links, background delivery and the audit trail |
 | `tests/schema` | Creating, applying and rolling back migrations |
 | `tests/observability` | Logs, traces and metrics |
+{{- if .Fullstack}}
+| `web/tests` | The web API client against a running, seeded API: `pnpm test:api` in `web/`, outside `make test` |
+{{- /* The browser suite gets its row here. */}}
+{{- end}}
 
 `tests/support` starts the database and gives access to stored state. Its `State` prepares fixtures
 and reads what was stored; the behavior under test always goes through a public entry point.

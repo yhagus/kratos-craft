@@ -242,10 +242,15 @@ project fields, so describe a choice only inside the condition that selects it.
 Relocation rewrites whole directories and qualified names (`internal/data`,
 `biz.RoleUsecase`) but cannot tell which feature a file joins: choose between
 `internal/biz/role.go` and `internal/role/role.go` with `.Layout`. Write every
-command, path and name as code. `TestProjectGuide` checks that each one exists
-in contrasting projects, that no other choice is mentioned, and the line
-limits. Keep the text self-contained: it may not rely on personal
-configuration, hooks, MCP servers or the installer.
+command, path and name as code. `TestProjectGuide` checks that each one,
+including the `pnpm` scripts of `web/`, exists in contrasting projects, that no
+other choice is mentioned, and the line limits. `TestRenderMatrix` checks that
+the Go types a generated README names exist, so a layer's README section may
+name only types that every pattern and layout it renders with has. The guide's
+web conventions are in the `.Fullstack` block at the end of `AGENTS.md.tmpl`,
+and the web suites have their row in the `feature-testing` table. Keep the text
+self-contained: it may not rely on personal configuration, hooks, MCP servers
+or the installer.
 
 ## Persistence
 
