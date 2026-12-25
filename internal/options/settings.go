@@ -142,6 +142,10 @@ func CompatiblePairings(db, orm string) []Choice[Pairing] {
 	return compatible
 }
 
+// Relational reports whether the selected database speaks SQL and shares the
+// Goose migrations of the other relational ones.
+func (s Settings) Relational() bool { return s.DB != "mongodb" }
+
 // DatabaseChoices lists the selectable databases, the default first, each
 // paired with orm or, when orm is empty, with its default data access option.
 // Databases that orm cannot reach are left out. An empty db accepts any.
