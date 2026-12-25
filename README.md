@@ -2,9 +2,9 @@
 
 kratos-craft creates a standalone [Kratos](https://go-kratos.dev) service:
 HTTP and optional gRPC, your choice of database and data access, pattern,
-layout, development environment and CI. The generated project depends on
-nothing from kratos-craft. See [docs/installer.md](docs/installer.md) for
-every option.
+layout, development environment and CI. Choose Fullstack to add a separate
+Nuxt web application. The generated project depends on nothing from
+kratos-craft. See [docs/installer.md](docs/installer.md) for every option.
 
 ## Install
 
@@ -50,8 +50,8 @@ are listed in [CHANGELOG.md](CHANGELOG.md).
 
 `make test` runs the installer scenarios and all renders; see
 [docs/implementation.md](docs/implementation.md) for the release matrix.
-To release, add the `## [X.Y.Z]` section to CHANGELOG.md and push tag
-`vX.Y.Z`; `.github/workflows/release.yml` publishes the archives once the
+To release, run `scripts/check-node.sh`, add the `## [X.Y.Z]` section to
+CHANGELOG.md and push tag `vX.Y.Z`; `.github/workflows/release.yml` publishes the archives once the
 release gate passes. `scripts/release.sh X.Y.Z dist` builds the same
 archives locally.
 
