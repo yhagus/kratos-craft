@@ -8,23 +8,7 @@ mode=$1
 out=web/app/generated
 install='cd web && pnpm install --frozen-lockfile'
 
-# Stops with what is missing and the command that provides it.
-need() {
-    echo "The web client's types need $1. Run: $2" >&2
-    exit 1
-}
-
-node_pin=$(cat web/.nvmrc)
-node=$(node --version 2>/dev/null) || node=none
-case $node in
-    "v${node_pin%%.*}".*) ;;
-    *) need "Node.js $node_pin (found: $node)" "nvm install $node_pin" ;;
-esac
-# Any other pnpm release would download the pinned one when it runs in web/.
-pnpm_pin=$(sed -n 's/.*"packageManager": "pnpm@\([^"+]*\).*/\1/p' web/package.json)
-pnpm=$(pnpm --version 2>/dev/null) || pnpm=none
-[ "$pnpm" = "$pnpm_pin" ] || need "pnpm $pnpm_pin (found: $pnpm)" "npm install --global pnpm@$pnpm_pin"
-[ -d web/node_modules ] || need "the dependencies of web/" "$install"
+sh scripts/web-tools.sh "The web client's types"
 
 # Writes the types into directory $1, relative to web/. By default pnpm
 # installs outdated dependencies before it runs a script; this makes it fail.

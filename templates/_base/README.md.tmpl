@@ -110,6 +110,9 @@ if a custom role occupies a system name or the email belongs to a non-admin.
 In another terminal, run `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
 Use Ctrl+C to stop the service. Run `make test` with
 Docker running. Testcontainers starts isolated database, Redis and Mailpit containers for the tests.
+{{- if .Fullstack}}
+The browser tests also need the tools that [Browser tests](#browser-tests) lists.
+{{- end}}
 
 ## Production image
 

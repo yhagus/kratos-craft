@@ -27,6 +27,9 @@ export default defineNuxtConfig({
     head: {
       title: appName,
       htmlAttrs: { lang: "en" },
+      // An emailed link carries a token in its address. No request may repeat that address as its
+      // referrer, so this comes before the first file that the page loads.
+      meta: [{ name: "referrer", content: "strict-origin", tagPriority: 0 }],
       link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
       noscript: [
         { innerHTML: "This application needs JavaScript to run.", tagPosition: "bodyOpen" },
@@ -37,9 +40,12 @@ export default defineNuxtConfig({
   css: ["~/assets/css/main.css"],
   vite: { plugins: [tailwindcss()] },
 
-  // Check the types of the tests too. They run in Node.js, outside the application.
+  // Check the types of the tests and scripts too. They run in Node.js, outside the application.
   typescript: {
-    nodeTsConfig: { include: ["../tests/**/*.ts"], compilerOptions: { types: ["node"] } },
+    nodeTsConfig: {
+      include: ["../tests/**/*.ts", "../scripts/**/*.ts", "../playwright.config.ts"],
+      compilerOptions: { types: ["node"] },
+    },
   },
 
   // Only .vue files are components, so the index.ts beside each shadcn-vue component is skipped.

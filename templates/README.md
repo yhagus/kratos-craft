@@ -133,8 +133,11 @@ local in the package it joins.
 ## Web application
 
 API only adds no layer. `_type/fullstack` supplies the web package, its
-README section and `scripts/web-types.sh`, the last step of `make generate`
-and `make generate-check`; `.Fullstack` tells templates that it is there. Both types
+README section, the feature package `tests/browser` and
+`scripts/web-types.sh`, the last step of `make generate` and
+`make generate-check`. Both use `scripts/web-tools.sh`, the one place that
+checks the tools of `web/` and says how to install them. `.Fullstack` tells
+templates that the layer is there. Both types
 must ship the same backend: list any other difference, with its reason, in
 `TestProjectTypesShareTheBackend`.
 
@@ -209,6 +212,13 @@ expected values from the rule rather than the code. No other layer may add a
 packages by location and fails when there are none, which also stops
 `test-race` and `cover`. Those two run `./...`, so a suite in another language
 belongs in `test-feature` and needs its own step in `ci` and the pipelines.
+
+`_type/fullstack/tests/browser` is a Go package that runs the Playwright specs
+of `web/tests`, so each of those commands includes it without a step of its
+own. It starts the database through `tests/support` and works for every `_db`
+layer unchanged. Its `groups` pair specs with API settings: add one for specs
+that need other settings. `TestBrowserSuite` runs it in a generated project and
+skips without the pinned Node.js and pnpm.
 
 ## Development environments
 
