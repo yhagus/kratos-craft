@@ -8,6 +8,10 @@ node_modules/
 .data/
 dist
 
+# Browser test output
+test-results/
+playwright-report/
+
 # Local settings
 .env
 .env.*
