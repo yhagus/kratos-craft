@@ -21,6 +21,14 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26.x"
+{{- if .Fullstack}}
+      # The types in web/ are checked with the Node.js and pnpm versions it pins.
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+      - run: npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+      - run: pnpm --dir web install --frozen-lockfile
+{{- end}}
       - run: make check
 
   test:
