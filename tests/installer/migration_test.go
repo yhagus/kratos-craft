@@ -23,10 +23,11 @@ func relationalPairings() []options.Pairing {
 
 // createProject renders a project without its .env, so it has no database
 // settings and no secrets.
-func createProject(t *testing.T, installer string, pairing options.Pairing) string {
+func createProject(t *testing.T, installer string, pairing options.Pairing, flags ...string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "ledger")
-	out, err := exec.Command(installer, dir, "--yes", "--no-git", "--no-install", "--module", "example.org/ledger", "--db", pairing.DB, "--orm", pairing.ORM).CombinedOutput()
+	args := append([]string{dir, "--yes", "--no-git", "--no-install", "--module", "example.org/ledger", "--db", pairing.DB, "--orm", pairing.ORM}, flags...)
+	out, err := exec.Command(installer, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("create: %v\n%s", err, out)
 	}
@@ -107,7 +108,18 @@ func TestCreateMigration(t *testing.T) {
 // A refused creation explains itself and leaves the migrations as they were,
 // and no name reaches the shell as code.
 func TestRejectMigration(t *testing.T) {
-	dir := createProject(t, support.BuildInstaller(t), options.Pairing{DB: "postgres", ORM: "gorm"})
+	installer := support.BuildInstaller(t)
+	t.Run("sql", func(t *testing.T) {
+		testRejectMigration(t, createProject(t, installer, options.Pairing{DB: "postgres", ORM: "gorm"}), ".sql", "-- +goose Up\nSELECT 1;\n")
+	})
+	t.Run("go", func(t *testing.T) {
+		testRejectMigration(t, createProject(t, installer, options.Pairing{DB: "mongodb", ORM: "mongo-driver"}), ".go", "package migrations\n")
+	})
+}
+
+// testRejectMigration covers the project in dir, whose migrations are files
+// with extension ext, of which body is a valid one.
+func testRejectMigration(t *testing.T, dir, ext, body string) {
 	run := func(env []string, name string, args ...string) (string, error) {
 		cmd := exec.Command(name, args...)
 		cmd.Dir = dir
@@ -154,16 +166,16 @@ func TestRejectMigration(t *testing.T) {
 		reject(t, "make db-create NAME=", []string{"NAME=laptop"}, "make", "db-create")
 	})
 	t.Run("used name", func(t *testing.T) {
-		reject(t, "00007_audit_events.sql", nil, binary, "create", "audit_events")
-		reject(t, "00007_audit_events.sql", nil, "make", "db-create", "NAME=audit_events")
+		reject(t, "00007_audit_events"+ext, nil, binary, "create", "audit_events")
+		reject(t, "00007_audit_events"+ext, nil, "make", "db-create", "NAME=audit_events")
 	})
 	t.Run("duplicate number", func(t *testing.T) {
-		duplicate := filepath.Join(dir, "migrations/7_other.sql")
-		if err := os.WriteFile(duplicate, []byte("-- +goose Up\nSELECT 1;\n"), 0o644); err != nil {
+		duplicate := filepath.Join(dir, "migrations/7_other"+ext)
+		if err := os.WriteFile(duplicate, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		defer os.Remove(duplicate)
-		for _, want := range []string{"00007_audit_events.sql", "7_other.sql"} {
+		for _, want := range []string{"00007_audit_events" + ext, "7_other" + ext} {
 			reject(t, want, nil, binary, "create", "add_phone")
 			reject(t, want, nil, "make", "db-create", "NAME=add_phone")
 		}
@@ -185,6 +197,8 @@ func TestRejectMigration(t *testing.T) {
 		wg.Wait()
 		after := migrations(t, dir)
 		numbers := map[string]string{}
+		registry := after["registry.go"]
+		delete(after, "registry.go")
 		for name := range after {
 			number, _, _ := strings.Cut(name, "_")
 			if other, ok := numbers[number]; ok {
@@ -193,10 +207,13 @@ func TestRejectMigration(t *testing.T) {
 			numbers[number] = name
 		}
 		for i, ok := range succeeded {
-			pattern := regexp.MustCompile(fmt.Sprintf(`^\d{5}_change_%c\.sql$`, 'a'+i))
+			pattern := regexp.MustCompile(fmt.Sprintf(`^\d{5}_change_%c%s$`, 'a'+i, regexp.QuoteMeta(ext)))
 			written := slices.ContainsFunc(slices.Collect(maps.Keys(after)), pattern.MatchString)
 			if written != ok {
 				t.Errorf("create %c: succeeded = %t, file written = %t", 'a'+i, ok, written)
+			}
+			if registered := strings.Contains(registry, fmt.Sprintf("_change_%c\"", 'a'+i)); ext == ".go" && registered != ok {
+				t.Errorf("create %c: succeeded = %t, registered = %t", 'a'+i, ok, registered)
 			}
 		}
 		if !slices.Contains(succeeded[:], true) {
@@ -209,6 +226,199 @@ func TestRejectMigration(t *testing.T) {
 			t.Errorf("%d new files for %d successes: %v", len(after), want, slices.Sorted(maps.Keys(after)))
 		}
 	})
+}
+
+// lastEntry registers the newest migration a MongoDB project ships with.
+const lastEntry = "\t{Name: \"00007_audit_events\", Up: upAuditEvents, Down: drop(\"audit_events\")},\n"
+
+// Creating a MongoDB migration writes its Go functions and registers them
+// after the existing ones, without configuration or a database, in a
+// project that still compiles and passes its format check.
+func TestCreateMongoDBMigration(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	for _, layout := range []string{"layer", "feature"} {
+		t.Run(layout, func(t *testing.T) {
+			dir := createProject(t, installer, options.Pairing{DB: "mongodb", ORM: "mongo-driver"}, "--layout", layout)
+			run := func(name string, args ...string) string {
+				t.Helper()
+				cmd := exec.Command(name, args...)
+				cmd.Dir = dir
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+				}
+				return string(out)
+			}
+			want := migrations(t, dir)
+			if out := run("go", "run", "./cmd/migrate", "create", "add_phone_to_users"); !strings.Contains(out, "migrations/00008_add_phone_to_users.go") {
+				t.Errorf("creation does not name the new file: %s", out)
+			}
+			if out := run("make", "db-create", "NAME=index_2fa"); !strings.Contains(out, "migrations/00009_index_2fa.go") {
+				t.Errorf("creation does not name the new file: %s", out)
+			}
+			want["registry.go"] = strings.Replace(want["registry.go"], lastEntry, lastEntry+
+				"\t{Name: \"00008_add_phone_to_users\", Up: upAddPhoneToUsers, Down: downAddPhoneToUsers},\n"+
+				"\t{Name: \"00009_index_2fa\", Up: upIndex2fa, Down: downIndex2fa},\n", 1)
+
+			got := migrations(t, dir)
+			for file, functions := range map[string][]string{
+				"00008_add_phone_to_users.go": {"upAddPhoneToUsers", "downAddPhoneToUsers"},
+				"00009_index_2fa.go":          {"upIndex2fa", "downIndex2fa"},
+			} {
+				for _, function := range functions {
+					if !strings.Contains(got[file], "func "+function+"(ctx context.Context, db *mongo.Database) error {") {
+						t.Errorf("%s lacks %s:\n%s", file, function, got[file])
+					}
+				}
+				delete(got, file)
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("unexpected change to %v, registry:\n%s", slices.Sorted(maps.Keys(got)), got["registry.go"])
+			}
+			run("make", "fmt-check")
+			run("go", "vet", "-mod=readonly", "./...")
+		})
+	}
+}
+
+// Registering a migration keeps what the developer did to the registry.
+func TestRegisterInEditedRegistry(t *testing.T) {
+	project := newMongoDBProject(t)
+	for name, test := range map[string]struct{ before, after string }{
+		"comments": {
+			"package migrations\n\n// Ours.\nvar all = []Migration{\n\t// First.\n\t{Name: \"00001_roles\", Up: upRoles, Down: drop(\"roles\")}, // keep\n\n\t// Add below.\n}\n\n// tail\nvar other = 1\n",
+			"package migrations\n\n// Ours.\nvar all = []Migration{\n\t// First.\n\t{Name: \"00001_roles\", Up: upRoles, Down: drop(\"roles\")}, // keep\n\n\t// Add below.\n\t{Name: \"00008_add_phone\", Up: upAddPhone, Down: downAddPhone},\n}\n\n// tail\nvar other = 1\n",
+		},
+		"one line": {
+			"package migrations\n\nvar all = []Migration{{Name: \"00001_roles\", Up: upRoles, Down: drop(\"roles\")} /* , */}\n",
+			"package migrations\n\nvar all = []Migration{{Name: \"00001_roles\", Up: upRoles, Down: drop(\"roles\")}, /* , */\n\t{Name: \"00008_add_phone\", Up: upAddPhone, Down: downAddPhone},\n}\n",
+		},
+		"several lines per entry": {
+			"package migrations\n\nvar all = []Migration{\n\t{\n\t\tName: \"00001_roles\",\n\t\tUp:   upRoles,\n\t\tDown: drop(\"roles\"),\n\t},\n}\n",
+			"package migrations\n\nvar all = []Migration{\n\t{\n\t\tName: \"00001_roles\",\n\t\tUp:   upRoles,\n\t\tDown: drop(\"roles\"),\n\t},\n\t{Name: \"00008_add_phone\", Up: upAddPhone, Down: downAddPhone},\n}\n",
+		},
+		"empty": {
+			"package migrations\n\nvar all = []Migration{}\n",
+			"package migrations\n\nvar all = []Migration{\n\t{Name: \"00008_add_phone\", Up: upAddPhone, Down: downAddPhone},\n}\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			project.setRegistry(t, test.before)
+			if out, err := project.create("add_phone"); err != nil {
+				t.Fatalf("create: %v\n%s", err, out)
+			}
+			if got := migrations(t, project.dir)["registry.go"]; got != test.after {
+				t.Errorf("registry:\n%s\nwant:\n%s", got, test.after)
+			}
+			if err := os.Remove(filepath.Join(project.dir, "migrations/00008_add_phone.go")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// A MongoDB migration that cannot be registered, or that Go would ignore or
+// fail to compile, is not created: the migrations and the registry stay as
+// they were.
+func TestRejectMongoDBMigration(t *testing.T) {
+	project := newMongoDBProject(t)
+	shipped := migrations(t, project.dir)["registry.go"]
+	reject := func(t *testing.T, name, want string) {
+		t.Helper()
+		before := migrations(t, project.dir)
+		out, err := project.create(name)
+		if err == nil {
+			t.Errorf("creating %q succeeded: %s", name, out)
+		}
+		if !strings.Contains(out, want) {
+			t.Errorf("creating %q: missing %q in %s", name, want, out)
+		}
+		if after := migrations(t, project.dir); !maps.Equal(after, before) {
+			t.Errorf("creating %q changed migrations: %v", name, slices.Sorted(maps.Keys(after)))
+		}
+	}
+
+	for name, registry := range map[string]string{
+		"does not parse":     strings.Replace(shipped, "[]Migration{", "[]Migration{{", 1),
+		"has no list":        "package migrations\n\nvar all []Migration\n",
+		"builds the list":    "package migrations\n\nvar all = append([]Migration{}, more...)\n",
+		"names by variable":  "package migrations\n\nvar all = []Migration{{Name: roles, Up: upRoles, Down: drop(\"roles\")}}\n",
+		"registers a newer":  strings.Replace(shipped, lastEntry, lastEntry+"\t{Name: \"00008_gone\", Up: upRoles, Down: drop(\"gone\")},\n", 1),
+		"lists unnumbered":   strings.Replace(shipped, "00007_audit_events", "audit_events", 1),
+		"lists out of order": strings.Replace(shipped, "00001_roles", "00004_roles", 1),
+	} {
+		t.Run("registry "+name, func(t *testing.T) {
+			project.setRegistry(t, registry)
+			reject(t, "add_phone", "migrations/registry.go")
+		})
+	}
+	t.Run("registry missing", func(t *testing.T) {
+		if err := os.Remove(project.registry()); err != nil {
+			t.Fatal(err)
+		}
+		reject(t, "add_phone", "migrations/registry.go")
+	})
+	project.setRegistry(t, shipped)
+	t.Run("registry read-only", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root can write to read-only files")
+		}
+		if err := os.Chmod(project.registry(), 0o444); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(project.registry(), 0o644)
+		reject(t, "add_phone", "migrations/registry.go")
+	})
+	t.Run("ignored file name", func(t *testing.T) {
+		for _, name := range []string{"add_test", "linux", "add_windows", "add_arm64", "add_linux_amd64", "test"} {
+			reject(t, name, "Go ignores")
+		}
+	})
+	t.Run("declared function", func(t *testing.T) {
+		helper := filepath.Join(project.dir, "migrations/helpers.go")
+		if err := os.WriteFile(helper, []byte("package migrations\n\nvar upAddPhone, downAddEmail = 1, 2\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Remove(helper)
+		reject(t, "add_phone", "upAddPhone")
+		reject(t, "add_email", "downAddEmail")
+	})
+}
+
+// mongoDBProject is a project with its migrate command built, so the
+// command runs whatever state the project's sources are in.
+type mongoDBProject struct{ dir, binary string }
+
+func newMongoDBProject(t *testing.T) mongoDBProject {
+	t.Helper()
+	p := mongoDBProject{
+		dir:    createProject(t, support.BuildInstaller(t), options.Pairing{DB: "mongodb", ORM: "mongo-driver"}),
+		binary: filepath.Join(t.TempDir(), "migrate.exe"),
+	}
+	build := exec.Command("go", "build", "-o", p.binary, "./cmd/migrate")
+	build.Dir = p.dir
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	return p
+}
+
+func (p mongoDBProject) registry() string {
+	return filepath.Join(p.dir, "migrations/registry.go")
+}
+
+func (p mongoDBProject) setRegistry(t *testing.T, body string) {
+	t.Helper()
+	if err := os.WriteFile(p.registry(), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p mongoDBProject) create(name string) (string, error) {
+	cmd := exec.Command(p.binary, "create", name)
+	cmd.Dir = p.dir
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 func countTrue(values []bool) int {
