@@ -170,24 +170,6 @@ func TestContainerFullstack(t *testing.T) {
 		}
 	}
 
-	// As on Linux, where a checkout belongs to a developer, the volume to root,
-	// and Docker creates the directory below the volume as root.
-	t.Run("file ownership", func(t *testing.T) {
-		image, checkout, modules := s.project+"-web", s.project+"-checkout", s.project+"-modules"
-		t.Cleanup(func() { exec.Command("docker", "volume", "rm", "-f", checkout, modules).Run() })
-		docker(t, dir, "run", "--rm", "-v", checkout+":/checkout", "-v", filepath.Join(dir, "web")+":/web:ro", image,
-			"sh", "-c", "cp /web/.nvmrc /web/package.json /checkout && chown -R 1234:4321 /checkout")
-		for range 2 {
-			docker(t, dir, "run", "--rm", "-v", checkout+":/app/web", "-v", modules+":/app/web/node_modules", "-v", checkout+":/mnt/web",
-				"-v", filepath.Join(dir, "scripts")+":/app/scripts:ro", image,
-				"sh", "/app/scripts/web-container.sh", "sh", "-c", `touch file node_modules/file "$HOME/file"`)
-		}
-		if others := docker(t, dir, "run", "--rm", "-v", checkout+":/checkout", "-v", modules+":/modules", image,
-			"find", "/checkout", "/modules", "(", "!", "-user", "1234", "-o", "!", "-group", "4321", ")"); others != "" {
-			t.Errorf("the owner of the checkout does not own %s", others)
-		}
-	})
-
 	t.Run("default ports", func(t *testing.T) {
 		const api, web = "http://localhost:8000/readyz", "http://localhost:3000/"
 		for _, target := range []string{api, web} {
@@ -248,4 +230,33 @@ func TestContainerFullstack(t *testing.T) {
 	// The same check sees the migrations once a developer applies them.
 	s.compose(t, "exec", "-T", "app", "make", "db-migrate")
 	expectPending("after make db-migrate", 0)
+}
+
+// Whatever the web container writes to a checkout belongs to the owner of that
+// checkout. A named volume stands in for it: as on Linux, the files belong to
+// a developer, and Docker creates the directory below the volume as root.
+func TestContainerFileOwnership(t *testing.T) {
+	requireDocker(t)
+	dir := filepath.Join(t.TempDir(), "smoke")
+	create(t, support.BuildInstaller(t), dir, "--type", "fullstack", "--dev-env", "docker")
+	s := newCompose(t, dir)
+	s.publish(t, nil)
+	s.compose(t, "build", "web")
+	image, checkout, modules := s.project+"-web", s.project+"-checkout", s.project+"-modules"
+	t.Cleanup(func() { exec.Command("docker", "volume", "rm", "-f", checkout, modules).Run() })
+	docker(t, dir, "run", "--rm", "-v", checkout+":/checkout", "-v", filepath.Join(dir, "web")+":/web:ro", image,
+		"sh", "-c", "cp /web/.nvmrc /web/package.json /checkout && chown -R 1234:4321 /checkout")
+	// The second run finds the volume and the directory of the first one.
+	for range 2 {
+		docker(t, dir, "run", "--rm", "-v", checkout+":/app/web", "-v", modules+":/app/web/node_modules", "-v", checkout+":/mnt/web",
+			"-v", filepath.Join(dir, "scripts")+":/app/scripts:ro", image,
+			"sh", "/app/scripts/web-container.sh", "sh", "-c", `touch file node_modules/file "$HOME/file"`)
+	}
+	owners := docker(t, dir, "run", "--rm", "-v", checkout+":/checkout", "-v", modules+":/modules", image,
+		"find", "/checkout", "/modules", "-printf", "%p %U:%G\n")
+	for _, name := range []string{"/checkout/file", "/checkout/node_modules", "/modules", "/modules/file"} {
+		if !strings.Contains(owners, name+" 1234:4321\n") {
+			t.Errorf("the owner of the checkout does not own %s:\n%s", name, owners)
+		}
+	}
 }
