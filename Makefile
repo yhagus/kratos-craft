@@ -56,6 +56,8 @@ matrix:
 # one. TYPE, TRANSPORT, DB, ORM, PATTERN, LAYOUT, DEV_ENV, CI, UNIT_TESTS and
 # GUIDE override the installer's defaults (a lone DB selects its default data
 # access option), for example: make playground TYPE=fullstack DB=mysql LAYOUT=feature
+# The project gets its own repository, because the web format check skips files
+# that Git ignores, as this one does with $(PLAYGROUND).
 playground:
 	rm -rf "$(PLAYGROUND)/$(NAME)"
 	go run ./cmd/kratos-craft "$(PLAYGROUND)/$(NAME)" --yes --no-git \
@@ -64,3 +66,4 @@ playground:
 		$(call answer,layout,LAYOUT) $(call answer,dev-env,DEV_ENV) \
 		$(call answer,ci,CI) $(call answer,unit-tests,UNIT_TESTS) \
 		$(call answer,guide,GUIDE)
+	git init --quiet "$(PLAYGROUND)/$(NAME)"

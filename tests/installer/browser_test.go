@@ -19,15 +19,15 @@ import (
 // go test ./tests/browser runs the web package's Playwright specs against the
 // static build and the real API, and leaves no build behind that calls a test
 // API. It fails without the web dependencies, on a spec that no group runs,
-// and when signing out leaves the session open on the server. Killing go test
-// leaves none of its programs behind.
+// and when signing out leaves the session open on the server, which the unit
+// tests miss. Killing go test leaves none of its programs behind.
 func TestBrowserSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("downloads the web dependencies and needs Docker")
 	}
 	requireWebTools(t)
 	dir := filepath.Join(t.TempDir(), "shop")
-	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
+	create(t, support.BuildInstaller(t), dir, "--type", "fullstack", "--unit-tests")
 	run := func(wantSuccess bool, name string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command(name, args...)
@@ -88,6 +88,10 @@ func TestBrowserSuite(t *testing.T) {
 	replaceInProject(t, dir, "internal/service/auth.go",
 		"current := Current(ctx)\n\tif err := s.Auth.Revoke(ctx, current.Profile.ID, current.SessionID); err != nil {",
 		"if err := ctx.Err(); err != nil {")
+	run(true, "make", "test-unit")
+	if out := run(true, "sh", "scripts/test-packages.sh", "feature"); !strings.Contains(out, "/tests/browser") {
+		t.Errorf("make test-feature and make cover leave the browser tests out: %s", out)
+	}
 	stray := filepath.Join(dir, "web/tests/other-settings/stray.spec.ts")
 	if err := os.Mkdir(filepath.Dir(stray), 0o755); err != nil {
 		t.Fatal(err)

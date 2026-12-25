@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+
+test("independent expectations", async ({ page, request }) => {
+  const response = await request.get("/me");
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ email: "ada@example.test" });
+  await expect(page.getByRole("heading")).toHaveText("Dashboard");
+
+  // The received value may be the literal side.
+  expect(["admin", "member"]).toContain(response.headers().role);
+  expect(200).toBe(response.status());
+
+  // Repeated calls can differ, so comparing them tests uniqueness or determinism.
+  expect(newToken()).not.toBe(newToken());
+  expect(await render(page)).toEqual(await render(page));
+  if (newToken() === newToken()) {
+    throw new Error("tokens repeat");
+  }
+
+  const before = await render(page);
+  expect(before.items[0]).not.toEqual(before.items[1]);
+  expect(before.email).toBe(before.Email);
+  expect(before[next()]).toBe(before[next()]);
+  // A matcher of the project is behavior under test.
+  expect(before.total).toEqualMoney(before.total);
+  // Only the matchers of expect compare values.
+  schedule(before).toBe(before);
+  while (true) {
+    break;
+  }
+});

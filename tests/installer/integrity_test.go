@@ -14,7 +14,7 @@ import (
 )
 
 // reported matches a finding of make tests-check: file:line:column: message.
-var reported = regexp.MustCompile(`(?m)^(\S+_test\.go):(\d+):\d+: .+$`)
+var reported = regexp.MustCompile(`(?m)^(\S+(?:_test\.go|\.spec\.ts)):(\d+):\d+: .+$`)
 
 // make tests-check rejects assertions that cannot fail and accepts
 // independent expectations, with the same rules in this repository and in a
@@ -58,15 +58,7 @@ func TestTautologyCheck(t *testing.T) {
 			if err == nil {
 				t.Errorf("tautologies accepted: %s", out)
 			}
-			var got []int
-			for _, finding := range reported.FindAllStringSubmatch(out, -1) {
-				line, err := strconv.Atoi(finding[2])
-				if err != nil {
-					t.Fatal(err)
-				}
-				got = append(got, line)
-			}
-			if !slices.Equal(got, want) {
+			if got := reportedLines(t, out); !slices.Equal(got, want) {
 				t.Errorf("reported lines %v, want %v: %s", got, want, out)
 			}
 		})
@@ -81,6 +73,22 @@ func TestTautologyCheck(t *testing.T) {
 	if err == nil || !strings.Contains(out, "tests/mail/tautologies_test.go:18:5: ") {
 		t.Errorf("the project's make check does not report the tautology: %v %s", err, out)
 	}
+}
+
+// reportedLines returns the line of every finding in the output of
+// make tests-check, in ascending order.
+func reportedLines(t *testing.T, out string) []int {
+	t.Helper()
+	var lines []int
+	for _, finding := range reported.FindAllStringSubmatch(out, -1) {
+		line, err := strconv.Atoi(finding[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, line)
+	}
+	slices.Sort(lines)
+	return lines
 }
 
 // copyFixture writes an integrity fixture to path and returns the lines it
