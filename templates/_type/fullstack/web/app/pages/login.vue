@@ -51,9 +51,7 @@ const passwordError = computed(() =>
 
 /** The address to verify, once the API has refused to sign it in for that reason. */
 const unverifiedEmail = computed(() =>
-  error.value instanceof ApiError && error.value.errorCode === "AUTH_EMAIL_NOT_VERIFIED"
-    ? submittedEmail.value
-    : undefined,
+  isRefusal(error.value, "AUTH_EMAIL_NOT_VERIFIED") ? submittedEmail.value : undefined,
 );
 
 const problem = computed(() => (error.value ? describeProblem(error.value) : undefined));

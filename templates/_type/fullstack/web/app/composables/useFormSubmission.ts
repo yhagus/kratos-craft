@@ -1,8 +1,14 @@
+interface FormSubmission {
+  isSubmitting: Ref<boolean>;
+  error: ShallowRef<unknown>;
+  submit(event: Event): Promise<void>;
+}
+
 /**
  * Sends a form, one request at a time. `error` is whatever `send` threw last. After a failure, focus
  * moves to the first field marked `aria-invalid`.
  */
-export function useFormSubmission(send: () => Promise<void>) {
+export function useFormSubmission(send: () => Promise<void>): FormSubmission {
   const isSubmitting = ref(false);
   const error = shallowRef<unknown>();
 
