@@ -11,3 +11,7 @@ permissions:
   # Agent skills for a router migration this project does not need.
   vue-router:
     skills: false
+
+# openapi-typescript asks for TypeScript 5. It only builds and prints syntax, which works in 6 as well.
+overrides:
+  "openapi-typescript>typescript:peer": "^5.0.0 || ^6.0.0"

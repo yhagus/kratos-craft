@@ -11,6 +11,8 @@
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
     "typecheck": "nuxt typecheck",
+    "generate:api": "swagger2openapi ../internal/server/openapi.swagger.json | openapi-typescript --output \"${OUT:-app/generated}/api.ts\"",
+    "test:api": "node --env-file=../.env --test tests/api.test.ts",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck",
     "postinstall": "nuxt prepare"
   },
@@ -19,14 +21,18 @@
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "nuxt": "4.7.1",
+    "openapi-fetch": "0.17.0",
     "reka-ui": "2.12.0",
     "vue": "3.5.48",
     "vue-router": "5.7.6"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.9",
+    "openapi-typescript": "7.13.0",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
+    "swagger2openapi": "7.0.8",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vite": "8.4.6",

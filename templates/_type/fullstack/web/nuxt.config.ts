@@ -37,6 +37,11 @@ export default defineNuxtConfig({
   css: ["~/assets/css/main.css"],
   vite: { plugins: [tailwindcss()] },
 
+  // Check the types of the tests too. They run in Node.js, outside the application.
+  typescript: {
+    nodeTsConfig: { include: ["../tests/**/*.ts"], compilerOptions: { types: ["node"] } },
+  },
+
   // Only .vue files are components, so the index.ts beside each shadcn-vue component is skipped.
   // Without a path prefix they keep their documented names: <Button>, not <UiButton>.
   components: [

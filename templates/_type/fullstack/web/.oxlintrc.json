@@ -9,5 +9,5 @@
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error"
   },
-  "ignorePatterns": [".nuxt/**", ".output/**", "dist/**"]
+  "ignorePatterns": ["app/generated/**", ".nuxt/**", ".output/**", "dist/**"]
 }
