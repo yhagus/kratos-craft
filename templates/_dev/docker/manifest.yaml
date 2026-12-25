@@ -1,2 +1,0 @@
-targets:
-  dev: docker compose up --build

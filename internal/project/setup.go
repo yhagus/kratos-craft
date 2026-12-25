@@ -70,12 +70,18 @@ func (s Step) Tools(dir string) ([]Tool, error) {
 	return s.tools(filepath.Join(dir, s.Dir))
 }
 
+// ContainerSetup says what replaces the Steps of Docker development.
+const ContainerSetup = "The containers install the dependencies on their first start. Nothing is installed on this machine."
+
 // Steps lists the dependency setup of a project in order, whether or not
-// NoInstall skips it. With Docker development the web dependencies are absent:
-// nothing installs them on the host.
+// NoInstall skips it. Docker development has none: it needs only Docker on the
+// host, so a missing tool there must not fail the setup.
 func Steps(s options.Settings) []Step {
+	if s.DevEnv == "docker" {
+		return nil
+	}
 	steps := []Step{{Command: []string{"go", "mod", "download"}, env: []string{"GOWORK=off"}, tools: goTools}}
-	if s.Fullstack() && s.DevEnv == "local" {
+	if s.Fullstack() {
 		steps = append(steps, Step{Command: []string{"pnpm", "install", "--frozen-lockfile"}, Dir: "web", tools: webTools})
 	}
 	return steps
