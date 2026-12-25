@@ -27,6 +27,9 @@ export default defineNuxtConfig({
     head: {
       title: appName,
       htmlAttrs: { lang: "en" },
+      // An emailed link carries a token in its address. No request may repeat that address as its
+      // referrer, so this comes before the first file that the page loads.
+      meta: [{ name: "referrer", content: "strict-origin", tagPriority: 0 }],
       link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
       noscript: [
         { innerHTML: "This application needs JavaScript to run.", tagPosition: "bodyOpen" },
