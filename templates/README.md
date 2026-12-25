@@ -177,19 +177,20 @@ development.
 
 ## Persistence
 
-`_db/<db>` owns what every access option shares for one database: `Open`
-in `internal/data`, migrations, Compose service and settings. `_sql` joins
+`_db/<db>` owns what every access option shares for one database: `Open` in
+`internal/data`, migrations, Compose service and settings. `_sql` joins
 every relational selection (`options.Settings.Relational`) with what
 PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
 from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
 `tests/schema/lifecycle_test.go`, the migration lifecycle scenario. MongoDB
 has its own `cmd/migrate`, targets and scenario, and `_base/tests/schema`
-holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps their SQL portable across
-databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
-such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
-`options.PairingChoices` (with a wizard label) once its suite passes, and a
-new database in `options.DatabaseChoices`. The first pairing listed for a
-database is its default access option when `--db` is selected alone.
+holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps
+their SQL portable across databases. `_persistence/<db>-<orm>` holds what
+one pairing alone needs, such as GORM's dialect in
+`internal/data/dialect.go`. List a pairing in `options.PairingChoices` (with
+a wizard label) once its suite passes, and a new database in
+`options.DatabaseChoices`. The first pairing listed for a database is its
+default access option when `--db` is selected alone.
 
 `_base/internal/migration` numbers new migrations for every database. Its
 `Create` validates the name, holds a lock file in `migrations/`, rejects
