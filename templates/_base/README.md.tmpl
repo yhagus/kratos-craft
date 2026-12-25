@@ -58,7 +58,7 @@ verification, preserving passwords and edits to the user role. Seeding fails
 if a custom role occupies a system name or the email belongs to a non-admin.
 
 In another terminal, run `curl http://localhost:8000/health`.{{if eq .Transport "both"}} The gRPC server listens on port 9000.{{end}}
-Use Ctrl+C to stop the service. Run `make test` (or `go test ./...`) with
+Use Ctrl+C to stop the service. Run `make test` with
 Docker running. Testcontainers starts isolated database, Redis and Mailpit containers for the tests.
 
 ## Production image
@@ -167,8 +167,10 @@ compares live responses and the specification with expectations written by hand.
 | `make vet` | Run go vet |
 | `make vuln` | Scan dependencies and the Go toolchain with govulncheck |
 | `make generate-check` | Fail when committed generated files differ from their sources |
-| `make test`, `make test-race` | Run the feature tests, optionally with the race detector |
-| `make cover` | Run the tests with race detection and write `coverage.out` |
+| `make test`, `make test-race` | Run every enabled suite, optionally with the race detector |
+| `make test-feature` | Run the feature tests in `tests/`, which start their own containers |
+{{if .UnitTests}}| `make test-unit` | Run the unit tests beside the code, without containers |
+{{end}}| `make cover` | Run every enabled suite with race detection and write `coverage.out` |
 | `make build` | Build every command into `bin/` |
 | `make image` | Build the production image |
 | `make check` | Run the formatting, test integrity, import, vet, lint, vulnerability and generation checks |
@@ -183,6 +185,13 @@ release; for a module, upgrade it with `go get module@fixed-version` and
 `go mod tidy`. Race and coverage runs need cgo, so a C compiler.
 
 ## Reviewing tests
+
+Feature tests in `tests/` drive the running application through its public
+entry points and are mandatory. {{if .UnitTests}}Unit tests supplement them with isolated
+business rules: keep each one beside the code it exercises, as
+`internal/biz/delivery_test.go` does, and leave repositories to the feature
+tests. A passing unit suite never makes up for a failing or missing scenario.{{else}}Each `make` test command selects tests
+by location, so put new scenarios there.{{end}}
 
 For each test, name the regression it would catch: a plausible change to the
 code that turns it red. If you cannot name one, change the test.

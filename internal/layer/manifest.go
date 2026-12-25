@@ -58,11 +58,15 @@ func (r Relocations) Move(dir string) (string, *Relocation) {
 
 // MoveFile returns the directory the file named name in dir moves to and,
 // when dir is a relocated package, the rule of the package the file joins:
-// the Split entry whose Files match name, or the package's own rule.
+// the Split entry whose Files match name, or the package's own rule. A test
+// file follows the file it tests: auth_test.go joins the package of auth.go.
 func (r Relocations) MoveFile(dir, name string) (string, *Relocation) {
 	moved, rule := r.Move(dir)
 	if rule == nil {
 		return moved, nil
+	}
+	if tested, ok := strings.CutSuffix(name, "_test.go"); ok {
+		name = tested + ".go"
 	}
 	for _, part := range rule.Split {
 		for _, pattern := range part.Files {

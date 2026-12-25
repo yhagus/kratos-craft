@@ -17,7 +17,7 @@ import (
 // files a run writes, and two runs write the same files apart from secrets.
 func TestOfflineGenerationPlan(t *testing.T) {
 	installer := support.BuildInstaller(t)
-	for _, projectType := range []string{"api", "fullstack"} {
+	for _, projectType := range projectTypes {
 		t.Run(projectType, func(t *testing.T) { checkOfflinePlan(t, installer, projectType) })
 	}
 }

@@ -25,8 +25,9 @@ import (
 // here rather than read from the installer, and TestOfferedChoices compares
 // the two: 40 application combos, 240 renders.
 var (
-	transports = []string{"both", "http"}
-	pairings   = []pairing{
+	projectTypes = []string{"api", "fullstack"}
+	transports   = []string{"both", "http"}
+	pairings     = []pairing{
 		{"postgres", "gorm"}, {"mysql", "gorm"}, {"postgres", "sqlc"}, {"mysql", "sqlc"}, {"mongodb", "mongo-driver"},
 	}
 	patterns = []string{"standard", "cqrs"}
@@ -150,7 +151,7 @@ func TestOfferedChoices(t *testing.T) {
 		}
 	}
 	for flag, want := range map[string][]string{
-		"--transport": transports, "--db": dbs, "--orm": orms, "--pattern": patterns,
+		"--type": projectTypes, "--transport": transports, "--db": dbs, "--orm": orms, "--pattern": patterns,
 		"--layout": layouts, "--dev-env": devEnvs, "--ci": cis,
 	} {
 		out, err := plan(flag, "unknown")
@@ -267,6 +268,9 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 	}
 
 	checkStructure(t, dir, c)
+	if stray := strayTests(t, dir); len(stray) > 0 {
+		t.Errorf("tests outside tests/ without --unit-tests: %q", stray)
+	}
 	if testing.Short() {
 		// Full runs vet each generated application in TestApplicationMatrix.
 		vet := exec.Command("go", "vet", "-mod=readonly", "./...")

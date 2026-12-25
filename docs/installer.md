@@ -41,13 +41,15 @@ The wizard asks for the target and module, then offers two paths. It skips that 
 - **Recommended settings** asks for the project type and database and uses defaults for everything else.
 - **Customize everything** asks for the project type, transport, database with its access option, pattern, layout, development environment, CI provider, unit tests, email verification, CSRF, dependency installation and Git initialization.
 
+`--unit-tests` adds unit test examples beside the business rules they exercise and a `make test-unit` command. Every project has the feature tests, with or without it.
+
 Both paths show the resolved choices and the generation plan for confirmation before writing.
 
 `--db` alone selects that database's default access option: GORM for PostgreSQL and MySQL, the official driver for MongoDB. **Customize everything** still offers the alternatives. With `--orm` alone, the wizard offers only the databases that option supports. Unattended runs keep PostgreSQL and reject an option that does not support it.
 
 ## Execution
 
-- Resolve base, project type, transport, database, persistence, pattern, layout, CI and development layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
+- Resolve base, project type, transport, database, persistence, pattern, layout, CI, development and unit test layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
 - Print the plan and exit without writing on `--dry-run`. Support `--help` and `--version` independently of generation.
 - Allow non-empty targets with `--force`. This flag alone does not authorize overwrites. Follow the [staging and merge policy](adr/0016-stage-generation-before-updating-the-target.md).
 - Install dependencies and initialize Git by default, subject to `--no-install` and `--no-git`. Rendering itself requires no network access.

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yhagus/kratos-craft/internal/options"
 	"github.com/yhagus/kratos-craft/templates"
 	"github.com/yhagus/kratos-craft/tests/support"
 )
@@ -150,7 +149,7 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 	}
 	installer := support.BuildInstaller(t)
 	for i, c := range pairwise(appCombos()) {
-		devEnv, ci := options.DevEnvs()[i%2], options.CIs()[i%3]
+		devEnv, ci := devEnvs[i%len(devEnvs)], cis[i%len(cis)]
 		t.Run(c.String()+"/"+devEnv+"/"+ci, func(t *testing.T) {
 			t.Parallel()
 			render := func(projectType string) map[string]string {
@@ -215,7 +214,7 @@ func TestBackendWithoutNode(t *testing.T) {
 	}
 	env := append(os.Environ(), "PATH="+bin, "GOWORK=off")
 	installer := support.BuildInstaller(t)
-	for _, projectType := range []string{"api", "fullstack"} {
+	for _, projectType := range projectTypes {
 		// One at a time: golangci-lint refuses to run beside itself.
 		t.Run(projectType, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "ledger")
