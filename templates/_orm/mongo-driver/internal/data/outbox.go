@@ -30,15 +30,9 @@ type outboxEvent struct {
 	UpdatedAt    time.Time       `bson:"updatedAt"`
 }
 
-// WithOutboxTransaction runs fn in a transaction whose recorded events commit
-// or roll back with it. Producers that also change business documents embed
-// outboxWriter in their own transactional writer instead.
-func (s *Store) WithOutboxTransaction(ctx context.Context, fn func(biz.OutboxWriter) error) error {
-	return s.transaction(ctx, func(ctx context.Context) error {
-		return fn(outboxWriter{tx{s, ctx}})
-	})
-}
-
+// outboxWriter implements biz.OutboxWriter inside a transaction. Producers
+// embed it in their own transactional writer, so events commit or roll back
+// with the business change.
 type outboxWriter struct{ tx }
 
 func (w outboxWriter) InsertOutboxEvent(ctx context.Context, r biz.OutboxRecord) error {
