@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -41,38 +42,40 @@ var guideCombos = []struct {
 }{
 	{"defaults", nil,
 		map[string][]string{
-			"AGENTS.md":                                  {"PostgreSQL through GORM", "HTTP and gRPC", "`biz.RoleUsecase`", "`internal/service`", "`make dev`"},
+			"AGENTS.md":                                  {"PostgreSQL through GORM", "HTTP and gRPC", "`biz.RoleUsecase`", "`internal/service`", "`make dev`", "`.github/workflows/ci.yml`"},
 			".claude/skills/add-feature/SKILL.md":        {"`internal/biz/role_usecase.go`", "`internal/server/grpc.go`"},
-			".claude/skills/database-migration/SKILL.md": {"-- +goose Up", "SELECT 1;", "\nmake db-migrate\n"},
-			".claude/skills/feature-testing/SKILL.md":    {"rpcEnabled"},
+			".claude/skills/database-migration/SKILL.md": {"-- +goose Up", "SELECT 1;", "\nmake db-migrate\n", "`make db-seed`"},
+			".claude/skills/feature-testing/SKILL.md":    {"rpcEnabled", "\nmake test-feature\n"},
 		},
-		`sqlc|MySQL|MongoDB|registry\.go|CQRS|[Hh]andler in|internal/platform|test-unit|compose exec|\bweb/`},
+		`sqlc|MySQL|MongoDB|registry\.go|CQRS|[Hh]andler in|internal/platform|test-unit|compose exec|gitlab|pnpm|Nuxt|\bweb/`},
 	{"MongoDB, CQRS, feature-first, HTTP only, Docker, unit tests, Fullstack",
 		[]string{"--db", "mongodb", "--pattern", "cqrs", "--layout", "feature", "--transport", "http", "--dev-env", "docker", "--ci", "none", "--unit-tests", "--type", "fullstack"},
 		map[string][]string{
-			"AGENTS.md":                                  {"MongoDB", "CQRS", "`role.CreateRoleHandler`", "`role.Reader`", "`make test-unit`", "`docker compose exec app make db-migrate`", "`web/`"},
+			"AGENTS.md": {"MongoDB", "CQRS", "`role.CreateRoleHandler`", "`role.Reader`", "`make test-unit`", "`docker compose exec app make db-migrate`",
+				"`cd web && pnpm dev`", "`pnpm check`", "`$api`", "`web/app/composables/useProfile.ts`", "Run `make ci` before pushing"},
 			".claude/agents/go-implementer.md":           {"`web/` is out of bounds"},
-			".claude/skills/add-feature/SKILL.md":        {"`internal/role/role_command.go`", "`internal/<name>`"},
-			".claude/skills/database-migration/SKILL.md": {"`migrations/registry.go`", "`errUpNotImplemented`", "`return nil`", "\ndocker compose exec app make db-rollback\n"},
-			".claude/skills/feature-testing/SKILL.md":    {"`internal/role/role_test.go`"},
+			".claude/skills/add-feature/SKILL.md":        {"`internal/role/role_command.go`", "`internal/<name>`", "web client's types"},
+			".claude/skills/database-migration/SKILL.md": {"`migrations/registry.go`", "`errUpNotImplemented`", "`return nil`", "\ndocker compose exec app make db-rollback\n", "`docker compose exec app make db-seed`"},
+			".claude/skills/feature-testing/SKILL.md":    {"`internal/role/role_test.go`", "`web/tests`"},
+			".claude/skills/regenerate-code/SKILL.md":    {"`web/app/generated/api.ts`", "`pnpm check`"},
 		},
-		`\bSQL\b|Goose|goose|GORM|sqlc|MySQL|PostgreSQL|gRPC|rpcEnabled|internal/biz|Usecase\b.*owns`},
+		`\bSQL\b|Goose|goose|GORM|sqlc|MySQL|PostgreSQL|gRPC|rpcEnabled|internal/biz|Usecase\b.*owns|\.github|gitlab|make dev-`},
 	{"MySQL with sqlc, feature-first, GitLab, unit tests",
 		[]string{"--db", "mysql", "--orm", "sqlc", "--layout", "feature", "--ci", "gitlab", "--unit-tests"},
 		map[string][]string{
-			"AGENTS.md":                                  {"MySQL through sqlc", "`role.Usecase`", "`internal/platform/data/sqlcdb`"},
+			"AGENTS.md":                                  {"MySQL through sqlc", "`role.Usecase`", "`internal/platform/data/sqlcdb`", "`.gitlab-ci.yml`"},
 			".claude/skills/add-feature/SKILL.md":        {"`internal/platform/data/queries`", "`internal/role/role_usecase.go`"},
 			".claude/skills/database-migration/SKILL.md": {"`make sqlc`", "MySQL commits"},
 			".claude/skills/regenerate-code/SKILL.md":    {"`make sqlc`", "C compiler"},
 		},
-		`GORM|PostgreSQL|MongoDB|registry\.go|CQRS|internal/biz|compose exec|\bweb/`},
-	{"PostgreSQL with sqlc, CQRS, HTTP only",
-		[]string{"--orm", "sqlc", "--pattern", "cqrs", "--transport", "http"},
+		`GORM|PostgreSQL|MongoDB|registry\.go|CQRS|internal/biz|compose exec|\.github|pnpm|Nuxt|\bweb/`},
+	{"PostgreSQL with sqlc, CQRS, HTTP only, Fullstack",
+		[]string{"--orm", "sqlc", "--pattern", "cqrs", "--transport", "http", "--type", "fullstack"},
 		map[string][]string{
-			"AGENTS.md":                           {"PostgreSQL through sqlc", "`biz.CreateRoleHandler`"},
+			"AGENTS.md":                           {"PostgreSQL through sqlc", "`biz.CreateRoleHandler`", "`make dev-api`", "`make dev-web`"},
 			".claude/skills/add-feature/SKILL.md": {"`internal/biz/role_query.go`", "`internal/data/queries`"},
 		},
-		`GORM|MySQL|MongoDB|registry\.go|gRPC|rpcEnabled|internal/platform|test-unit|\bweb/`},
+		`GORM|MySQL|MongoDB|registry\.go|gRPC|rpcEnabled|internal/platform|test-unit|compose exec|gitlab`},
 }
 
 // The guide adds its files and a README section, and nothing else, to any
@@ -177,6 +180,7 @@ func checkFrontmatter(t *testing.T, name, body string) {
 
 var (
 	codeSpan    = regexp.MustCompile("(?s)```sh\n(.*?)```|`([^`\n]+)`")
+	pnpmScript  = regexp.MustCompile(`\bpnpm ([a-z][a-z:-]*)`)
 	makeTarget  = regexp.MustCompile(`\bmake ([a-z][a-z-]*)`)
 	testName    = regexp.MustCompile(`\bTest[A-Z]\w*`)
 	placeholder = regexp.MustCompile(`<[a-z]+>`)
@@ -187,20 +191,19 @@ var (
 	readmeTitle = regexp.MustCompile("`README\\.md`,\\s+\"([^\"]+)\"")
 )
 
-// checkReferences reports every Make target, path, Go name, test and README
-// section that text mentions as code and the project in dir lacks. files
-// holds the project without its guide.
+// checkReferences reports every Make target, pnpm script, path, Go name, test
+// and README section that text mentions as code and the project in dir lacks.
+// files holds the project without its guide.
 func checkReferences(t *testing.T, dir string, files map[string]string, text string) {
 	t.Helper()
-	targets, symbols := makeTargets(t, dir), exportedNames(t, files)
+	targets, scripts := makeTargets(t, dir), webScripts(t, files)
 	var source strings.Builder
 	for name, body := range files {
-		if strings.HasSuffix(name, ".go") {
+		if ext := path.Ext(name); ext == ".go" || ext == ".ts" {
 			source.WriteString(body)
 		}
 	}
-	library := []string{"errors", "t"}
-	checked := 0
+	checked := checkGoNames(t, files, text)
 	for _, m := range codeSpan.FindAllStringSubmatch(text, -1) {
 		code := m[1] + m[2]
 		for _, command := range makeTarget.FindAllStringSubmatch(code, -1) {
@@ -209,23 +212,25 @@ func checkReferences(t *testing.T, dir string, files map[string]string, text str
 				t.Errorf("no make target %s", command[1])
 			}
 		}
+		for _, script := range pnpmScript.FindAllStringSubmatch(code, -1) {
+			checked++
+			if !scripts[script[1]] {
+				t.Errorf("no pnpm script %s", script[1])
+			}
+		}
 		for _, name := range testName.FindAllString(code, -1) {
 			checked++
 			if !strings.Contains(source.String(), "func "+name+"(") {
 				t.Errorf("no test %s", name)
 			}
 		}
-		if m := goSymbol.FindStringSubmatch(code); m != nil && !slices.Contains(library, m[1]) {
-			checked++
-			if !symbols[code] {
-				t.Errorf("no Go name %s", code)
-			}
+		if goSymbol.MatchString(code) {
 			continue
 		}
 		if mixedCase.MatchString(code) {
 			checked++
 			if !strings.Contains(source.String(), code) {
-				t.Errorf("no Go name %s", code)
+				t.Errorf("no Go or TypeScript name %s", code)
 			}
 			continue
 		}
@@ -253,6 +258,42 @@ func checkReferences(t *testing.T, dir string, files map[string]string, text str
 	if checked < 100 {
 		t.Errorf("found only %d references: the patterns miss the guide's", checked)
 	}
+}
+
+// checkGoNames reports every qualified Go name, such as role.Repository, that
+// text mentions as code and files lack. It returns how many it checked.
+func checkGoNames(t *testing.T, files map[string]string, text string) int {
+	t.Helper()
+	symbols, library, checked := exportedNames(t, files), []string{"errors", "t"}, 0
+	for _, m := range codeSpan.FindAllStringSubmatch(text, -1) {
+		name := goSymbol.FindStringSubmatch(m[2])
+		if name == nil || slices.Contains(library, name[1]) {
+			continue
+		}
+		checked++
+		if !symbols[name[0]] {
+			t.Errorf("no Go name %s", name[0])
+		}
+	}
+	return checked
+}
+
+// webScripts lists the scripts of the web package in files, if there is one.
+func webScripts(t *testing.T, files map[string]string) map[string]bool {
+	t.Helper()
+	manifest, ok := files["web/package.json"]
+	if !ok {
+		return nil
+	}
+	var pkg struct{ Scripts map[string]string }
+	if err := json.Unmarshal([]byte(manifest), &pkg); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for name := range pkg.Scripts {
+		names[name] = true
+	}
+	return names
 }
 
 // exportedNames lists the package-level names of files as other packages
