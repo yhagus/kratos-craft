@@ -149,7 +149,10 @@ copy the sources back. `TestEmbeddedFilesAreSources` fails when dependencies,
 build output or a `.env` stay behind here. To update the pins, set exact
 versions in `package.json` (and `.nvmrc` with `engines.node`), run
 `pnpm install`, `pnpm check` and `pnpm build` there, then copy back
-`package.json` and `pnpm-lock.yaml`.
+`package.json` and `pnpm-lock.yaml`. A new pnpm version also goes into the
+setup section of `web/README.md`, which names it twice, and a new Node.js
+version into `_dev/docker-fullstack/Dockerfile.web.dev`. `TestDevelopmentModes`
+fails when either file names another version than `web/` pins.
 
 ## Transports
 
