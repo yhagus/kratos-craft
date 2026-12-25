@@ -64,17 +64,6 @@ func LatestMigration(t *testing.T) string {
 	return filepath.Base(migrations[len(migrations)-1])
 }
 
-// OpenStore returns the application's store on the configured database,
-// closed when t ends.
-func OpenStore(t *testing.T, cfg *conf.Config) *data.Store {
-	t.Helper()
-	store, err := data.NewStore(open(t, cfg))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return store
-}
-
 func open(t *testing.T, cfg *conf.Config) *sql.DB {
 	t.Helper()
 	pool, err := data.Open(cfg)
@@ -210,6 +199,30 @@ func (s *State) RefuseGrant(t *testing.T, permission string) (allow func()) {
 	}
 }
 
+// BreakProfiles makes the database fail every read of an account's profile,
+// the last step of a registration, so it fails after it recorded its mail.
+// Call repair to end the fault.
+func (s *State) BreakProfiles(t *testing.T) (repair func()) {
+	t.Helper()
+	s.exec(t, "ALTER TABLE role_permissions RENAME TO hidden_permissions")
+	return func() {
+		t.Helper()
+		s.exec(t, "ALTER TABLE hidden_permissions RENAME TO role_permissions")
+	}
+}
+
+// RefuseMail makes the database reject new outbox events, so a change that
+// records mail fails. Call allow to end the refusal.
+func (s *State) RefuseMail(t *testing.T) (allow func()) {
+	t.Helper()
+	// Events already stored are older and stay valid.
+	s.exec(t, "ALTER TABLE outbox_events ADD CONSTRAINT refused_mail CHECK (created_at < '"+time.Now().UTC().Format(time.RFC3339Nano)+"')")
+	return func() {
+		t.Helper()
+		s.exec(t, "ALTER TABLE outbox_events DROP CONSTRAINT refused_mail")
+	}
+}
+
 // BackdateSession moves the session's creation age into the past.
 func (s *State) BackdateSession(t *testing.T, id string, age time.Duration) {
 	t.Helper()
@@ -283,6 +296,21 @@ func (s *State) LatestOutboxEvent(t *testing.T) string {
 func (s *State) MakeOutboxDue(t *testing.T, id string) {
 	t.Helper()
 	s.exec(t, "UPDATE outbox_events SET available_at = now() WHERE id = $1 AND state = 'pending'", id)
+}
+
+// LoseHandoff backdates the queued event's handoff by an hour, as if the
+// queue had lost its task. The task itself stays, so the next handoff
+// duplicates it.
+func (s *State) LoseHandoff(t *testing.T, id string) {
+	t.Helper()
+	s.exec(t, "UPDATE outbox_events SET queued_at = now() - interval '1 hour' WHERE id = $1 AND state = 'queued'", id)
+}
+
+// ExpireClaim ends the claim a worker holds on the event, as if the worker
+// had stopped long ago.
+func (s *State) ExpireClaim(t *testing.T, id string) {
+	t.Helper()
+	s.exec(t, "UPDATE outbox_events SET claimed_until = now() - interval '1 second' WHERE id = $1 AND state = 'processing'", id)
 }
 
 // AuditEvent is a stored audit record with empty strings for NULL.

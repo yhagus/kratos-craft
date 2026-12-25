@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -14,22 +13,10 @@ import (
 // auditRow is one stored audit event, with absent values as empty strings.
 type auditRow = support.AuditEvent
 
-// TestAudit drives every audited event family through the running API in
+// testAudit drives every audited event family through the running API in
 // the text and JSON log formats, then checks the stored records and the log
 // lines for their outcomes and for the absence of credentials.
-func TestAudit(t *testing.T) {
-	s := setup(t)
-	t.Setenv("SEED_ADMIN_EMAIL", "admin@acme.internal")
-	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
-	if out, err := exec.CommandContext(t.Context(), "make", "db-seed").CombinedOutput(); err != nil {
-		t.Fatalf("seed: %v %s", err, out)
-	}
-	// The migration suite covers the default limits.
-	t.Setenv("AUTH_THROTTLE_REGISTER", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_LOGIN", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_MAIL", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_RESET", "1000/1m")
-
+func testAudit(t *testing.T, s *suite) {
 	for _, mode := range []string{"test", "production"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("APP_ENV", mode)
