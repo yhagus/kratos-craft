@@ -10,6 +10,7 @@ import {
 import { apiUrl, webUrl } from "./support/environment";
 import { waitForMailedLink } from "./support/mail";
 import { submitRegistrationForm } from "./support/register";
+import { expectDashboardOf, expectSignedOutForGood } from "./support/session";
 import { signIn, submitSignInForm } from "./support/signIn";
 
 const VERIFY_URL = `${apiUrl}/api/v1/auth/email/verify`;
@@ -64,14 +65,34 @@ test("registers, verifies through a newly requested link and signs in", async ({
   ]);
 });
 
-test("starts no session when registering", async ({ page, context }) => {
+test("starts no session when registering, also after a reload", async ({ page, context }) => {
   await page.goto("/register");
   await submitRegistrationForm(page, newAccount());
   await expect(page).toHaveURL("/login");
 
   expect(await context.cookies()).toEqual([]);
-  await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expectSignedOutForGood(page);
+});
+
+test("keeps the session that another tab started while registering", async ({
+  page,
+  context,
+  request,
+}) => {
+  const [account, otherAccount] = [newAccount(), await createVerifiedAccount(request)];
+  await page.goto("/register");
+  await signIn(await context.newPage(), otherAccount);
+  await expect(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
+
+  await submitRegistrationForm(page, account);
+  await expect(page.getByRole("heading", { name: "Your account is created" })).toBeFocused();
+  await expect(page.getByRole("main")).toContainText("You are still signed in to another account.");
+  await waitForMailedLink(request, account.email, "/verify-email");
+
+  await page.getByRole("link", { name: "Go to the dashboard" }).click();
+  await expectDashboardOf(page, otherAccount);
+  await page.reload();
+  await expectDashboardOf(page, otherAccount);
 });
 
 test("names the registration fields to correct and moves to the first one", async ({ page }) => {
@@ -200,19 +221,13 @@ test("keeps another account's session when verifying an address", async ({ page,
     createUnverifiedAccount(request),
     createVerifiedAccount(request),
   ]);
-  const link = new URL(await waitForMailedLink(request, account.email, "/verify-email"));
+  const link = await waitForMailedLink(request, account.email, "/verify-email");
 
-  // Follows the link inside the running application, because loading it anew would drop the session.
   await signIn(page, otherAccount);
-  await page.evaluate((path) => {
-    history.pushState({}, "", path);
-    dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-  }, link.pathname + link.search);
+  await page.goto(link);
   await page.getByRole("button", { name: "Verify email address" }).click();
 
   await expect(page.getByRole("heading", { name: "Your email address is verified" })).toBeFocused();
   await page.getByRole("link", { name: "Go to the dashboard" }).click();
-  await expect(page.getByRole("region", { name: "Your profile" })).toContainText(
-    otherAccount.email,
-  );
+  await expectDashboardOf(page, otherAccount);
 });
