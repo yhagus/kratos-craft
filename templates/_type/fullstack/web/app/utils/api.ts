@@ -27,6 +27,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether the API refused a request for the reason that `errorCode` names. */
+export function isRefusal(error: unknown, errorCode: ApiErrorCode): error is ApiError {
+  return error instanceof ApiError && error.errorCode === errorCode;
+}
+
 function isErrorResponse(body: unknown): body is ErrorResponse {
   return typeof body === "object" && body !== null && "errorCode" in body && "message" in body;
 }

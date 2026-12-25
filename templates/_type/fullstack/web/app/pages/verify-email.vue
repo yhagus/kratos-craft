@@ -27,9 +27,7 @@ const { isSubmitting, error, submit } = useFormSubmission(async () => {
   await navigateTo("/login", { replace: true });
 });
 
-const isLinkRefused = computed(
-  () => error.value instanceof ApiError && error.value.errorCode === "AUTH_INVALID_TOKEN",
-);
+const isLinkRefused = computed(() => isRefusal(error.value, "AUTH_INVALID_TOKEN"));
 const linkProblem = computed(() => {
   if (!token) {
     return {
