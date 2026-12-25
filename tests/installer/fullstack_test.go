@@ -466,10 +466,10 @@ func unavailable(t *testing.T, format string, args ...any) {
 func requireWebTools(t *testing.T) {
 	t.Helper()
 	node, pnpm := webTools(t)
-	for tool, want := range map[string]string{"node": "v" + node, "pnpm": pnpm} {
-		out, err := exec.Command(tool, "--version").Output()
-		if got := strings.TrimSpace(string(out)); err != nil || got != want {
-			unavailable(t, "needs %s %s on PATH to check the web package, found %q (%v)", tool, want, got, err)
+	for _, tool := range []struct{ name, version string }{{"node", "v" + node}, {"pnpm", pnpm}} {
+		out, err := exec.Command(tool.name, "--version").Output()
+		if got := strings.TrimSpace(string(out)); err != nil || got != tool.version {
+			unavailable(t, "needs %s %s on PATH to check the web package, found %q (%v)", tool.name, tool.version, got, err)
 		}
 	}
 }
