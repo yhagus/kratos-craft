@@ -51,9 +51,9 @@ are listed in [CHANGELOG.md](CHANGELOG.md).
 `make test` runs the installer scenarios and all renders; see
 [docs/implementation.md](docs/implementation.md) for the release matrix.
 To release, run `scripts/check-node.sh`, add the `## [X.Y.Z]` section to
-CHANGELOG.md and push tag `vX.Y.Z`; `.github/workflows/release.yml` publishes the archives once the
-release gate passes. `scripts/release.sh X.Y.Z dist` builds the same
-archives locally.
+CHANGELOG.md and push tag `vX.Y.Z`; `.github/workflows/release.yml`
+publishes the archives once the release gate passes.
+`scripts/release.sh X.Y.Z dist` builds the same archives locally.
 
 ## License
 
