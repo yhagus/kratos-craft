@@ -22,6 +22,27 @@ func projectFile(t *testing.T, dir, name string) string {
 	return string(b)
 }
 
+// credentials returns the settings of a .env file that must be secret and
+// unique to one installation.
+func credentials(t *testing.T, env string) map[string]string {
+	t.Helper()
+	secrets := map[string]string{}
+	for line := range strings.SplitSeq(env, "\n") {
+		name, value, _ := strings.Cut(line, "=")
+		switch name {
+		case "JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD":
+			if raw, err := hex.DecodeString(value); err != nil || len(raw) != 32 {
+				t.Fatalf("expected a 256-bit credential for %s", name)
+			}
+			secrets[name] = value
+		}
+	}
+	if len(secrets) != 4 {
+		t.Fatalf("found %d credentials, want 4", len(secrets))
+	}
+	return secrets
+}
+
 func TestLocalCredentials(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	seen := map[string]bool{}

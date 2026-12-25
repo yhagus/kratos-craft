@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -83,67 +84,130 @@ func Locate(dir, module string, answered func(string) bool) (options.Project, er
 	return options.NewProject(dir, module)
 }
 
+// path is a way through the wizard. A question lists the paths that ask it.
+type path int
+
+const (
+	recommended path = 1 << iota
+	customize
+)
+
+// question asks for one setting on the given paths.
+type question struct {
+	paths path
+	// ask is nil when a flag or preset leaves nothing to choose.
+	ask func() error
+}
+
+// asker builds the questions that answered leaves open and asks them with run.
+type asker struct {
+	run      func(huh.Field) error
+	answered func(string) bool
+}
+
+// questions lists what the wizard can ask about s, in order.
+func (a asker) questions(s *options.Settings) []question {
+	var db, orm string
+	pairingTitle := "Database"
+	if a.answered("orm") {
+		orm = s.ORM
+	}
+	if a.answered("db") {
+		db, pairingTitle = s.DB, "Database access option"
+	}
+	return []question{
+		{customize, a.selection("transport", "Transport", options.TransportChoices(), &s.Transport)},
+		{recommended, a.pairing("Database", options.DatabaseChoices(db, orm), s)},
+		{customize, a.pairing(pairingTitle, options.CompatiblePairings(db, orm), s)},
+		{customize, a.selection("pattern", "Pattern", options.PatternChoices(), &s.Pattern)},
+		{customize, a.selection("layout", "Layout", options.LayoutChoices(), &s.Layout)},
+		{customize, a.selection("dev-env", "Development environment", options.DevEnvChoices(), &s.DevEnv)},
+		{customize, a.selection("ci", "CI provider", options.CIChoices(), &s.CI)},
+		{customize, a.optOut("no-email-verification", "Require email verification?", &s.NoEmailVerification)},
+		{customize, a.optOut("no-csrf", "Enable CSRF checks?", &s.NoCSRF)},
+		{customize, a.optOut("no-install", "Install dependencies?", &s.NoInstall)},
+		{customize, a.optOut("no-git", "Initialize Git?", &s.NoGit)},
+	}
+}
+
+// selection asks for one of choices, or is nil when flag is answered.
+func (a asker) selection(flag, title string, choices []options.Choice[string], value *string) func() error {
+	if a.answered(flag) {
+		return nil
+	}
+	return func() error { return choose(a.run, title, choices, value) }
+}
+
+// pairing asks for the database and access option of s, or is nil when the
+// answers leave a single choice, which s already holds.
+func (a asker) pairing(title string, choices []options.Choice[options.Pairing], s *options.Settings) func() error {
+	if len(choices) < 2 {
+		return nil
+	}
+	return func() error {
+		pairing := options.Pairing{DB: s.DB, ORM: s.ORM}
+		if err := choose(a.run, title, choices, &pairing); err != nil {
+			return err
+		}
+		s.DB, s.ORM = pairing.DB, pairing.ORM
+		return nil
+	}
+}
+
+// optOut asks whether to keep what a --no-* flag turns off, or is nil when
+// flag is answered.
+func (a asker) optOut(flag, title string, skip *bool) func() error {
+	if a.answered(flag) {
+		return nil
+	}
+	return func() error {
+		enabled := !*skip
+		if err := a.run(huh.NewConfirm().Title(title).Value(&enabled)); err != nil {
+			return err
+		}
+		*skip = !enabled
+		return nil
+	}
+}
+
+// settings asks which path to take, unless only one has anything to ask, and
+// then the open questions on it, starting from s.
+func (a asker) settings(s options.Settings) (options.Settings, error) {
+	questions := a.questions(&s)
+	chosen := recommended
+	if slices.ContainsFunc(questions, func(q question) bool { return q.ask != nil && q.paths&recommended == 0 }) {
+		if err := choose(a.run, "How do you want to set up the project?", []options.Choice[path]{
+			{Value: recommended, Label: "Recommended settings"},
+			{Value: customize, Label: "Customize everything"},
+		}, &chosen); err != nil {
+			return options.Settings{}, err
+		}
+	}
+	for _, q := range questions {
+		if q.ask == nil || q.paths&chosen == 0 {
+			continue
+		}
+		if err := q.ask(); err != nil {
+			return options.Settings{}, err
+		}
+	}
+	return s, nil
+}
+
 // Review asks for the settings that the flags left open, starting from s,
 // shows the files p would get, and returns p with its settings once the user
-// confirms creation.
+// confirms creation. s must hold a supported pairing for any answered
+// database or access option.
 func Review(p options.Project, s options.Settings, answered func(string) bool) (options.Project, error) {
 	run, closeTTY, err := prompter()
 	if err != nil {
 		return options.Project{}, err
 	}
 	defer closeTTY()
-	if !answered("transport") {
-		if err := choose(run, "Transport", options.TransportChoices(), &s.Transport); err != nil {
-			return options.Project{}, err
-		}
+	if p.Settings, err = (asker{run, answered}).settings(s); err != nil {
+		return options.Project{}, err
 	}
-	if !answered("db") && !answered("orm") {
-		pairing := options.Pairing{DB: s.DB, ORM: s.ORM}
-		if err := choose(run, "Database", options.PairingChoices(), &pairing); err != nil {
-			return options.Project{}, err
-		}
-		s.DB, s.ORM = pairing.DB, pairing.ORM
-	}
-	if !answered("pattern") {
-		if err := choose(run, "Pattern", options.PatternChoices(), &s.Pattern); err != nil {
-			return options.Project{}, err
-		}
-	}
-	if !answered("layout") {
-		if err := choose(run, "Layout", options.LayoutChoices(), &s.Layout); err != nil {
-			return options.Project{}, err
-		}
-	}
-	if !answered("dev-env") {
-		if err := choose(run, "Development environment", options.DevEnvChoices(), &s.DevEnv); err != nil {
-			return options.Project{}, err
-		}
-	}
-	if !answered("ci") {
-		if err := choose(run, "CI provider", options.CIChoices(), &s.CI); err != nil {
-			return options.Project{}, err
-		}
-	}
-	for _, q := range []struct {
-		flag, title string
-		skip        *bool
-	}{
-		{"no-email-verification", "Require email verification?", &s.NoEmailVerification},
-		{"no-csrf", "Enable CSRF checks?", &s.NoCSRF},
-		{"no-install", "Install dependencies?", &s.NoInstall},
-		{"no-git", "Initialize Git?", &s.NoGit},
-	} {
-		if answered(q.flag) {
-			continue
-		}
-		enabled := !*q.skip
-		if err := run(huh.NewConfirm().Title(q.title).Value(&enabled)); err != nil {
-			return options.Project{}, err
-		}
-		*q.skip = !enabled
-	}
-	p.Settings = s
-	fmt.Printf("Review %s (module %s) in %s\n%s\n", p.Name, p.Module, p.Directory, s.Summary())
+	fmt.Printf("Review %s (module %s) in %s\n%s\n", p.Name, p.Module, p.Directory, p.Summary())
 	files, err := generate.Render(p)
 	if err != nil {
 		return options.Project{}, err

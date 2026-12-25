@@ -172,8 +172,9 @@ in `internal/data`, `cmd/migrate`, Goose migrations, Compose service and
 settings. `_orm/<orm>` owns the stores and keeps their SQL portable across
 databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
 such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
-`options.Pairings` (with a wizard label) once its suite passes. A database
-with a single access option gets it when `--db` is selected alone.
+`options.PairingChoices` (with a wizard label) once its suite passes, and a
+new database in `options.DatabaseChoices`. The first pairing listed for a
+database is its default access option when `--db` is selected alone.
 
 MongoDB pairs only with `mongo-driver`. `_db/mongodb` supplies `Open`,
 which returns a `*data.Database` with `PingContext` and `Close` like
