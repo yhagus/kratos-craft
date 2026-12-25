@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { appName } = useRuntimeConfig().public;
+const { isSignedIn } = useNuxtApp().$session;
 </script>
 
 <template>
@@ -12,8 +13,14 @@ const { appName } = useRuntimeConfig().public;
     </a>
 
     <header class="border-b">
-      <div class="mx-auto flex h-14 w-full max-w-3xl items-center px-5 sm:px-8">
+      <div class="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-5 sm:px-8">
         <NuxtLink to="/" class="rounded-sm font-semibold">{{ appName }}</NuxtLink>
+        <nav aria-label="Account" class="text-sm font-medium">
+          <NuxtLink v-if="isSignedIn" to="/dashboard" class="rounded-sm hover:underline">
+            Dashboard
+          </NuxtLink>
+          <NuxtLink v-else to="/login" class="rounded-sm hover:underline">Sign in</NuxtLink>
+        </nav>
       </div>
     </header>
 
