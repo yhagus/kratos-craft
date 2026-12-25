@@ -128,6 +128,17 @@ add a service, add a field to `server.Services`, construct it in
 `cmd/server/main.go`, register it in `NewHTTPServer` and `NewGRPCServer`, and
 gate gRPC-only test steps on `rpcEnabled`.
 
+## API description
+
+`make proto` writes `_base/internal/server/openapi.swagger.json` (OpenAPI 2) in
+two steps: protoc-gen-openapiv2 reads the Protobuf files and
+`_base/configs/openapi.yaml`, then `_base/scripts/openapi.yq` applies the rules
+of `internal/server` that the generator cannot express. Change those inputs,
+run `make generate` in a generated project and copy the file back. A change to
+`encodeResponse`, `decodeBody` or the error envelope needs the matching change
+in `openapi.yq`; a new operation, field or error code needs its entry in the
+inputs and in `_base/tests/migration/contract_test.go`.
+
 ## Pipelines and developer commands
 
 `_base/Makefile.tmpl` pins goimports, golangci-lint and govulncheck and

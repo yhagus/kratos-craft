@@ -1,0 +1,56 @@
+# Describes what internal/server does to bodies outside Protobuf, which the
+# generator cannot express. `make proto` applies it to the generated description.
+
+# Errors use the envelope of internal/server/errors.go.
+.definitions.ErrorResponse = {
+  "type": "object",
+  "properties": {
+    "statusCode": {"type": "integer", "format": "int32"},
+    "errorCode": {
+      "type": "string",
+      "enum": [
+        "VALIDATION_FAILED", "BAD_REQUEST",
+        "AUTH_UNAUTHENTICATED", "AUTH_INVALID_CREDENTIALS", "AUTH_INVALID_REFRESH_TOKEN",
+        "AUTH_INVALID_TOKEN", "AUTH_INVALID_CURRENT_PASSWORD", "AUTH_EMAIL_NOT_VERIFIED", "AUTH_FORBIDDEN",
+        "NOT_FOUND", "USER_EMAIL_TAKEN", "USER_CANNOT_DELETE_SELF", "ROLE_NAME_TAKEN", "ROLE_PROTECTED",
+        "CONFLICT", "RATE_LIMITED", "INTERNAL_ERROR", "SERVICE_UNAVAILABLE"
+      ]
+    },
+    "message": {"type": "string"},
+    "details": {
+      "type": "array",
+      "description": "One entry per failing field. Present only for VALIDATION_FAILED.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {"type": "string", "description": "Dotted path of the property."},
+          "errors": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["field", "errors"]
+      }
+    }
+  },
+  "required": ["statusCode", "errorCode", "message"]
+}
+
+# A message holding only a repeated `items` or `values` is a bare JSON array.
+| with(.definitions[] | select((.properties | keys | join(",")) == "items" or (.properties | keys | join(",")) == "values");
+    . = (.properties | to_entries | .[0].value))
+
+# An operation with its own success status never replies 200.
+| del(.paths[][].responses | select(has("201") or has("202") or has("204")) | .["200"])
+
+# Without a schema, a response has no body.
+| del(.paths[][].responses[].schema | select(length == 0))
+
+# An absent body counts as {}: a message without fields needs no body, and one
+# without required fields leaves it optional.
+| .definitions as $definitions
+| del(.paths[][].parameters[] | select(.schema | has("$ref"))
+    | select($definitions[.schema.$ref | sub("^#/definitions/", "")] | has("properties") | not))
+| with(.paths[][].parameters[] | select(.schema | has("$ref"));
+    .required = ($definitions[.schema.$ref | sub("^#/definitions/", "")] | has("required")))
+| del(.paths[][].parameters | select(length == 0))
+
+# Nothing refers to the empty messages any more.
+| del(.definitions[] | select((has("properties") or has("items")) | not))
