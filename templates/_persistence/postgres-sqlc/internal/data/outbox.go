@@ -8,15 +8,9 @@ import (
 	"example.com/starter/internal/data/sqlcdb"
 )
 
-// WithOutboxTransaction runs fn in a transaction whose recorded events commit
-// or roll back with it. Producers that also change business rows embed
-// outboxWriter in their own transactional writer instead.
-func (s *Store) WithOutboxTransaction(ctx context.Context, fn func(biz.OutboxWriter) error) error {
-	return s.inTx(ctx, func(q *sqlcdb.Queries) error {
-		return fn(outboxWriter{q})
-	})
-}
-
+// outboxWriter implements biz.OutboxWriter inside a transaction. Producers
+// embed it in their own transactional writer, so events commit or roll back
+// with the business change.
 type outboxWriter struct{ q *sqlcdb.Queries }
 
 func (w outboxWriter) InsertOutboxEvent(ctx context.Context, r biz.OutboxRecord) error {

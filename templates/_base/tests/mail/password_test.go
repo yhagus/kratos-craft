@@ -4,29 +4,15 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"example.com/starter/internal/biz"
 )
 
-// TestPasswordRecovery resets passwords through mailed links and changes them
+// testPasswordRecovery resets passwords through mailed links and changes them
 // while signed in, checking which sessions survive each.
-func TestPasswordRecovery(t *testing.T) {
-	s := setup(t)
-	t.Setenv("SEED_ADMIN_EMAIL", "admin@example.test")
-	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
-	if out, err := exec.CommandContext(t.Context(), "make", "db-seed").CombinedOutput(); err != nil {
-		t.Fatalf("seed: %v %s", err, out)
-	}
-	// The migration suite covers the default limits.
-	t.Setenv("AUTH_THROTTLE_REGISTER", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_LOGIN", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_MAIL", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_RESET", "1000/1m")
+func testPasswordRecovery(t *testing.T, s *suite) {
 	api := start(t, s.binary, "api")
 	worker := start(t, s.binary, "worker")
 	api.waitHealthy(t)
@@ -47,12 +33,12 @@ func TestPasswordRecovery(t *testing.T) {
 	}
 
 	t.Run("reset signs out every device", func(t *testing.T) {
-		const addr = "grace@example.test"
+		const addr = "hedy@example.test"
 		first, second := verified(t, addr, "first-password")
-		call(t, "POST", auth+"/password/forgot", `{"email":" Grace@Example.Test "}`, 202, "", nil)
+		call(t, "POST", auth+"/password/forgot", `{"email":" Hedy@Example.Test "}`, 202, "", nil)
 		token := s.resetToken(t, addr, 1)
 		secrets = append(secrets, token)
-		if until := time.Until(s.pendingExpiry(t, addr, biz.PurposePasswordReset)); until < 59*time.Minute || until > 61*time.Minute {
+		if until := time.Until(s.state.TokenExpiry(t, addr, "password_reset")); until < 59*time.Minute || until > 61*time.Minute {
 			t.Errorf("reset link expires in %v, want 1h", until)
 		}
 
@@ -67,8 +53,8 @@ func TestPasswordRecovery(t *testing.T) {
 	})
 
 	t.Run("reset proves mailbox ownership", func(t *testing.T) {
-		const addr = "lin@example.test"
-		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Lin"}`, 201, "", nil)
+		const addr = "radia@example.test"
+		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Radia"}`, 201, "", nil)
 		call(t, "POST", auth+"/login", `{"email":"`+addr+`","password":"first-password"}`, 403, "AUTH_EMAIL_NOT_VERIFIED", nil)
 		call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
 		token := s.resetToken(t, addr, 1)
@@ -83,11 +69,11 @@ func TestPasswordRecovery(t *testing.T) {
 	})
 
 	t.Run("expired link", func(t *testing.T) {
-		const addr = "late@example.test"
-		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Late"}`, 201, "", nil)
+		const addr = "overdue@example.test"
+		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"Overdue"}`, 201, "", nil)
 		call(t, "POST", auth+"/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
 		token := s.resetToken(t, addr, 1)
-		s.state.ExpireTokens(t, biz.PurposePasswordReset)
+		s.state.ExpireTokens(t, "password_reset")
 		call(t, "POST", auth+"/password/reset", `{"token":"`+token+`","password":"second-password"}`, 400, "AUTH_INVALID_TOKEN", nil)
 	})
 
@@ -187,10 +173,10 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Setenv("PASSWORD_RESET_TTL", "2h")
 		custom := start(t, s.binary, "api")
 		custom.waitHealthy(t)
-		const addr = "ttl@example.test"
+		const addr = "reset-ttl@example.test"
 		call(t, "POST", auth+"/register", `{"email":"`+addr+`","password":"first-password","name":"TTL"}`, 201, "", nil)
 		call(t, "POST", "http://"+custom.addr+"/api/v1/auth/password/forgot", `{"email":"`+addr+`"}`, 202, "", nil)
-		if until := time.Until(s.pendingExpiry(t, addr, biz.PurposePasswordReset)); until < 119*time.Minute || until > 121*time.Minute {
+		if until := time.Until(s.state.TokenExpiry(t, addr, "password_reset")); until < 119*time.Minute || until > 121*time.Minute {
 			t.Errorf("reset link expires in %v, want 2h", until)
 		}
 		custom.shutdown(t)
