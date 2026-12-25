@@ -323,9 +323,9 @@ func forgotPassword(t *testing.T, base, email string) {
 	}
 }
 
-// signIn logs in as the administrator seeded from the project's .env and
-// reads the profile with the issued access token.
-func signIn(t *testing.T, dir, base string) {
+// login signs in as the administrator seeded from the project's .env and
+// returns the issued access token.
+func login(t *testing.T, dir, base string) string {
 	t.Helper()
 	env := projectEnv(t, dir)
 	credentials, err := json.Marshal(map[string]string{"email": env["SEED_ADMIN_EMAIL"], "password": env["SEED_ADMIN_PASSWORD"]})
@@ -342,18 +342,27 @@ func signIn(t *testing.T, dir, base string) {
 	if err := json.NewDecoder(res.Body).Decode(&login); err != nil || res.StatusCode != http.StatusOK || login.AccessToken == "" {
 		t.Fatalf("login: %d %v", res.StatusCode, err)
 	}
+	return login.AccessToken
+}
+
+// signIn logs in as the seeded administrator and reads the profile with the
+// issued access token.
+func signIn(t *testing.T, dir, base string) {
+	t.Helper()
+	token := login(t, dir, base)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/api/v1/auth/me", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+login.AccessToken)
+	req.Header.Set("Authorization", "Bearer "+token)
+	client := http.Client{Timeout: 10 * time.Second}
 	me, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer me.Body.Close()
 	var profile struct{ Email string }
-	if err := json.NewDecoder(me.Body).Decode(&profile); err != nil || me.StatusCode != http.StatusOK || profile.Email != env["SEED_ADMIN_EMAIL"] {
+	if err := json.NewDecoder(me.Body).Decode(&profile); err != nil || me.StatusCode != http.StatusOK || profile.Email != projectEnv(t, dir)["SEED_ADMIN_EMAIL"] {
 		t.Fatalf("profile: %d %+v %v", me.StatusCode, profile, err)
 	}
 }

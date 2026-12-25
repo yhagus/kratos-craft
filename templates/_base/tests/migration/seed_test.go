@@ -15,6 +15,9 @@ import (
 
 const adminGrants = "roles:create,roles:delete,roles:read,roles:update,sessions:read,sessions:revoke,users:create,users:delete,users:read,users:update"
 
+// adminPassword is the password the suite seeds the administrator with.
+const adminPassword = "test-admin-secret"
+
 func testSeed(t *testing.T, run func(string) string) {
 	t.Helper()
 	cfg, err := conf.Load()
@@ -30,7 +33,7 @@ func testSeed(t *testing.T, run func(string) string) {
 	type identity struct{ admin, user, member, digest string }
 	seed := func() identity {
 		t.Helper()
-		if strings.Contains(run("db-seed"), cfg.SeedAdminPassword) {
+		if strings.Contains(run("db-seed"), adminPassword) {
 			t.Fatal("seed logged password")
 		}
 		admin, okAdmin := state.Role(t, "admin")
@@ -51,8 +54,8 @@ func testSeed(t *testing.T, run func(string) string) {
 		return got
 	}
 	first := seed()
-	match, err := argon2id.ComparePasswordAndHash(cfg.SeedAdminPassword, first.digest)
-	if err != nil || !match || !strings.HasPrefix(first.digest, "$argon2id$") || strings.Contains(first.digest, cfg.SeedAdminPassword) {
+	match, err := argon2id.ComparePasswordAndHash(adminPassword, first.digest)
+	if err != nil || !match || !strings.HasPrefix(first.digest, "$argon2id$") || strings.Contains(first.digest, adminPassword) {
 		t.Fatal("invalid password digest")
 	}
 	if member, _ := state.Role(t, "user"); len(member.Permissions) != 0 {
