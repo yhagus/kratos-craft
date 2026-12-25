@@ -118,8 +118,7 @@ func TestDeveloperCommands(t *testing.T) {
 }
 
 // make playground renders a Git-ignored project with the selected
-// persistence and layout, whose
-// feature suite runs with one command.
+// persistence, layout and unit tests, whose suites run with one command.
 func TestPlayground(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the generated feature suite")
@@ -134,14 +133,14 @@ func TestPlayground(t *testing.T) {
 		t.Errorf(".playground is not ignored: %v", err)
 	}
 	playground := t.TempDir()
-	cmd := exec.Command("make", "playground", "PLAYGROUND="+playground, "NAME=shop", "DB=mysql", "ORM=sqlc", "LAYOUT=feature", "CI=gitlab")
+	cmd := exec.Command("make", "playground", "PLAYGROUND="+playground, "NAME=shop", "DB=mysql", "ORM=sqlc", "LAYOUT=feature", "CI=gitlab", "UNIT_TESTS=true")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "TRANSPORT=grpc") // only command-line answers apply
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("make playground: %v %s", err, out)
 	}
-	for _, want := range []string{"transport=both db=mysql orm=sqlc", "layout=feature", "ci=gitlab"} {
+	for _, want := range []string{"transport=both db=mysql orm=sqlc", "layout=feature", "ci=gitlab", "unit tests=true"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("summary lacks %q: %s", want, out)
 		}

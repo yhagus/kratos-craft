@@ -267,6 +267,9 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 	}
 
 	checkStructure(t, dir, c)
+	if stray := strayTests(t, dir); len(stray) > 0 {
+		t.Errorf("tests outside tests/ without --unit-tests: %q", stray)
+	}
 	if testing.Short() {
 		// Full runs vet each generated application in TestApplicationMatrix.
 		vet := exec.Command("go", "vet", "-mod=readonly", "./...")

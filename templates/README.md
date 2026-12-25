@@ -172,7 +172,7 @@ supplementary unit tests, each named after the file it tests and in the same
 package, `internal/biz/role_test.go` for `role.go`. They must pass with every
 pattern, layout and database, so test only shared `_base` code, and take
 expected values from the rule rather than the code. No other layer may add a
-`_test.go` outside `tests/`: `TestUnitTestsOption` rejects it.
+`_test.go` outside `tests/`: `TestRenderMatrix` rejects it.
 
 `_base/Makefile.tmpl` lists the enabled suites in `SUITES`; `make test` runs
 `test-<suite>` for each. `_base/scripts/test-packages.sh` selects a suite's Go
