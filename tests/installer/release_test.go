@@ -406,3 +406,52 @@ func TestReleaseNotes(t *testing.T) {
 		}
 	}
 }
+
+// Before a release, the pinned Node.js must be the latest patch of the
+// newest LTS line, whatever newer Current or older LTS versions exist.
+func TestReleaseChecksNode(t *testing.T) {
+	const header = "version\tdate\tfiles\tnpm\tv8\tuv\tzlib\topenssl\tmodules\tlts\tsecurity\n"
+	row := func(version, lts string) string {
+		return version + "\t2027-01-05\tsrc\t1\t1\t1\t1\t1\t1\t" + lts + "\tfalse\n"
+	}
+	web := t.TempDir()
+	pin := func(nvmrc, engine string) {
+		t.Helper()
+		for name, body := range map[string]string{
+			".nvmrc":       nvmrc + "\n",
+			"package.json": `{"engines": {` + "\n    \"node\": \"" + engine + "\",\n    \"pnpm\": \"12.30.1\"\n}}\n",
+		} {
+			if err := os.WriteFile(filepath.Join(web, name), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check := func(index string) (string, error) {
+		t.Helper()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, index) }))
+		defer server.Close()
+		cmd := exec.Command("sh", filepath.Join(repoRoot(t), "scripts", "check-node.sh"), web)
+		cmd.Env = append(os.Environ(), "NODE_INDEX="+server.URL)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	// The index is ordered by date, so an older line can come first.
+	index := header + row("v24.99.0", "Krypton") + row("v27.4.0", "-") + row("v26.9.1", "Iron") + row("v26.10.2", "Iron")
+	pin("26.10.2", "26.10.2")
+	if out, err := check(index); err != nil {
+		t.Errorf("rejected the latest LTS patch: %v %s", err, out)
+	}
+	pin("26.9.1", "26.9.1")
+	if out, err := check(index); err == nil || !strings.Contains(out, "26.10.2") || !strings.Contains(out, "26.9.1") {
+		t.Errorf("an outdated patch must fail and name both versions: %v %s", err, out)
+	}
+	pin("26.10.2", "26.9.1")
+	if out, err := check(index); err == nil || !strings.Contains(out, "package.json") {
+		t.Errorf("pins that disagree must fail: %v %s", err, out)
+	}
+	pin("26.10.2", "26.10.2")
+	if out, err := check("<html>maintenance</html>\n"); err == nil {
+		t.Errorf("an unreadable index passed: %s", out)
+	}
+}
