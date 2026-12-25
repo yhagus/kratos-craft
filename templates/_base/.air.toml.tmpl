@@ -8,7 +8,7 @@ cmd = "go build -o ./tmp/server ./cmd/server"
 entrypoint = ["./tmp/server"]
 include_ext = ["go", "yaml", "html", "txt"]
 include_file = [".env"]
-exclude_dir = ["tmp", "tests", "third_party", "migrations"]
+exclude_dir = ["tmp", "tests", "third_party", "migrations"{{range .Isolated}}, "{{.}}"{{end}}]
 exclude_regex = ["_test\\.go$"]
 # Interrupt first so the server drains requests and workers before exiting.
 send_interrupt = true

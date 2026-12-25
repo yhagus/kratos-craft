@@ -15,6 +15,7 @@ Resolve explicit flags first, then a secret-free YAML preset supplied with `--co
 A preset is one YAML mapping. Use creation flag names without the leading dashes. Use true or false for switches. Omit secrets, the destination and run controls such as `yes`, `force` and `dry-run`. For example, save the following as `team.yaml` and run `kratos-craft billing-api --config team.yaml --yes`. Pass `--no-git=false` to override the preset and enable Git setup.
 
 ```yaml
+type: api
 transport: both
 db: postgres
 orm: gorm
@@ -29,14 +30,16 @@ no-install: true
 no-git: true
 ```
 
+`--type api` (the default, API only) creates the Go API. `--type fullstack` adds a separate Nuxt application in `web/` with its own pinned dependencies and lockfile. The API is the same for both types. Creating, building and checking it never needs Node.js or pnpm, and its tools and production image leave `web/` out.
+
 Without `--ci` or a preset value, infer the pipeline from the target directory's `origin` remote: GitLab CI/CD when its host mentions gitlab, otherwise GitHub Actions. `--ci none` generates no pipeline.
 
 Keep the directory, application name and Go module path distinct. Derive the application name from the directory. Suggest an editable module path from an available Git remote or use the directory name as a fallback.
 
 The wizard asks for the target and module, then offers two paths. It skips that choice when only questions common to both are open.
 
-- **Recommended settings** asks for the database and uses defaults for everything else.
-- **Customize everything** asks for the transport, database with its access option, pattern, layout, development environment, CI provider, unit tests, email verification, CSRF, dependency installation and Git initialization.
+- **Recommended settings** asks for the project type and database and uses defaults for everything else.
+- **Customize everything** asks for the project type, transport, database with its access option, pattern, layout, development environment, CI provider, unit tests, email verification, CSRF, dependency installation and Git initialization.
 
 `--unit-tests` adds unit test examples beside the business rules they exercise and a `make test-unit` command. Every project has the feature tests, with or without it.
 
@@ -46,10 +49,11 @@ Both paths show the resolved choices and the generation plan for confirmation be
 
 ## Execution
 
-- Resolve base, transport, database, persistence, pattern, layout, CI, development and unit test layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
+- Resolve base, project type, transport, database, persistence, pattern, layout, CI, development and unit test layers into a [generation plan](adr/0015-compose-projects-from-embedded-layers.md).
 - Print the plan and exit without writing on `--dry-run`. Support `--help` and `--version` independently of generation.
 - Allow non-empty targets with `--force`. This flag alone does not authorize overwrites. Follow the [staging and merge policy](adr/0016-stage-generation-before-updating-the-target.md).
 - Install dependencies and initialize Git by default, subject to `--no-install` and `--no-git`. Rendering itself requires no network access.
+- Install Go dependencies only. For Fullstack, print the pnpm commands to run in `web/`; its source and lockfile are complete either way.
 
 ## Distribution
 

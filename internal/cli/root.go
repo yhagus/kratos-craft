@@ -104,11 +104,18 @@ func NewCommand() *cobra.Command {
 			for _, step := range quickStart(opts.Settings) {
 				fmt.Fprintln(cmd.OutOrStdout(), "  "+step)
 			}
+			if opts.Fullstack() {
+				fmt.Fprintln(cmd.OutOrStdout(), "From web/, with the Node.js and pnpm versions web/README.md names:")
+				for _, step := range []string{"pnpm install --frozen-lockfile", "pnpm dev"} {
+					fmt.Fprintln(cmd.OutOrStdout(), "  "+step)
+				}
+			}
 			fmt.Fprintln(cmd.OutOrStdout(), "See README.md for setup and health checks.")
 			return nil
 		},
 	}
 	answers.StringVar(&modulePath, "module", "", "Go module path (defaults to directory name)")
+	answers.StringVar(&settings.Type, "type", settings.Type, "Project type: api or fullstack, which adds a web application in web/")
 	answers.StringVar(&settings.Transport, "transport", settings.Transport, "Transport")
 	answers.StringVar(&settings.DB, "db", settings.DB, "Database")
 	answers.StringVar(&settings.ORM, "orm", settings.ORM, "Database access option")

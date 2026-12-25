@@ -1,6 +1,8 @@
 # Generated project conventions
 
-These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned web application, testing options and Project Guide.
+These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages, testing options and Project Guide.
+
+Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Make targets, Protobuf module, Air and image.
 
 ## Runtime
 

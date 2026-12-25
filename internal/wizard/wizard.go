@@ -116,6 +116,7 @@ func (a asker) questions(s *options.Settings) []question {
 		db, pairingTitle = s.DB, "Database access option"
 	}
 	return []question{
+		{recommended | customize, a.selection("type", "What would you like to build?", options.TypeChoices(), &s.Type)},
 		{customize, a.selection("transport", "Transport", options.TransportChoices(), &s.Transport)},
 		{recommended, a.pairing("Database", options.DatabaseChoices(db, orm), s)},
 		{customize, a.pairing(pairingTitle, options.CompatiblePairings(db, orm), s)},

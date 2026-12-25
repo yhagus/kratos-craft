@@ -13,13 +13,21 @@ import (
 	"github.com/yhagus/kratos-craft/tests/support"
 )
 
+// Without network access or any program on PATH, the preview lists exactly the
+// files a run writes, and two runs write the same files apart from secrets.
 func TestOfflineGenerationPlan(t *testing.T) {
 	installer := support.BuildInstaller(t)
+	for _, projectType := range projectTypes {
+		t.Run(projectType, func(t *testing.T) { checkOfflinePlan(t, installer, projectType) })
+	}
+}
+
+func checkOfflinePlan(t *testing.T, installer, projectType string) {
 	root := t.TempDir()
 	target := filepath.Join(root, "store")
 	run := func(dir string, args ...string) string {
 		t.Helper()
-		cmd := exec.Command(installer, append([]string{dir, "--module", "example.org/store/v2"}, args...)...)
+		cmd := exec.Command(installer, append([]string{dir, "--module", "example.org/store/v2", "--type", projectType}, args...)...)
 		cmd.Env = append(os.Environ(), "PATH=", "GOPROXY=off")
 		out, err := cmd.CombinedOutput()
 		if err != nil {

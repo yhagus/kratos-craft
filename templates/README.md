@@ -6,9 +6,9 @@ project's tidy go.mod back to `_base/go.mod.tmpl` with that module name and
 keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
-Selected directories under `_transport`, `_db`, `_orm`, `_persistence`, `_pattern`,
-`_layout`, `_dev` and `_ci` add files relative to their root, and so does
-`_unit` with `--unit-tests`. For example,
+Selected directories under `_type`, `_transport`, `_db`, `_orm`, `_persistence`,
+`_pattern`, `_layout`, `_dev` and `_ci` add files relative to their root, and
+so does `_unit` with `--unit-tests`. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
 layers. Keep incomplete options disabled in options.Settings.Validate.
@@ -79,6 +79,15 @@ Compose service, keyed like `environment`, for example
 `container: {DB_ADDR: "postgres:5432"}`. Each layer that adds a Compose
 service adds its address there.
 
+`isolated` lists top-level directories that hold a package of their own in
+another language, as `_type/fullstack` does with `isolated: [web]`. Their
+files are copied byte for byte: no templates, no `.tmpl` suffix, no
+relocation. The directory also becomes an `ignore` line in go.mod, and
+templates read `.Isolated` to keep other backend tools out of it (the
+Makefile's `GO_FILES`, `buf.yaml`, `.air.toml` and `.dockerignore`). A new
+tool that walks the project needs the same exclusion, since an installed
+`node_modules` can hold Go and Protobuf files.
+
 Conflicting contributions fail before publication. Keep manifests secret-free.
 
 ## Layouts
@@ -120,6 +129,21 @@ behaves the same. Query handlers take the read-only `UserReader` and
 `RoleReader` subsets. A feature-first rename for a pattern identifier goes
 in `_layout/feature`; it must not collide with a package-level name or a
 local in the package it joins.
+
+## Web application
+
+API only adds no layer. `_type/fullstack` supplies the web package and its
+README section; `.Fullstack` tells templates that it is there. Both types
+must ship the same backend: list any other difference, with its reason, in
+`TestProjectTypesShareTheBackend`.
+
+Everything under `templates/` is embedded, ignored files included, so work on
+the web package in a generated project (`make playground TYPE=fullstack`) and
+copy the sources back. `TestEmbeddedFilesAreSources` fails when dependencies,
+build output or a `.env` stay behind here. To update the pins, set exact
+versions in `package.json` (and `.nvmrc` with `engines.node`), run
+`pnpm install`, `pnpm check` and `pnpm build` there, then copy back
+`package.json` and `pnpm-lock.yaml`.
 
 ## Transports
 

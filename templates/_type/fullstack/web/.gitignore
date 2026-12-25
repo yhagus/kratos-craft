@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Nuxt build output ("dist" is a link to .output/public)
+.nuxt/
+.output/
+.data/
+dist
+
+# Local settings
+.env
+.env.*
+!.env.example
+
+# Logs and system files
+*.log
+.DS_Store

@@ -1,7 +1,7 @@
 version: v2
 modules:
   - path: .
-    excludes: [third_party]
+    excludes: [third_party{{range .Isolated}}, {{.}}{{end}}]
   - path: third_party
 lint:
   use: [STANDARD]
