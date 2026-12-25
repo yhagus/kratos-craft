@@ -153,6 +153,7 @@ overwriting files. Use `make proto-breaking` to compare against the local
 | `make fmt`, `make fmt-check` | Format with gofmt, or list unformatted files |
 | `make imports`, `make imports-check` | Organize imports with goimports (local module last) |
 | `make lint` | Run golangci-lint with `.golangci.yml` |
+| `make tests-check` | Reject assertions that cannot fail, such as comparing a value with itself |
 | `make vet` | Run go vet |
 | `make vuln` | Scan dependencies and the Go toolchain with govulncheck |
 | `make generate-check` | Fail when committed generated files differ from their sources |
@@ -160,16 +161,32 @@ overwriting files. Use `make proto-breaking` to compare against the local
 | `make cover` | Run the tests with race detection and write `coverage.out` |
 | `make build` | Build every command into `bin/` |
 | `make image` | Build the production image |
-| `make check` | Run the formatting, import, vet, lint, vulnerability and generation checks |
+| `make check` | Run the formatting, test integrity, import, vet, lint, vulnerability and generation checks |
 | `make ci` | Run everything the pipeline runs |
 
 Pinned tools run through `go run`, so the first use downloads them. When a
 check fails: run `make fmt` or `make imports` and commit the result; run
 `make generate` and commit the regenerated bindings when `make generate-check`
-lists files; fix the code that `make lint` or `make vet` reports. When
+lists files; fix the code that `make lint`, `make vet` or `make tests-check` reports. When
 `make vuln` reports the standard library, install the latest Go patch
 release; for a module, upgrade it with `go get module@fixed-version` and
 `go mod tidy`. Race and coverage runs need cgo, so a C compiler.
+
+## Reviewing tests
+
+For each test, name the regression it would catch: a plausible change to the
+code that turns it red. If you cannot name one, change the test.
+
+Take expected values from the requirement, the API contract or a worked
+example, written as literals. A value computed by the code under test, or by
+a copy of its logic, repeats the code's mistakes, so the test passes while
+the behavior is wrong. For example, after creating a user, compare the
+response with the email you sent, not with what the server's own mapping
+function returns.
+
+`make tests-check` finds only mistakes visible in the source, such as
+`got != got`. It cannot tell where an expected value came from, so a green
+pipeline does not replace this review.
 
 ## Request and response conventions
 

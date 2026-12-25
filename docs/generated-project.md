@@ -15,6 +15,7 @@ These conventions apply to every Go backend. See the [approved project setup des
 - Provide `make generate`, `make proto`, `make proto-lint` and `make proto-breaking`.
 - Run Air through `make dev` for local rebuilds and restarts. Keep Air out of production builds.
 - Provide consistent Make targets for formatting with gofmt, import organization with goimports, linting with golangci-lint, static checks with go vet, vulnerability scanning with govulncheck, and Go tests with race detection and coverage.
+- Reject tautological tests through `make tests-check`, part of `make check`, so every pipeline and projects without one apply it. The generated README explains the [review](test-review.md) it cannot replace.
 
 ## Authentication and authorization
 
