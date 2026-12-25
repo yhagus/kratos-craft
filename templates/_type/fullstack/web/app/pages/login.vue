@@ -15,8 +15,18 @@ const SESSION_END_NOTICES: Record<SessionEnd, string> = {
   expired: "Your session has ended. Sign in again to continue.",
 };
 
+const COMPLETED_STEP_NOTICES: Record<SignInNotice, string> = {
+  "password-reset": "Your password is changed. Sign in with the new one.",
+};
+
 const route = useRoute();
 const { $session } = useNuxtApp();
+const completedStep = useSignInNotice();
+
+// Confirmed once: a later visit to this page is about something else.
+onBeforeUnmount(() => {
+  completedStep.value = undefined;
+});
 
 const email = ref("");
 const password = ref("");
@@ -39,8 +49,11 @@ const passwordError = computed(() =>
 
 const problem = computed(() => (error.value ? describeProblem(error.value) : undefined));
 const notice = computed(() => {
+  if (error.value) return undefined;
+  if (completedStep.value) return COMPLETED_STEP_NOTICES[completedStep.value];
+
   const { value: endedBy } = $session.endedBy;
-  return endedBy && !error.value ? SESSION_END_NOTICES[endedBy] : undefined;
+  return endedBy ? SESSION_END_NOTICES[endedBy] : undefined;
 });
 
 /** What to say above the form. Rejected fields carry their own message instead. */
@@ -99,5 +112,11 @@ function describeProblem(failure: unknown): string | undefined {
         {{ isSubmitting ? "Signing in" : "Sign in" }}
       </Button>
     </form>
+
+    <div class="flex flex-wrap justify-between gap-x-6 gap-y-3 text-sm">
+      <NuxtLink to="/forgot-password" class="rounded-sm font-medium underline underline-offset-4">
+        Forgot your password?
+      </NuxtLink>
+    </div>
   </div>
 </template>
