@@ -4,11 +4,14 @@ package installer_test
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -144,6 +147,130 @@ func TestWizardRecommended(t *testing.T) {
 				if !maps.Equal(created, unattended) {
 					t.Errorf("%s and the wizard create different projects", name)
 				}
+			}
+		})
+	}
+}
+
+// The three optional choices reach the same project from the longer path, flags,
+// a preset, and flags that override the opposite preset, false included. The
+// previews agree as well.
+func TestEveryOptionResolvesAlike(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	root := t.TempDir()
+	const backend = "module: example.org/team/shop\ntransport: http\ndb: mysql\norm: sqlc\npattern: cqrs\nlayout: feature\ndev-env: docker\nci: gitlab\nno-install: true\nno-git: true\n"
+	for name, body := range map[string]string{
+		"same.yaml":     backend + "type: fullstack\nunit-tests: true\nguide: claude-code\nno-csrf: true\nno-email-verification: false\n",
+		"opposite.yaml": backend + "type: api\nunit-tests: false\nguide: none\nno-csrf: false\nno-email-verification: true\n",
+		"units.yaml":    "unit-tests: true\nno-git: true\nno-install: true\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	options := []string{"--type", "fullstack", "--unit-tests", "--guide", "claude-code", "--no-csrf", "--no-email-verification=false"}
+	sources := map[string][]string{
+		"flags": slices.Concat([]string{"--module", "example.org/team/shop", "--transport", "http", "--db", "mysql", "--orm", "sqlc", "--pattern", "cqrs",
+			"--layout", "feature", "--dev-env", "docker", "--ci", "gitlab", "--no-install", "--no-git"}, options),
+		"preset":            {"--config", filepath.Join(root, "same.yaml")},
+		"overridden preset": append([]string{"--config", filepath.Join(root, "opposite.yaml")}, options...),
+	}
+
+	out, err := dialogue(t, root, []string{installer, "shop", "--module", "example.org/team/shop", "--no-install", "--no-git"},
+		customize, fullstack, response{"HTTP only", "j\r"}, response{"MySQL with sqlc", "jjj\r"}, response{"CQRS command", "j\r"},
+		response{"Feature-first", "j\r"}, response{"Docker Compose", "j\r"}, response{"GitLab", "j\r"}, response{"Add unit tests?", "y"}, claudeCode,
+		response{"Require email verification?", "y"}, response{"Enable CSRF checks?", "n"}, response{"Create project?", "y"})
+	if err != nil {
+		t.Fatalf("wizard: %v %q", err, out)
+	}
+	want := snapshot(t, filepath.Join(root, "shop"))
+	delete(want, ".env") // fresh secrets
+	for _, name := range []string{"web/package.json", "internal/role/role_test.go", "CLAUDE.md"} {
+		if want[name] == "" {
+			t.Errorf("the wizard left out %s", name)
+		}
+	}
+	previews := map[string]string{}
+	for name, args := range sources {
+		dir := filepath.Join(root, name, "shop")
+		preview, err := exec.Command(installer, append([]string{dir, "--dry-run"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", name, err, preview)
+		}
+		previews[name] = strings.ReplaceAll(string(preview), dir, "DIR")
+		if out, err := exec.Command(installer, append([]string{dir, "--yes"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s", name, err, out)
+		}
+		got := snapshot(t, dir)
+		delete(got, ".env")
+		if !maps.Equal(got, want) {
+			t.Errorf("%s and the wizard create different projects", name)
+		}
+	}
+	for name, preview := range previews {
+		if preview != previews["flags"] {
+			t.Errorf("%s previews another plan than flags:\n%s\n%s", name, preview, previews["flags"])
+		}
+	}
+
+	// False on the command line also restores what a preset turns off.
+	restored, err := exec.Command(installer, filepath.Join(root, "plain"), "--dry-run", "--config", filepath.Join(root, "units.yaml"),
+		"--unit-tests=false", "--no-git=false", "--no-install=false").CombinedOutput()
+	if err != nil || !strings.Contains(string(restored), "unit tests=false email verification=true csrf=true install=true git=true") {
+		t.Errorf("explicit false over a preset: %v %s", err, restored)
+	}
+}
+
+// Scripts can rely on the exit code: 0 when the installer did what was asked,
+// 1 when it was cancelled, refused or could not finish the setup.
+func TestExitCodes(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	code := func(err error) int {
+		if err == nil {
+			return 0
+		}
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return exit.ExitCode() // -1 after a signal
+		}
+		t.Fatal(err)
+		return -1
+	}
+	for name, tc := range map[string]struct {
+		args []string
+		env  string
+		want int
+	}{
+		"help":             {[]string{"--help"}, "", 0},
+		"dry run":          {[]string{"shop", "--dry-run", "--type", "fullstack"}, "", 0},
+		"created":          {[]string{"shop", "--yes", "--no-install", "--no-git"}, "", 0},
+		"unknown flag":     {[]string{"shop", "--frontend"}, "", 1},
+		"unknown choice":   {[]string{"shop", "--yes", "--type", "web"}, "", 1},
+		"incompatible":     {[]string{"shop", "--yes", "--db", "mongodb", "--orm", "sqlc"}, "", 1},
+		"missing preset":   {[]string{"shop", "--yes", "--config", "missing.yaml"}, "", 1},
+		"no terminal":      {[]string{"shop"}, "", 1},
+		"occupied":         {[]string{".", "--yes", "--no-install", "--no-git"}, "", 1},
+		"incomplete setup": {[]string{"shop", "--yes", "--no-git"}, "PATH=", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "notes"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(installer, tc.args...)
+			cmd.Dir, cmd.Env = dir, append(os.Environ(), "GOPROXY=off", tc.env)
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // no controlling terminal
+			if out, err := cmd.CombinedOutput(); code(err) != tc.want {
+				t.Errorf("exit code %d, want %d: %s", code(err), tc.want, out)
+			}
+		})
+	}
+	for name, steps := range map[string][]response{
+		"declined":    {recommended, apiOnly, {"MongoDB", "\r"}, noGuide, {"Create project?", "n"}},
+		"interrupted": {{"Recommended settings", "\x03"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if out, err := dialogue(t, t.TempDir(), []string{installer, "shop", "--module", "shop"}, steps...); code(err) != 1 {
+				t.Errorf("exit code %d, want 1: %q", code(err), out)
 			}
 		})
 	}
