@@ -108,6 +108,43 @@ func TestPipelinesRunMakeCI(t *testing.T) {
 	}
 }
 
+// gitLabKeywords are the top-level keys that GitLab reserves. It rejects the
+// whole file when a job uses one as its name.
+var gitLabKeywords = []string{
+	"after_script", "before_script", "cache", "default", "image", "include",
+	"services", "spec", "stages", "types", "variables", "workflow",
+}
+
+// GitLab reads every other top-level key as a job, so no job may be named
+// like a keyword.
+func TestGitLabJobNames(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	for _, projectType := range []string{"api", "fullstack"} {
+		t.Run(projectType, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "ledger")
+			create(t, installer, dir, "--type", projectType, "--ci", "gitlab")
+			var entries map[string]any
+			if err := yaml.Unmarshal([]byte(projectFile(t, dir, pipelines["gitlab"])), &entries); err != nil {
+				t.Fatal(err)
+			}
+			jobs := 0
+			for name, entry := range entries {
+				job, _ := entry.(map[string]any)
+				if job["script"] == nil {
+					continue
+				}
+				jobs++
+				if slices.Contains(gitLabKeywords, name) {
+					t.Errorf("job %q has the name of a GitLab keyword", name)
+				}
+			}
+			if jobs != 4 {
+				t.Errorf("the pipeline has %d jobs, want 4", jobs)
+			}
+		})
+	}
+}
+
 // pipelineTargets parses a pipeline and returns the Make targets that its
 // jobs run.
 func pipelineTargets(t *testing.T, pipeline string) map[string]bool {

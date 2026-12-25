@@ -5,10 +5,11 @@ sections:
     `.gitlab-ci.yml` runs GitLab CI/CD on merge requests and on the default
     branch. Its jobs run the parts of `make ci`, so that command reproduces
     the whole pipeline locally: the checks, the tests with race detection and
-    coverage, the builds and the production image. The test and image jobs
-    use a Docker-in-Docker service: on self-managed GitLab, register the
-    runner with the Docker executor and `privileged = true`. GitLab.com
-    shared runners work as they are. The pipeline needs no CI/CD variables.
+    coverage, the builds and the production image. The `test` and
+    `production-image` jobs use a Docker-in-Docker service: on self-managed
+    GitLab, register the runner with the Docker executor and
+    `privileged = true`. GitLab.com shared runners work as they are. The
+    pipeline needs no CI/CD variables.
     To start it, push the repository:
 
     ```sh
