@@ -1,6 +1,6 @@
 # Generated project conventions
 
-Every combination uses the same tooling. The installer does not prompt for these choices.
+These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned web application, testing options, Project Guide and migration creation command.
 
 ## Runtime
 
@@ -35,7 +35,7 @@ Every combination uses the same tooling. The installer does not prompt for these
 
 ## Operations
 
-- Run migrations explicitly before deployment. Never run them automatically on server startup by default. Local setup uses `make db-migrate`, `make db-seed`, then `make dev`.
+- Run migrations explicitly before deployment. Server startup never applies migrations. Local setup uses `make db-migrate`, `make db-seed`, then `make dev`.
 - Keep `/health` compatible with the Nest contract by checking the database and Redis. Expose `/livez` for process liveness and `/readyz` for traffic readiness. Serve Swagger UI at `/docs` and the specification at `/openapi.json`. Allow disabling documentation in production.
 - Make OpenTelemetry trace export over OTLP and restricted Prometheus `/metrics` exposure configurable. Starting the application requires no telemetry backend. Shut down HTTP, gRPC, workers and database clients gracefully.
 - Default Docker Compose services are the selected database, Redis and Mailpit. The optional `observability` profile adds Prometheus, Grafana, OpenTelemetry Collector and Jaeger. Include a dashboard for request rates, latency, errors and background jobs.

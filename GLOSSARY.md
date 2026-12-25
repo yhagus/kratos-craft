@@ -1,6 +1,6 @@
 # kratos-craft
 
-kratos-craft helps developers create a Go Kratos API from their chosen stack.
+kratos-craft helps developers create a Go Kratos API with an optional web application.
 
 ## Language
 
@@ -11,16 +11,35 @@ _Avoid_: Scaffolder, generator
 **Wizard**:
 The interactive questions the installer asks to collect project choices.
 
+**Recommended settings**:
+The shorter path through the wizard that asks only for essential choices and fills in the rest from supplied answers and defaults.
+
+**Customize everything**:
+The path through the wizard that offers every applicable choice the developer has left open.
+
 **Generated project**:
-The standalone API project a developer owns after running the installer.
+The standalone project a developer owns after running the installer. It includes an API and may include a web application.
 _Avoid_: Scaffold, output
+
+**Project type**:
+The choice between API only and Fullstack. Both include the same API, and Fullstack adds a web application.
+
+**Project Guide**:
+Optional project instructions, a backend agent and focused skills tailored to the developer's choices.
+_Avoid_: AI Boost
 
 **Combo**:
 A supported combination of stack choices for a generated project.
 _Avoid_: Preset, profile
 
+**Backend combo**:
+The transport, database and database access option, pattern and layout that define the API under test. The same backend combo can serve either project type.
+
 **HTTP contract**:
 The behavior HTTP clients can rely on across all combos and compatible create-nest-kit projects.
+
+**Feature test**:
+A scenario that exercises the installer or a generated project through a public entry point and checks an observable outcome against an independently defined expectation.
 
 **Pattern**:
 The way a generated project organizes business operations. Standard groups operations into use cases, while CQRS separates commands that change state from queries that read it.

@@ -9,14 +9,14 @@ Use one Go module at `github.com/yhagus/kratos-craft`. Keep the installer indepe
 | `cmd/kratos-craft/main.go` | Thin executable entry point |
 | `internal/cli`, `internal/wizard`, `internal/options` | Commands, prompts and validated selections |
 | `internal/layer`, `internal/generate`, `internal/project` | Layer resolution, composition and project setup |
-| `internal/matrix` | Valid combinations and pairwise selection |
+| `tests/installer/matrix_test.go` | Backend combos, render checks and pairwise selection |
 | `templates/` | Embedded layers and embed.go |
 | `tests/` | CLI, wizard, generation and installer scenarios with shared support |
 | `.github/workflows/` | CI, matrix and release workflows |
 | `scripts/`, `install.sh`, `Makefile` | Automation, installation and developer commands |
 | `docs/`, `GLOSSARY.md`, `README.md`, `CHANGELOG.md`, `LICENSE` | Design, usage and release information |
 
-## Delivery sequence
+## Original delivery sequence
 
 Start with HTTP and gRPC, PostgreSQL with GORM, Standard, layer-first, email verification and CSRF enabled, local Go and GitHub Actions. Each phase must leave a working, verified repository. Keep unavailable choices disabled until verified.
 
@@ -30,11 +30,25 @@ Start with HTTP and gRPC, PostgreSQL with GORM, Standard, layer-first, email ver
 
 Use `make playground` for local inspection in the ignored `.playground/` directory. Support overrides such as `make playground DB=mysql ORM=sqlc LAYOUT=feature`.
 
+## Project setup implementation
+
+The [approved design](project-setup.md) extends the existing installer. The following order keeps each change independently verifiable. Expose a choice in the wizard, flags and presets together once its files and setup steps work.
+
+| Work | Acceptance check |
+| --- | --- |
+| Wizard and installer | Both wizard paths offer API only (default) and Fullstack. API only generates no `web/` files and works without Node.js. Fullstack generates `web/` even with `--no-install`. Equivalent flags and presets yield the same plan. Explicit overrides win and incompatible choices fail before writes. |
+| Feature tests and optional units | Audit both suites against the [test boundaries](project-setup.md#feature-test-boundaries). Verify a broken public behavior fails the feature suite even with passing unit tests. Check that CI rejects a self-comparison and accepts an independent expectation. |
+| Migration creation | Run the [migration safety scenarios](project-setup.md#migration-safety) for all five persistence pairings. Simulate a failed MongoDB registry update and check that no partial change remains. |
+| HTTP contract and web types | Fix the OpenAPI generation inputs used by the backend. Compare actual responses with the contract, regenerate twice and check for a clean second run. A deliberate change to a generated type must fail the fullstack synchronization check. |
+| Nuxt application and development | Verify local and Docker startup, isolated API and web commands, recovery with missing prerequisites, and offline rendering with `--no-install`. Exercise [browser journeys](project-setup.md#browser-feature-tests) from the static build as well as direct email links. |
+| Project Guide | Render with a clean home directory. Check that `CLAUDE.md` contains only `@AGENTS.md`, that the guide uses the selected paths and commands, and that unrelated tooling is absent. With the guide disabled, preserve any existing instructions. |
+| CI and release | Verify GitHub Actions, GitLab CI/CD and the local checks for projects without a pipeline. Keep [backend coverage](adr/0018-separate-render-and-runtime-coverage.md) and add the [optional combinations](adr/0021-test-optional-project-choices-separately.md). |
+
 ## Verification
 
 Follow [feature testing](adr/0017-test-through-public-entry-points.md) and [matrix coverage](adr/0018-separate-render-and-runtime-coverage.md). Exercise the wizard through a pseudoterminal. Check exit codes, output and generated files.
 
-Generated projects expose `make test` and group scenarios under `tests/{auth,user,role,session,permission,mail,health,migration,startup}` with helpers in `tests/support`. Share scenarios across transports. Run the selected database, Redis and Mailpit through Testcontainers for Go. Use a single-node MongoDB replica set locally and in tests for transaction support.
+Generated projects expose `make test` and group feature scenarios under `tests/` with helpers in `tests/support`. Share scenarios across transports. Run the selected database, Redis and Mailpit through Testcontainers for Go. Use a single-node MongoDB replica set locally and in tests for transaction support.
 
 Exercise email verification and CSRF as runtime settings. Smoke-test production images and containerized development for each of the five persistence pairings.
 

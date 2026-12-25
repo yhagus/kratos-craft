@@ -1,5 +1,7 @@
 # kratos-craft installer
 
+For planned options, see the [project setup design](project-setup.md). The flags below describe the current installer.
+
 Project creation is the default command. Cobra handles flags, help, version and the optional target directory. Huh handles terminal prompts. Keep the generation engine independent of both.
 
 ```sh

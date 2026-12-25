@@ -1,6 +1,6 @@
 # kratos-craft v1
 
-**Status** — Design ready for confirmation. Implementation has not started.
+This document describes the v1 API baseline. The [project setup design](project-setup.md) records the agreed extensions to the wizard and generated projects.
 
 A developer runs one Go executable to create a standalone Kratos v3 backend with authentication, users, roles, permissions, sessions and queued email. Existing create-nest-kit clients retain their HTTP integration. The developer owns the resulting source. The installer has no runtime role.
 
@@ -36,4 +36,4 @@ The first four choices produce 40 application combinations. Development mode and
 
 ## Delivery
 
-Follow the [seven-phase plan](implementation.md). Begin with the installer, wizard and layer engine. Verify each milestone before enabling more choices. The [glossary](../GLOSSARY.md) defines project terms and the [decision records](adr/) explain architectural trade-offs.
+The [implementation plan](implementation.md) covers the original API milestones and [acceptance checks for project setup](implementation.md#project-setup-implementation). Verify each milestone before enabling more choices. The [glossary](../GLOSSARY.md) defines project terms and the [decision records](adr/) explain architectural trade-offs.
