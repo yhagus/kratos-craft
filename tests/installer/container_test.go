@@ -3,6 +3,7 @@ package installer_test
 import (
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -10,7 +11,8 @@ import (
 )
 
 // Each development mode prints its own quick start. Docker mode adds an Air
-// container to Compose, while the production image never contains Air.
+// container to Compose, while the production image never contains Air. Where
+// Fullstack repeats a pinned version, it is the one web/ pins.
 func TestDevelopmentModes(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, tc := range []struct {
@@ -44,9 +46,19 @@ func TestDevelopmentModes(t *testing.T) {
 				t.Error("production Dockerfile references Air")
 			}
 			if tc.projectType == "fullstack" {
-				// The image names its Node.js release, which web/ pins.
-				if node, _ := webPins(t); !strings.Contains(projectFile(t, dir, "Dockerfile.web.dev"), "\nFROM node:"+node+"-slim\n") {
+				// The image and the web README repeat versions that web/ pins.
+				node, pnpm := webPins(t)
+				if !strings.Contains(projectFile(t, dir, "Dockerfile.web.dev"), "\nFROM node:"+node+"-slim\n") {
 					t.Errorf("Dockerfile.web.dev does not use Node.js %s of web/.nvmrc", node)
+				}
+				named := regexp.MustCompile(`pnpm[ @](\d+\.\d+\.\d+)`).FindAllStringSubmatch(projectFile(t, dir, "web/README.md"), -1)
+				if len(named) == 0 {
+					t.Error("web/README.md does not say which pnpm to install")
+				}
+				for _, version := range named {
+					if version[1] != pnpm {
+						t.Errorf("web/README.md names %s, but web/package.json pins pnpm %s", version[0], pnpm)
+					}
 				}
 			}
 			if !makeTargets(t, dir)["dev"] {

@@ -82,20 +82,22 @@ vet:
 vuln:
 	$(GOVULNCHECK) ./...
 
-# The Go suites that test, test-race and cover run. Each one fails when its
-# suite has no tests.
+# The enabled Go suites. test, test-race and cover fail when one of them has no
+# tests, then run every Go test of the project, wherever it is.
 SUITES :={{if .UnitTests}} unit{{end}} feature
 
 .PHONY: test test-feature{{if .UnitTests}} test-unit{{end}} suites-check test-race cover build
-test: $(SUITES:%=test-%)
+# Start a suite in another language from a Go package in tests/, so that every
+# one of these commands runs it.
+test: suites-check
+	go test -count=1 ./...
 
-# Scenarios through public entry points, in tests/. Suites in other
-# languages belong in this target too, so make test runs them.
+# Only the scenarios through public entry points, in tests/.
 test-feature:
 	packages=$$(sh scripts/test-packages.sh feature) && go test -count=1 $$packages
 {{- if .UnitTests}}
 
-# Business rules in isolation, tested beside the code. They supplement the
+# Only the business rules in isolation, beside the code. They supplement the
 # feature suite and never replace it.
 test-unit:
 	packages=$$(sh scripts/test-packages.sh unit) && go test -count=1 $$packages

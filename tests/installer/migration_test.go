@@ -12,21 +12,20 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yhagus/kratos-craft/internal/options"
 	"github.com/yhagus/kratos-craft/tests/support"
 )
 
 // relationalPairings lists the pairings that share Goose SQL migrations.
-func relationalPairings() []options.Pairing {
-	return slices.DeleteFunc(options.Pairings(), func(p options.Pairing) bool { return p.DB == "mongodb" })
+func relationalPairings() []pairing {
+	return slices.DeleteFunc(slices.Clone(pairings), func(p pairing) bool { return p.db == "mongodb" })
 }
 
 // createProject renders a project without its .env, so it has no database
 // settings and no secrets.
-func createProject(t *testing.T, installer string, pairing options.Pairing, flags ...string) string {
+func createProject(t *testing.T, installer string, selected pairing, flags ...string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "ledger")
-	args := append([]string{dir, "--yes", "--no-git", "--no-install", "--module", "example.org/ledger", "--db", pairing.DB, "--orm", pairing.ORM}, flags...)
+	args := append([]string{dir, "--yes", "--no-git", "--no-install", "--module", "example.org/ledger", "--db", selected.db, "--orm", selected.orm}, flags...)
 	out, err := exec.Command(installer, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("create: %v\n%s", err, out)
@@ -62,9 +61,9 @@ func migrations(t *testing.T, dir string) map[string]string {
 func TestCreateMigration(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	const file = "00008_add_phone_to_users.sql"
-	for _, pairing := range relationalPairings() {
-		t.Run(pairing.DB+"-"+pairing.ORM, func(t *testing.T) {
-			dir := createProject(t, installer, pairing)
+	for _, selected := range relationalPairings() {
+		t.Run(selected.db+"-"+selected.orm, func(t *testing.T) {
+			dir := createProject(t, installer, selected)
 			before := migrations(t, dir)
 			created := map[string]string{}
 			for _, command := range [][]string{
@@ -80,8 +79,8 @@ func TestCreateMigration(t *testing.T) {
 				if !strings.Contains(string(out), "migrations/"+file) {
 					t.Errorf("%v does not name the new file: %s", command, out)
 				}
-				if reminded := strings.Contains(string(out), "make sqlc"); reminded != (pairing.ORM == "sqlc") {
-					t.Errorf("%v: sqlc reminder = %t with %s: %s", command, reminded, pairing.ORM, out)
+				if reminded := strings.Contains(string(out), "make sqlc"); reminded != (selected.orm == "sqlc") {
+					t.Errorf("%v: sqlc reminder = %t with %s: %s", command, reminded, selected.orm, out)
 				}
 				after := migrations(t, dir)
 				created[command[0]] = after[file]
@@ -110,10 +109,10 @@ func TestCreateMigration(t *testing.T) {
 func TestRejectMigration(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	t.Run("sql", func(t *testing.T) {
-		testRejectMigration(t, createProject(t, installer, options.Pairing{DB: "postgres", ORM: "gorm"}), ".sql", "-- +goose Up\nSELECT 1;\n")
+		testRejectMigration(t, createProject(t, installer, pairing{"postgres", "gorm"}), ".sql", "-- +goose Up\nSELECT 1;\n")
 	})
 	t.Run("go", func(t *testing.T) {
-		testRejectMigration(t, createProject(t, installer, options.Pairing{DB: "mongodb", ORM: "mongo-driver"}), ".go", "package migrations\n")
+		testRejectMigration(t, createProject(t, installer, pairing{"mongodb", "mongo-driver"}), ".go", "package migrations\n")
 	})
 }
 
@@ -238,7 +237,7 @@ func TestCreateMongoDBMigration(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, layout := range []string{"layer", "feature"} {
 		t.Run(layout, func(t *testing.T) {
-			dir := createProject(t, installer, options.Pairing{DB: "mongodb", ORM: "mongo-driver"}, "--layout", layout)
+			dir := createProject(t, installer, pairing{"mongodb", "mongo-driver"}, "--layout", layout)
 			run := func(name string, args ...string) string {
 				t.Helper()
 				cmd := exec.Command(name, args...)
@@ -392,7 +391,7 @@ type mongoDBProject struct{ dir, binary string }
 func newMongoDBProject(t *testing.T) mongoDBProject {
 	t.Helper()
 	p := mongoDBProject{
-		dir:    createProject(t, support.BuildInstaller(t), options.Pairing{DB: "mongodb", ORM: "mongo-driver"}),
+		dir:    createProject(t, support.BuildInstaller(t), pairing{"mongodb", "mongo-driver"}),
 		binary: filepath.Join(t.TempDir(), "migrate.exe"),
 	}
 	build := exec.Command("go", "build", "-o", p.binary, "./cmd/migrate")

@@ -1,6 +1,6 @@
 # Project setup
 
-**Implemented.** This design records what was agreed for the project type, unit tests, Project Guide, web application and migration command, in the words of the time it was approved. The [installer reference](installer.md) describes the resulting options.
+**Implemented.** This design records what was agreed before the work began. The [installer reference](installer.md) and the [generated project conventions](generated-project.md) describe the resulting behavior.
 
 The default creates a standalone Go API with feature tests. A developer can independently add the web application, unit tests or Project Guide. The same installer release must produce the same source and dependency inputs for the same choices, while generating fresh local secrets.
 
@@ -53,7 +53,7 @@ Publish complete source before installing dependencies. If a local prerequisite 
 | --- | --- |
 | API only | Use the existing Go workflow. Skip all JavaScript tooling. |
 | Fullstack, local development | Set up Go dependencies at the root and install web dependencies from the pinned lockfile in `web/`. Report the required Node.js and pnpm versions when either is missing. |
-| Fullstack, Docker development | Run web setup inside the container. Starting development requires neither Go, Node.js nor pnpm on the host. |
+| Fullstack, Docker development | Run web setup inside the container. Starting development requires neither Node.js nor pnpm on the host. |
 | Any project with `--no-install` | Skip all installer dependency setup and print the relevant next steps. Include all selected files and lockfiles. |
 
 ## Web application
@@ -103,8 +103,6 @@ Support the same commands from the project root in local and Docker development.
 | `make dev-web` | Start the web application on port 3000. |
 
 API-only projects retain their existing `make dev` workflow and require no JavaScript tooling. Starting either application never runs migrations or seeds.
-
-Local `make dev` stops both applications when one exits. In Docker they are independent services, so one keeps running when the other stops or fails.
 
 ## Tests
 
@@ -183,7 +181,4 @@ Creation works without a database connection. Allocate the next sequence number 
 
 - Never overwrite a migration. If creation fails, leave the migration set and MongoDB registry as they were before the command.
 - An untouched template must fail with a clear message when run. Leave the migration pending and preserve the previous history. A placeholder rollback must also fail instead of recording a reversal it did not perform.
-- Check every pending migration before applying the first. One unfinished migration stops them all, including finished ones numbered before it, so the history never stops partway at a forgotten template. Treat a section without SQL as unfinished. A migration with a finished Up and an unfinished Down applies and then refuses to roll back.
-- For MongoDB, a function that still uses its placeholder is unfinished, whatever else it does. Refuse to create a migration when the registry is not a plain list in order, cannot be written or does not parse, and when Go would skip the file because its name ends like a test or platform file.
-- Reject a name another migration already uses, and a second creation that runs at the same time.
 - Verify the workflow through the public commands. Create offline, confirm pending status, try the untouched template, implement the change, apply it twice, inspect the result and roll back. Confirm the second application is a no-op and rollback returns the migration to pending.

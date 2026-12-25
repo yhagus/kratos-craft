@@ -30,6 +30,10 @@ const (
 	accountPassword = "correct-horse"
 	outboxKey       = "6c0f3e1a9b2d4c58e7f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6"
 	webAppURL       = "http://web.acme.internal"
+	// deliveryLimit bounds each wait for mail or for the state of its event. A
+	// machine under load can fail an attempt, and the first retry comes after
+	// 10 seconds, so it leaves room for one.
+	deliveryLimit = 30 * time.Second
 )
 
 // suite holds real database, Redis and Mailpit instances, a migrated
@@ -196,7 +200,7 @@ func (s *suite) row(t *testing.T, id string) row {
 // waitRow polls the event until done accepts its state.
 func (s *suite) waitRow(t *testing.T, id string, done func(row) bool) row {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	for {
 		r := s.row(t, id)
 		if done(r) {
@@ -234,7 +238,7 @@ func (s *suite) waitState(t *testing.T, id, state string) {
 // fails on more.
 func (s *suite) waitMail(t *testing.T, id string, want int) []message {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	for {
 		got := s.mailpit.forEvent(t, id)
 		if len(got) > want {
@@ -254,7 +258,7 @@ func (s *suite) waitMail(t *testing.T, id string, want int) []message {
 // fails on more.
 func (s *suite) waitMailTo(t *testing.T, addr string, want int) []message {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	for {
 		got := s.mailpit.forRecipient(t, addr)
 		if len(got) > want || len(got) < want && time.Now().After(deadline) {
@@ -287,7 +291,7 @@ func (s *suite) resetToken(t *testing.T, addr string, n int) string {
 func (s *suite) linkToken(t *testing.T, addr string, n int, path string) string {
 	t.Helper()
 	prefix := webAppURL + path + "?token="
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	var links []message
 	for {
 		links = slices.DeleteFunc(s.mailpit.forRecipient(t, addr), func(m message) bool {

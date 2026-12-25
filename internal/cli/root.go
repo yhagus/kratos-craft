@@ -157,14 +157,9 @@ func printNextSteps(w io.Writer, p options.Project, failures []*project.Failure)
 		return
 	}
 	for _, step := range pending {
-		if step.Dir != "web" {
-			continue
+		if reminder := step.Reminder(p.Directory); reminder != "" {
+			fmt.Fprintln(w, reminder)
 		}
-		needs := "the versions web/README.md names"
-		if tools, err := step.Tools(p.Directory); err == nil {
-			needs = fmt.Sprintf("%s and %s", tools[0], tools[1])
-		}
-		fmt.Fprintf(w, "Install the web dependencies with %s. Until then, make dev-api starts the API alone.\n", needs)
 	}
 	fmt.Fprintln(w, "make dev starts the API on http://localhost:8000 and the web application on http://localhost:3000.")
 	fmt.Fprintln(w, "make dev-api and make dev-web start one of them.")

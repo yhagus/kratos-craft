@@ -78,6 +78,45 @@ var (
 	claudeCode = response{"Project Guide", "j\r"}
 )
 
+// customizeQuestions lists the title of every question the longer path asks,
+// in order. Add a new question here.
+var customizeQuestions = []string{
+	"What would you like to build?", "Transport", "Database", "Pattern", "Layout", "Development environment", "CI provider",
+	"Add unit tests?", "Project Guide", "Require email verification?", "Enable CSRF checks?", "Install dependencies?", "Initialize Git?",
+}
+
+// byFlag stands for the answer to a question that a flag or preset answers,
+// so the wizard does not ask it.
+var byFlag = response{}
+
+// switchesByFlag holds the answers of a run whose flags or preset settle the
+// four questions about what to turn off.
+var switchesByFlag = map[string]response{
+	"Require email verification?": byFlag, "Enable CSRF checks?": byFlag, "Install dependencies?": byFlag, "Initialize Git?": byFlag,
+}
+
+// customized takes the longer path and answers its questions with answers, by
+// title, accepting the default of every other one.
+func customized(t *testing.T, answers map[string]response) []response {
+	t.Helper()
+	for title := range answers {
+		if !slices.Contains(customizeQuestions, title) {
+			t.Fatalf("no question is titled %q", title)
+		}
+	}
+	steps := []response{customize}
+	for _, title := range customizeQuestions {
+		answer, ok := answers[title]
+		if !ok {
+			answer = response{title, "\r"}
+		}
+		if answer != byFlag {
+			steps = append(steps, answer)
+		}
+	}
+	return steps
+}
+
 // The shorter path asks for the directory, module, project type, database and
 // Project Guide alone, and creates what the same choices given as flags or in
 // a preset create.
@@ -177,9 +216,13 @@ func TestEveryOptionResolvesAlike(t *testing.T) {
 	}
 
 	out, err := dialogue(t, root, []string{installer, "shop", "--module", "example.org/team/shop", "--no-install", "--no-git"},
-		customize, fullstack, response{"HTTP only", "j\r"}, response{"MySQL with sqlc", "jjj\r"}, response{"CQRS command", "j\r"},
-		response{"Feature-first", "j\r"}, response{"Docker Compose", "j\r"}, response{"GitLab", "j\r"}, response{"Add unit tests?", "y"}, claudeCode,
-		response{"Require email verification?", "y"}, response{"Enable CSRF checks?", "n"}, response{"Create project?", "y"})
+		append(customized(t, map[string]response{
+			"What would you like to build?": fullstack, "Transport": {"HTTP only", "j\r"}, "Database": {"MySQL with sqlc", "jjj\r"},
+			"Pattern": {"CQRS command", "j\r"}, "Layout": {"Feature-first", "j\r"}, "Development environment": {"Docker Compose", "j\r"},
+			"CI provider": {"GitLab", "j\r"}, "Add unit tests?": {"Add unit tests?", "y"}, "Project Guide": claudeCode,
+			"Require email verification?": {"Require email verification?", "y"}, "Enable CSRF checks?": {"Enable CSRF checks?", "n"},
+			"Install dependencies?": byFlag, "Initialize Git?": byFlag,
+		}), response{"Create project?", "y"})...)
 	if err != nil {
 		t.Fatalf("wizard: %v %q", err, out)
 	}
@@ -279,7 +322,7 @@ func TestExitCodes(t *testing.T) {
 func TestWizardAccept(t *testing.T) {
 	dir := t.TempDir()
 	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), "billing", "--no-git", "--no-install", "--no-csrf=false", "--no-email-verification=false"},
-		response{"Module path", "\r"}, customize, apiOnly, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"}, response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"}, noGuide, response{"Create project?", "y"})
+		slices.Concat([]response{{"Module path", "\r"}}, customized(t, switchesByFlag), []response{{"Create project?", "y"}})...)
 	if err != nil || !strings.Contains(out, "type=api transport=both db=postgres") || !strings.Contains(out, "dev-env=local ci=github") || !strings.Contains(out, "unit tests=false") || !strings.Contains(out, "git=false") {
 		t.Fatalf("review: %v %q", err, out)
 	}
@@ -305,8 +348,8 @@ func TestWizardCompletesPairing(t *testing.T) {
 		"recommended API only":          {[]string{"--type", "api"}, []response{recommended, {"MongoDB", "\r"}, noGuide}, "type=api transport=both", "What would you like to build?"},
 		"recommended Fullstack":         {[]string{"--type", "fullstack"}, []response{recommended, {"MongoDB", "\r"}, noGuide}, "type=fullstack transport=both", "What would you like to build?"},
 		"recommended Project Guide":     {[]string{"--guide", "claude-code"}, []response{recommended, apiOnly, {"MongoDB", "\r"}}, "ci=github guide=claude-code", "Project Guide"},
-		"customized access option":      {[]string{"--db", "mysql", "--transport", "http"}, []response{customize, fullstack, {"MySQL with sqlc", "j\r"}, {"Pattern", "\r"}, {"Layout", "\r"}, {"Development environment", "\r"}, {"CI provider", "\r"}, {"Add unit tests?", "\r"}, noGuide, {"Require email verification?", "\r"}, {"Enable CSRF checks?", "\r"}, {"Install dependencies?", "\r"}, {"Initialize Git?", "\r"}}, "type=fullstack transport=http db=mysql orm=sqlc", "PostgreSQL"},
-		"customized sole access option": {[]string{"--db", "mongodb", "--transport", "http"}, []response{customize, fullstack, {"Pattern", "\r"}, {"Layout", "\r"}, {"Development environment", "\r"}, {"CI provider", "\r"}, {"Add unit tests?", "\r"}, noGuide, {"Require email verification?", "\r"}, {"Enable CSRF checks?", "\r"}, {"Install dependencies?", "\r"}, {"Initialize Git?", "\r"}}, "type=fullstack transport=http db=mongodb orm=mongo-driver", "official driver"},
+		"customized access option":      {[]string{"--db", "mysql", "--transport", "http"}, customized(t, map[string]response{"What would you like to build?": fullstack, "Transport": byFlag, "Database": {"MySQL with sqlc", "j\r"}}), "type=fullstack transport=http db=mysql orm=sqlc", "PostgreSQL"},
+		"customized sole access option": {[]string{"--db", "mongodb", "--transport", "http"}, customized(t, map[string]response{"What would you like to build?": fullstack, "Transport": byFlag, "Database": byFlag}), "type=fullstack transport=http db=mongodb orm=mongo-driver", "official driver"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -372,18 +415,17 @@ func TestWizardCorrectModuleAndOptions(t *testing.T) {
 		}
 	}
 	out, err := dialogue(t, dir, []string{support.BuildInstaller(t)},
-		response{"Project directory", "\x15billing\r"},
-		response{"gitlab.com/acme/accounts", "\x15bad+module\r"},
-		response{"invalid module path", "\x15example.org/team/service\r"},
-		customize, fullstack, response{"HTTP only", "j\r"},
-		response{"MySQL with GORM", "j\r"},
-		response{"CQRS command", "j\r"},
-		response{"Feature-first", "j\r"},
-		response{"Docker Compose", "j\r"},
-		response{"CI provider", "\r"}, response{"Add unit tests?", "y"}, claudeCode,
-		response{"Require email verification?", "y"}, response{"Enable CSRF checks?", "n"},
-		response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},
-		response{"Create project?", "n"})
+		slices.Concat([]response{
+			{"Project directory", "\x15billing\r"},
+			{"gitlab.com/acme/accounts", "\x15bad+module\r"},
+			{"invalid module path", "\x15example.org/team/service\r"},
+		}, customized(t, map[string]response{
+			"What would you like to build?": fullstack, "Transport": {"HTTP only", "j\r"}, "Database": {"MySQL with GORM", "j\r"},
+			"Pattern": {"CQRS command", "j\r"}, "Layout": {"Feature-first", "j\r"}, "Development environment": {"Docker Compose", "j\r"},
+			"Add unit tests?": {"Add unit tests?", "y"}, "Project Guide": claudeCode,
+			"Require email verification?": {"Require email verification?", "y"}, "Enable CSRF checks?": {"Enable CSRF checks?", "n"},
+			"Install dependencies?": {"Install dependencies?", "n"}, "Initialize Git?": {"Initialize Git?", "n"},
+		}), []response{{"Create project?", "n"}})...)
 	if err == nil || !strings.Contains(out, "Review billing (module example.org/team/service)") || !strings.Contains(out, "type=fullstack transport=http db=mysql orm=gorm") || !strings.Contains(out, "pattern=cqrs layout=feature dev-env=docker ci=gitlab guide=claude-code") || !strings.Contains(out, "unit tests=true email verification=true csrf=false install=false git=false") || !strings.Contains(out, "cancelled") {
 		t.Fatalf("cancel: %v %q", err, out)
 	}
@@ -400,7 +442,7 @@ func TestWizardShellPipe(t *testing.T) {
 	}
 	launcher := `printf '%s\n' 'exec "$@"' | sh -s -- "$@"`
 	out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", support.BuildInstaller(t), "shop", "--config", "settings.yml", "--no-install", "--no-git"},
-		customize, apiOnly, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"}, response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"}, noGuide, response{"Create project?", "y"})
+		append(customized(t, switchesByFlag), response{"Create project?", "y"})...)
 	if err != nil || !strings.Contains(out, "module example.org/team/shop") || !strings.Contains(out, "email verification=false csrf=true") {
 		t.Fatalf("shell launch: %v %q", err, out)
 	}

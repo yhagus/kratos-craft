@@ -26,6 +26,9 @@ type Step struct {
 	env []string
 	// tools returns the programs the project in dir needs for the step.
 	tools func(dir string) ([]Tool, error)
+	// reminder, if any, formats what the project lacks until the step has run,
+	// given the tools it needs, or none when the project does not say.
+	reminder func(needs []Tool) string
 }
 
 // Tool is a program a Step needs, in the version the project requires.
@@ -70,6 +73,20 @@ func (s Step) Tools(dir string) ([]Tool, error) {
 	return s.tools(filepath.Join(dir, s.Dir))
 }
 
+// Reminder says what the project at dir lacks until the step has run and which
+// tools that takes. It is empty when nothing works without the step, so its
+// command says enough.
+func (s Step) Reminder(dir string) string {
+	if s.reminder == nil {
+		return ""
+	}
+	needs, err := s.Tools(dir)
+	if err != nil {
+		needs = nil
+	}
+	return s.reminder(needs)
+}
+
 // SetsUpContainers reports whether containers install all dependencies, so
 // that the host needs Docker only: Fullstack with Docker development.
 func SetsUpContainers(s options.Settings) bool {
@@ -88,7 +105,7 @@ func Steps(s options.Settings) []Step {
 	}
 	steps := []Step{{Command: []string{"go", "mod", "download"}, env: []string{"GOWORK=off"}, tools: goTools}}
 	if s.Fullstack() {
-		steps = append(steps, Step{Command: []string{"pnpm", "install", "--frozen-lockfile"}, Dir: "web", tools: webTools})
+		steps = append(steps, Step{Command: []string{"pnpm", "install", "--frozen-lockfile"}, Dir: "web", tools: webTools, reminder: webReminder})
 	}
 	return steps
 }
@@ -249,6 +266,19 @@ func webTools(dir string) ([]Tool, error) {
 		install: "npm install --global pnpm@" + pnpm,
 		check:   func(dir string) error { return checkPNPM(dir, pnpm) },
 	}}, nil
+}
+
+// webReminder tells how to work before the web dependencies are installed.
+func webReminder(needs []Tool) string {
+	names := make([]string, len(needs))
+	for i, tool := range needs {
+		names[i] = tool.String()
+	}
+	versions := strings.Join(names, " and ")
+	if versions == "" {
+		versions = "the versions web/README.md names"
+	}
+	return "Install the web dependencies with " + versions + ". Until then, make dev-api starts the API alone."
 }
 
 // checkNode accepts every release of the pinned major version. Node.js keeps

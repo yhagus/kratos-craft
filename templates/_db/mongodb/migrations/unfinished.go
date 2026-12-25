@@ -32,38 +32,54 @@ const (
 //go:embed *.go
 var sources embed.FS
 
-// UnfinishedError reports a migration with a placeholder left in one of its
-// functions.
+// UnfinishedError reports a migration with one function not written yet.
 type UnfinishedError struct {
-	name    string
+	name string
+	// missing is the placeholder of that function.
 	missing placeholder
+	// unlisted is true when the registry lists no such function, and false when
+	// the function still uses its placeholder.
+	unlisted bool
 }
 
 func (e *UnfinishedError) Error() string {
+	function, purpose, action, retry, outcome := "up", "makes the change", "do", "migrate", "The migration stays pending"
 	if e.missing == downPlaceholder {
-		return fmt.Sprintf("migrations/%s.go: the down function is not implemented: replace %s with the code that undoes the change, then run the rollback again. The migration stays applied", e.name, e.missing)
+		function, purpose, action, retry, outcome = "down", "undoes the change", "undo", "run the rollback", "The migration stays applied"
 	}
-	return fmt.Sprintf("migrations/%s.go: the up function is not implemented: replace %s with the code that makes the change, then migrate again. The migration stays pending", e.name, e.missing)
+	if e.unlisted {
+		return fmt.Sprintf("migrations/registry.go lists no %s function for %s: add one that %s, or returns nil when there is nothing to %s, then %s again. %s",
+			function, e.name, purpose, action, retry, outcome)
+	}
+	return fmt.Sprintf("migrations/%s.go: the %s function is not implemented: replace %s with the code that %s, then %s again. %s",
+		e.name, function, e.missing, purpose, retry, outcome)
 }
 
-// checkFinished returns an *UnfinishedError when the source file of the
-// migration called name uses p outside comments. It cannot check a
-// migration written in a file with another name.
-func checkFinished(name string, p placeholder) error {
-	source, err := sources.ReadFile(name + ".go")
+// checkFinished returns an *UnfinishedError when m lists no function for the
+// direction of p, or when its source file uses p outside comments. It cannot
+// check the source of a migration written in a file with another name.
+func checkFinished(m Migration, p placeholder) error {
+	function := m.Up
+	if p == downPlaceholder {
+		function = m.Down
+	}
+	if function == nil {
+		return &UnfinishedError{name: m.Name, missing: p, unlisted: true}
+	}
+	source, err := sources.ReadFile(m.Name + ".go")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	file, err := parser.ParseFile(token.NewFileSet(), name+".go", source, parser.SkipObjectResolution)
+	file, err := parser.ParseFile(token.NewFileSet(), m.Name+".go", source, parser.SkipObjectResolution)
 	if err != nil {
 		return err
 	}
 	for node := range ast.Preorder(file) {
 		if ident, ok := node.(*ast.Ident); ok && ident.Name == string(p) {
-			return &UnfinishedError{name, p}
+			return &UnfinishedError{name: m.Name, missing: p}
 		}
 	}
 	return nil

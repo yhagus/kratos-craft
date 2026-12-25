@@ -16,7 +16,7 @@ sections:
     statement that contains semicolons, such as a trigger, in Goose's
     `StatementBegin` and `StatementEnd` annotations.
 
-    A section without SQL, or with its placeholder left in, is unfinished.
+    A section that is missing, has no SQL or keeps its placeholder is unfinished.
     While a pending migration has an unfinished Up section, `make db-migrate`
     applies none of the pending migrations. `make db-rollback` refuses to undo
     a migration whose Down section is unfinished and leaves it applied. When a

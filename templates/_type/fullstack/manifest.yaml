@@ -13,11 +13,15 @@ sections:
     [browser tests](#browser-tests). In local development, `dev` and `dev-web`
     use them too. In Docker development, the web container has its own.
 
-    The application starts with two account pages:
+    The application starts with these account pages:
 
     | Path | Shows |
     | --- | --- |
+    | `/register` | The form for a new account, which continues at `/login`. |
+    | `/verify-email` | The page that a verification email links to. It verifies the address when the visitor presses its button. |
     | `/login` | The sign-in form. Afterwards the visitor returns to the page that asked for it. |
+    | `/forgot-password` | The form that asks for a password reset email. |
+    | `/reset-password` | The page that a reset email links to, with the form for the new password. |
     | `/dashboard` | The profile of the signed-in user and a button to sign out. Anyone else is sent to `/login`. |
 
     The access token stays in memory and the refresh token in an HttpOnly,

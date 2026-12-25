@@ -19,9 +19,9 @@ Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, 
 
 - Use Buf with `buf.yaml`, `buf.gen.yaml` and pinned plugins. Generate Go messages, Kratos HTTP bindings, OpenAPI documentation and gRPC bindings when selected. Commit generated source with its inputs.
 - Provide `make generate`, `make proto`, `make proto-lint` and `make proto-breaking`.
-- Run Air through `make dev` for local rebuilds and restarts. Keep Air out of production builds. In Fullstack projects with local development, `make dev` starts the API and the web application together, `make dev-api` and `make dev-web` start one of them, and stopping `make dev` stops both.
+- Run Air through `make dev` for local rebuilds and restarts. Keep Air out of production builds. In Fullstack projects with local development, `make dev` starts the API and the web application together, `make dev-api` and `make dev-web` start one of them, and stopping `make dev` stops both. When one exits, the other stops too. In Docker development they are independent services, so one keeps running when the other stops or fails.
 - Provide consistent Make targets for formatting with gofmt, import organization with goimports, linting with golangci-lint, static checks with go vet, vulnerability scanning with govulncheck, and Go tests with race detection and coverage.
-- Provide `make test-feature` for the mandatory scenarios in `tests/` and `make test` for every enabled suite. Projects created with `--unit-tests` add `make test-unit` for isolated business rules tested beside the code. Each command fails when its suite has no tests, and the pipelines run every Go suite through `make cover`.
+- Provide `make test` for every Go test of the project, wherever it is, and `make test-feature` for the mandatory scenarios in `tests/` alone. Projects created with `--unit-tests` add `make test-unit` for isolated business rules tested beside the code. `make test` fails when an enabled suite has no tests, as `make test-feature` and `make test-unit` do for theirs. The pipelines run the same tests through `make cover`.
 - Reject tautological tests through `make tests-check`, part of `make check`, so every pipeline and projects without one apply it. In Fullstack projects it also reads the browser specs, with a rule for the pinned Oxlint. The generated README explains the [review](test-review.md) it cannot replace.
 
 ### Browser tests
@@ -56,10 +56,24 @@ In Fullstack projects `make check` ends with `make web-check`, the format, lint 
 ## Operations
 
 - Run migrations explicitly before deployment. Server startup never applies migrations. Local setup uses `make db-migrate`, `make db-seed`, then `make dev`.
-- Create migrations with `make db-create NAME=add_phone_to_users`, without a database connection. PostgreSQL and MySQL projects get a Goose SQL file. MongoDB projects get a Go file with an up and a down function, listed in `migrations/registry.go`. Migrating refuses every pending migration while one has an unfinished up operation, and rolling back refuses a migration whose down operation is unfinished.
+- Create migrations with `make db-create NAME=add_phone_to_users`, without a database connection. PostgreSQL and MySQL projects get a Goose SQL file. MongoDB projects get a Go file with an up and a down function, listed in `migrations/registry.go`. [Unfinished migrations](#unfinished-migrations) never run.
 - Keep `/health` compatible with the Nest contract by checking the database and Redis. Expose `/livez` for process liveness and `/readyz` for traffic readiness. Serve Swagger UI at `/docs` and the specification at `/openapi.json`. Allow disabling documentation in production.
 - Make OpenTelemetry trace export over OTLP and restricted Prometheus `/metrics` exposure configurable. Starting the application requires no telemetry backend. Shut down HTTP, gRPC, workers and database clients gracefully.
 - Default Docker Compose services are the selected database, Redis and Mailpit. The optional `observability` profile adds Prometheus, Grafana, OpenTelemetry Collector and Jaeger. Include a dashboard for request rates, latency, errors and background jobs.
+
+### Unfinished migrations
+
+A new migration has placeholders in place of its up and down operations. The migration commands refuse to run an operation that is not written yet, instead of recording a change that never happened.
+
+- `make db-migrate` checks every pending migration before it applies the first. One unfinished up operation stops them all, including finished migrations with lower numbers, so the history never stops partway.
+- A migration with a finished up and an unfinished down operation applies. `make db-rollback` then refuses it and leaves it applied.
+- In SQL projects, a section that is missing or holds no SQL is unfinished as well. `SELECT 1;` states that there is nothing to do or undo.
+- In MongoDB projects, a function that still uses its placeholder is unfinished, whatever else it does, and so is a migration listed without that function. `return nil` states that there is nothing to do or undo.
+
+Creation never overwrites a file and leaves the migrations as they were when it fails. It refuses a name that another migration already uses and a second creation that runs at the same time. In MongoDB projects it also refuses:
+
+- a registry that is not one plain list in order, does not parse or cannot be written
+- a name whose file Go would skip because it ends like a test or platform file, such as `add_linux`
 
 ## Environments
 

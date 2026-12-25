@@ -29,16 +29,7 @@ func TestBrowserSuite(t *testing.T) {
 	requireWebTools(t)
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack", "--unit-tests")
-	run := func(wantSuccess bool, name string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(name, args...)
-		cmd.Dir, cmd.Env = dir, append(os.Environ(), "GOWORK=off", "NUXT_TELEMETRY_DISABLED=1")
-		out, err := cmd.CombinedOutput()
-		if (err == nil) != wantSuccess {
-			t.Fatalf("%s %v: %v %s", name, args, err, out)
-		}
-		return string(out)
-	}
+	run := commandsIn(t, dir, "GOWORK=off", "NUXT_TELEMETRY_DISABLED=1")
 	suite := func(wantSuccess bool) string {
 		t.Helper()
 		return run(wantSuccess, "go", "test", "-count=1", "-v", "./tests/browser")

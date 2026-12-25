@@ -149,7 +149,10 @@ copy the sources back. `TestEmbeddedFilesAreSources` fails when dependencies,
 build output or a `.env` stay behind here. To update the pins, set exact
 versions in `package.json` (and `.nvmrc` with `engines.node`), run
 `pnpm install`, `pnpm check` and `pnpm build` there, then copy back
-`package.json` and `pnpm-lock.yaml`.
+`package.json` and `pnpm-lock.yaml`. A new pnpm version also goes into the
+setup section of `web/README.md`, which names it twice, and a new Node.js
+version into `_dev/docker-fullstack/Dockerfile.web.dev`. `TestDevelopmentModes`
+fails when either file names another version than `web/` pins.
 
 ## Transports
 
@@ -216,12 +219,12 @@ pattern, layout and database, so test only shared `_base` code, and take
 expected values from the rule rather than the code. No other layer may add a
 `_test.go` outside `tests/`: `TestRenderMatrix` rejects it.
 
-`_base/Makefile.tmpl` lists the enabled suites in `SUITES`; `make test` runs
-`test-<suite>` for each. `_base/scripts/test-packages.sh` selects a suite's Go
-packages by location and fails when there are none, which also stops
-`test-race` and `cover`. Those two run `./...`, so start a suite in another
-language from a Go package in `tests/`, as the browser tests do. Then every
-command includes it.
+`_base/Makefile.tmpl` lists the enabled suites in `SUITES`.
+`_base/scripts/test-packages.sh` selects a suite's Go packages by location for
+`test-feature` and `test-unit`, and fails when there are none, which also stops
+`test`, `test-race` and `cover`. Those three run `./...`, so start a suite in
+another language from a Go package in `tests/`, as the browser tests do. Then
+every command includes it.
 
 `_type/fullstack/tests/browser` runs the Playwright specs of `web/tests`. It
 starts the database through `tests/support` and works for every `_db`
@@ -285,8 +288,9 @@ or the installer.
 `internal/data`, migrations, Compose service and settings. `_sql` joins
 every relational selection (`options.Settings.Relational`) with what
 PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
-from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
-`tests/schema/lifecycle_test.go`, the migration lifecycle scenario. MongoDB
+from `_db/<db>/cmd/migrate/dialect.go`, its Make targets,
+`tests/schema/lifecycle_test.go`, the migration lifecycle scenario, and
+`tests/support/state.go`, the fixtures whose SQL both accept. MongoDB
 has its own `cmd/migrate`, targets and scenario, and `_base/tests/schema`
 holds the helpers both scenarios use. `_orm/<orm>` owns the stores and keeps
 their SQL portable across databases. `_persistence/<db>-<orm>` holds what
@@ -345,9 +349,10 @@ run `make sqlc` in a generated project and copy `internal/data/sqlcdb` back.
 The feature suite under `_base/tests` is shared by every pairing. Each
 `_db` layer supplies `tests/support` with the same API: `StartDatabase`,
 `LatestMigration` and `OpenState`, whose `State` reads and adjusts stored
-records the suite cannot reach through public interfaces.
-Keep SQL and driver calls out of the shared tests; add a `State` method to
-every `_db` layer instead. Scenarios exercise behavior through Make targets,
+records the suite cannot reach through public interfaces. For PostgreSQL and
+MySQL, `_sql` holds `State` itself and the methods they share.
+Keep SQL and driver calls out of the shared tests; add a `State` method for
+every database instead, in `_sql` when both dialects accept its SQL. Scenarios exercise behavior through Make targets,
 the built server, HTTP and gRPC, never through business, store or server
 packages. `State` only prepares fixtures and faults (`RefuseGrant`,
 `RefuseMail`, `BreakProfiles`), moves due times (`LoseHandoff`, `ExpireClaim`)

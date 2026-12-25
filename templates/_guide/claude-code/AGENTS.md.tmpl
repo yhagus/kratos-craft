@@ -55,7 +55,7 @@ commands there.
 {{- end}}
 - Schema: `make db-status`, `make db-rollback`.
 {{- end}}
-- Test: `make test` runs every suite and needs Docker{{if .Fullstack}} and, for the browser tests, the tools of `web/`{{end}}. One suite: `go test -count=1 ./tests/migration`.
+- Test: `make test` runs every Go test and needs Docker{{if .Fullstack}} and, for the browser tests, the tools of `web/`{{end}}. One suite: `go test -count=1 ./tests/migration`.
 {{- if .UnitTests}}
   `make test-feature` runs the scenarios alone, and `make test-unit` the unit tests, without Docker.
 {{- end}}

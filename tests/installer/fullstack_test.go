@@ -436,16 +436,6 @@ func TestBackendWithoutNode(t *testing.T) {
 	}
 }
 
-// webTools returns the Node.js and pnpm versions the web package pins.
-func webTools(t *testing.T) (node, pnpm string) {
-	t.Helper()
-	match := regexp.MustCompile(`"packageManager": "pnpm@([^"]+)"`).FindStringSubmatch(projectFile(t, webSource, "package.json"))
-	if match == nil {
-		t.Fatal("web/package.json pins no pnpm")
-	}
-	return strings.TrimSpace(projectFile(t, webSource, ".nvmrc")), match[1]
-}
-
 // gateEnv is set by the Make targets of the release gate. It turns a missing
 // tool or a taken port from a reason to skip a test into a failure.
 const gateEnv = "KRATOS_CRAFT_GATE"
@@ -465,7 +455,7 @@ func unavailable(t *testing.T, format string, args ...any) {
 // pnpm are on PATH.
 func requireWebTools(t *testing.T) {
 	t.Helper()
-	node, pnpm := webTools(t)
+	node, pnpm := webPins(t)
 	for _, tool := range []struct{ name, version string }{{"node", "v" + node}, {"pnpm", pnpm}} {
 		out, err := exec.Command(tool.name, "--version").Output()
 		if got := strings.TrimSpace(string(out)); err != nil || got != tool.version {
@@ -485,17 +475,7 @@ func TestGeneratedWebTypes(t *testing.T) {
 	requireWebTools(t)
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack", "--unit-tests")
-	run := func(wantSuccess bool, name string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(name, args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "CI=true", "NUXT_TELEMETRY_DISABLED=1")
-		out, err := cmd.CombinedOutput()
-		if (err == nil) != wantSuccess {
-			t.Fatalf("%s %v: %v %s", name, args, err, out)
-		}
-		return string(out)
-	}
+	run := commandsIn(t, dir, "CI=true", "NUXT_TELEMETRY_DISABLED=1")
 	const (
 		document = "internal/server/openapi.swagger.json"
 		types    = "web/app/generated/api.ts"
@@ -590,7 +570,7 @@ func TestMissingWebToolsAreNamed(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the Make targets need a Unix shell")
 	}
-	node, pnpm := webTools(t)
+	node, pnpm := webPins(t)
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
 	for _, tc := range []struct{ name, node, pnpm, want string }{
@@ -638,7 +618,7 @@ func TestMissingChromiumIsNamed(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the Make targets need a Unix shell")
 	}
-	node, pnpm := webTools(t)
+	node, pnpm := webPins(t)
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
 	if err := os.Mkdir(filepath.Join(dir, "web/node_modules"), 0o755); err != nil {
@@ -705,17 +685,7 @@ func TestWebPackageBuilds(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
 	web := filepath.Join(dir, "web")
-	run := func(wantSuccess bool, name string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(name, args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "CI=true", "NUXT_TELEMETRY_DISABLED=1")
-		out, err := cmd.CombinedOutput()
-		if (err == nil) != wantSuccess {
-			t.Fatalf("%s %v: %v %s", name, args, err, out)
-		}
-		return string(out)
-	}
+	run := commandsIn(t, dir, "CI=true", "NUXT_TELEMETRY_DISABLED=1")
 	run(true, "pnpm", "--dir", "web", "install", "--frozen-lockfile")
 	run(true, "make", "tests-check", "web-check", "web-build")
 	// Static hosts answer deep links with this page.

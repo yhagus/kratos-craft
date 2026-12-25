@@ -79,13 +79,14 @@ func status(t *testing.T) string {
 	return lines.String()
 }
 
-// refuse checks that target fails naming file and leaves the history as
-// want and the migrations on disk as they were.
-func refuse(t *testing.T, target, file, want string) {
+// refuse checks that target fails naming file and advice, what the developer
+// has to do, and leaves the history as want and the migrations on disk as
+// they were.
+func refuse(t *testing.T, target, file, advice, want string) {
 	t.Helper()
 	before := contents(t)
-	if out := run(t, false, "make", target); !strings.Contains(out, file) || !strings.Contains(out, "not implemented") {
-		t.Errorf("%s does not explain that %s is unfinished: %s", target, file, out)
+	if out := run(t, false, "make", target); !strings.Contains(out, file) || !strings.Contains(out, advice) {
+		t.Errorf("%s does not say %q about %s: %s", target, advice, file, out)
 	}
 	if got := status(t); got != want {
 		t.Errorf("status after the refused %s:\n%s\nwant:\n%s", target, got, want)
