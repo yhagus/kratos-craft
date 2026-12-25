@@ -200,7 +200,7 @@ func TestPairwiseSubset(t *testing.T) {
 }
 
 // Every combination of application and tooling choices renders offline:
-// the review names every choice, the development mode and pipeline files
+// the review names every choice, the README names only Go types that exist, the development mode and pipeline files
 // match the selection, Go sources are gofmt-clean, YAML files parse and the
 // pipeline runs only Make targets the project defines.
 func TestRenderMatrix(t *testing.T) {
@@ -270,6 +270,11 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 	}
 
 	checkStructure(t, dir, c)
+	// The README names the types of the selected pattern and layout.
+	files := snapshot(t, dir)
+	if checkGoNames(t, files, files["README.md"]) == 0 {
+		t.Error("README.md names no Go types: the pattern misses them")
+	}
 	if stray := strayTests(t, dir); len(stray) > 0 {
 		t.Errorf("tests outside tests/ without --unit-tests: %q", stray)
 	}

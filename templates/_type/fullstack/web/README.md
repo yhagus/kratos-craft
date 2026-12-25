@@ -97,7 +97,24 @@ Some situations still cost a session or some time:
 - A tab that cannot get its turn within 10 seconds reports that the server could not be reached. The user can try again.
 - Browsers have Web Locks only on HTTPS and localhost. On any other address, two tabs that refresh in the same instant can end the session.
 
+## Emailed links
+
+The API emails links such as `/reset-password?token=...`. The token is as good as a password until it is used or expires, so:
+
+- `definePageMeta({ middleware: "emailed-token" })` moves it out of the address before the page loads. The page gets it once from `takeEmailedToken()` and keeps it in memory. Never store or log it.
+- A reload therefore loses the token. The page then asks the user to open the email again, where the link still works until it is used.
+- `nuxt.config.ts` sets a referrer policy that keeps the address of a page out of every request.
+- The first request for the page does carry the token, so it can appear in the access log of the static host.
+
+`/forgot-password` shows the same answer for every address, because the API does not say whether an account exists. Keep it that way when you change the text.
+
+Changing the password ends every session of the account, so `/reset-password` also ends the session in this browser and continues at `/login`. To confirm a finished step there, set `useSignInNotice()` before the navigation and add its text to `app/pages/login.vue`.
+
 ## Browser tests
+
+`make test-feature` in the project root builds and starts everything these tests need, then runs them. To run only them, use `go test -count=1 -v ./tests/browser` there. Specs directly in `tests/` run with the default settings. Specs for other API settings go in a directory of their own, with a group in `../tests/browser/browser_test.go`.
+
+To run them by hand instead:
 
 The Playwright tests in `tests/` run against the static build and a real, seeded API. They start neither. These variables say where everything is, and the run stops at once when one is missing:
 
@@ -108,7 +125,7 @@ The Playwright tests in `tests/` run against the static build and a real, seeded
 | `E2E_MAILPIT_URL`                        | Address of Mailpit's web interface.        |
 | `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | The seeded administrator, from `../.env`.  |
 
-Use the same host name for both applications, such as `localhost`. The browser treats `localhost` and `127.0.0.1` as different sites and withholds the refresh cookie. The API needs the web address in `WEB_APP_URL` and `CORS_ORIGINS`, and higher limits than usual, for example `AUTH_THROTTLE_LOGIN=1000/1m` and `THROTTLE_LIMIT=100000`.
+Use the same host name for both applications, such as `localhost`. The browser treats `localhost` and `127.0.0.1` as different sites and withholds the refresh cookie. The API needs the web address in `WEB_APP_URL` and `CORS_ORIGINS`, higher limits than usual, and its worker running, because the tests follow links from real emails. Set `AUTH_THROTTLE_LOGIN`, `AUTH_THROTTLE_REGISTER`, `AUTH_THROTTLE_MAIL` and `AUTH_THROTTLE_RESET` to, for example, `1000/1m`, and `THROTTLE_LIMIT` to `100000`.
 
 The specs in `tests/short-access-token` wait for access tokens to expire, so they need an API with `ACCESS_TOKEN_TTL=3s`. The others pass with that setting too.
 
@@ -118,6 +135,8 @@ NUXT_PUBLIC_API_BASE_URL="$E2E_API_URL" pnpm build
 pnpm serve:static 3000 # keeps running; use another terminal for the next command
 pnpm test:e2e
 ```
+
+Tests share the administrator and must not change it. `tests/support/accounts.ts` creates an account for one test, and `tests/support/mail.ts` finds the links it was sent.
 
 `pnpm serve:static` takes the port as its argument or from `PORT`, listens on `HOST` (`localhost` by default) and fails when the port is taken.
 

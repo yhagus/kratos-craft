@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { ApiClient } from "../../app/utils/api";
-import { countSessions, createAccount } from "../support/accounts";
+import { countSessions, createVerifiedAccount } from "../support/accounts";
 import { expectDashboardOf, PROFILE_URL, REFRESH_URL } from "../support/session";
 import { signIn } from "../support/signIn";
 
@@ -33,15 +33,18 @@ function watchAccessToken(page: Page): { hasExpired(): Promise<boolean> } {
   };
 }
 
-test("refreshes once for all requests in flight and repeats them in full", async ({ page }) => {
-  const account = await createAccount("Ada Lovelace");
+test("refreshes once for all requests in flight and repeats them in full", async ({
+  page,
+  request,
+}) => {
+  const account = await createVerifiedAccount(request);
   const accessToken = watchAccessToken(page);
   await signIn(page, account);
   await expect.poll(accessToken.hasExpired, { timeout: EXPIRY_LIMIT_MS }).toBe(true);
 
   let refreshes = 0;
-  page.on("request", (request) => {
-    if (request.url() === REFRESH_URL && request.method() === "POST") refreshes++;
+  page.on("request", (sent) => {
+    if (sent.url() === REFRESH_URL && sent.method() === "POST") refreshes++;
   });
   // No page sends a body with an access token yet, so this uses the client that the pages use.
   const statuses = await page.evaluate(async () => {
@@ -62,8 +65,11 @@ test("refreshes once for all requests in flight and repeats them in full", async
   );
 });
 
-test("keeps both tabs signed in when their access tokens expire together", async ({ context }) => {
-  const account = await createAccount();
+test("keeps both tabs signed in when their access tokens expire together", async ({
+  context,
+  request,
+}) => {
+  const account = await createVerifiedAccount(request);
   const [first, second] = [await context.newPage(), await context.newPage()];
   const tokens = [watchAccessToken(first), watchAccessToken(second)];
   await signIn(first, account);
@@ -79,17 +85,17 @@ test("keeps both tabs signed in when their access tokens expire together", async
   await Promise.all([expectDashboardOf(first, account), expectDashboardOf(second, account)]);
 });
 
-test("closes the session on the API with an expired access token", async ({ page }) => {
-  const account = await createAccount();
+test("closes the session on the API with an expired access token", async ({ page, request }) => {
+  const account = await createVerifiedAccount(request);
   const accessToken = watchAccessToken(page);
   await signIn(page, account);
-  expect(await countSessions(account)).toBe(1);
+  expect(await countSessions(request, account)).toBe(1);
   await expect.poll(accessToken.hasExpired, { timeout: EXPIRY_LIMIT_MS }).toBe(true);
 
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await expect(page.getByRole("main").getByRole("status")).toHaveText("You are signed out.");
-  expect(await countSessions(account)).toBe(0);
+  expect(await countSessions(request, account)).toBe(0);
 });
 
 /** Loads the profile again without loading the application again. */

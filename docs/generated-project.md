@@ -2,9 +2,11 @@
 
 These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages and testing options.
 
-Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. The one link is the types generated from the API: `make generate` and `make generate-check` cover them and need the Node.js and pnpm versions `web/` pins.
+Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Go checks, Protobuf module, Air and image. Two things link them, and both need the Node.js and pnpm versions `web/` pins: `make generate` and `make generate-check` cover the types generated from the API, and the feature suite runs the [browser tests](#browser-tests).
 
-Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, keeps the agent out of `web/` and needs nothing but Claude Code.
+The web application has a sign-in page at `/login` and a protected `/dashboard` with the user's own profile and sign-out. It keeps the access token in memory only and ignores the refresh token in the response body, since the API also sets it as an HttpOnly, `SameSite=Strict` cookie. Deploy both on the same site, as [ADR 0023](adr/0023-use-same-site-browser-sessions.md) requires.
+
+Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, and needs nothing but Claude Code. A Fullstack project's `AGENTS.md` also covers the web application's conventions, commands and typed API client, while the agent stays out of `web/`.
 
 ## Runtime
 
@@ -21,6 +23,12 @@ Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, 
 - Provide consistent Make targets for formatting with gofmt, import organization with goimports, linting with golangci-lint, static checks with go vet, vulnerability scanning with govulncheck, and Go tests with race detection and coverage.
 - Provide `make test-feature` for the mandatory scenarios in `tests/` and `make test` for every enabled suite. Projects created with `--unit-tests` add `make test-unit` for isolated business rules tested beside the code. Each command fails when its suite has no tests, and the pipelines run every Go suite through `make cover`.
 - Reject tautological tests through `make tests-check`, part of `make check`, so every pipeline and projects without one apply it. The generated README explains the [review](test-review.md) it cannot replace.
+
+### Browser tests
+
+The feature package `tests/browser` of a Fullstack project runs the Playwright specs in `web/tests` in the pinned Chromium. It makes a fresh static build, serves it as a static host would, and runs the built server with its worker against the selected database, Redis and Mailpit, after migrating and seeding through the public commands. All ports are free ones, and everything it started ends with it, also after a failure or an interrupt.
+
+It checks for Node.js, pnpm, the web dependencies and Chromium first. When one is missing it fails with the command that installs it, and never skips. Groups in `tests/browser/browser_test.go` run specs against an API with other settings, one after another at the address the build was made for. The sign-in specs also run with CSRF protection off. An empty group and a spec file outside every group both fail. Playwright's traces and the API log of a failed group stay in `web/test-results/<group>`.
 
 ## Authentication and authorization
 

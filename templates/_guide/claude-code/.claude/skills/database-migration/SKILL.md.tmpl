@@ -22,7 +22,8 @@ This needs no database. It writes the next numbered {{if .Relational}}SQL file{{
 
 {{if .Relational -}}
 Replace the `SELECT migration_not_implemented();` placeholder in the `-- +goose Up` and
-`-- +goose Down` sections. Follow `migrations/00007_audit_events.sql` for style.
+`-- +goose Down` sections. A section that keeps it, or holds no statement, is unfinished. Follow
+`migrations/00007_audit_events.sql` for style.
 
 - Wrap a statement that contains semicolons, such as a trigger, in `-- +goose StatementBegin` and
   `-- +goose StatementEnd`.
@@ -35,8 +36,9 @@ Replace the `SELECT migration_not_implemented();` placeholder in the `-- +goose 
   `CREATE INDEX CONCURRENTLY`, needs `-- +goose NO TRANSACTION` at the top and a migration of its own.
 {{- end}}
 {{- else -}}
-Replace `errUpNotImplemented` and `errDownNotImplemented` in the two functions. Follow
-`migrations/00007_audit_events.go`, which uses the `createCollection` helper.
+Replace `errUpNotImplemented` and `errDownNotImplemented` in the two functions. A function that
+still names its placeholder is unfinished. Follow `migrations/00007_audit_events.go`, which uses the
+`createCollection` helper.
 
 - Applying a migration and recording it are separate steps, so let each function tolerate its own
   partial or repeated run.
@@ -56,9 +58,12 @@ migration, and drop data only when the task says so.
 {{$run}}make db-migrate
 ```
 
-A placeholder left in a pending migration stops all of them, and one left in the reversal stops the
-rollback. The message names the file. `make db-rollback` undoes only the newest migration, so reverse
-yours before another follows it. Correct an applied and shared migration with a new one.
+An unfinished up {{if .Relational}}section{{else}}function{{end}} in one pending migration stops them all, and an
+unfinished down {{if .Relational}}section{{else}}function{{end}} stops the rollback. The message names the file. The rollback undoes
+only the newest migration, so reverse yours before another follows it. Correct an applied and shared
+migration with a new one.
+
+Seed separately with `{{$run}}make db-seed`, also after adding a permission.
 
 ## Follow through
 
@@ -69,5 +74,5 @@ yours before another follows it. Correct an applied and shared migration with a 
 - Update the store in `internal/data` that reads or writes the change.
 - Update `tests/support/database.go` when a fixture touches it.
 
-Done when up, down and up again succeed, `make db-status` reports the migration as applied, and
+Done when up, down and up again succeed, the status command reports the migration as applied, and
 `go test -count=1 ./tests/schema ./tests/migration` passes.

@@ -133,8 +133,11 @@ local in the package it joins.
 ## Web application
 
 API only adds no layer. `_type/fullstack` supplies the web package, its
-README section and `scripts/web-types.sh`, the last step of `make generate`
-and `make generate-check`; `.Fullstack` tells templates that it is there. Both types
+README section, the feature package `tests/browser` and
+`scripts/web-types.sh`, the last step of `make generate` and
+`make generate-check`. Both use `scripts/web-tools.sh`, the one place that
+checks the tools of `web/` and says how to install them. `.Fullstack` tells
+templates that the layer is there. Both types
 must ship the same backend: list any other difference, with its reason, in
 `TestProjectTypesShareTheBackend`.
 
@@ -210,6 +213,13 @@ packages by location and fails when there are none, which also stops
 `test-race` and `cover`. Those two run `./...`, so a suite in another language
 belongs in `test-feature` and needs its own step in `ci` and the pipelines.
 
+`_type/fullstack/tests/browser` is a Go package that runs the Playwright specs
+of `web/tests`, so each of those commands includes it without a step of its
+own. It starts the database through `tests/support` and works for every `_db`
+layer unchanged. Its `groups` pair specs with API settings: add one for specs
+that need other settings. `TestBrowserSuite` runs it in a generated project and
+skips without the pinned Node.js and pnpm.
+
 ## Development environments
 
 `_dev/<environment>` holds what both project types share in one development
@@ -242,10 +252,15 @@ project fields, so describe a choice only inside the condition that selects it.
 Relocation rewrites whole directories and qualified names (`internal/data`,
 `biz.RoleUsecase`) but cannot tell which feature a file joins: choose between
 `internal/biz/role.go` and `internal/role/role.go` with `.Layout`. Write every
-command, path and name as code. `TestProjectGuide` checks that each one exists
-in contrasting projects, that no other choice is mentioned, and the line
-limits. Keep the text self-contained: it may not rely on personal
-configuration, hooks, MCP servers or the installer.
+command, path and name as code. `TestProjectGuide` checks that each one,
+including the `pnpm` scripts of `web/`, exists in contrasting projects, that no
+other choice is mentioned, and the line limits. `TestRenderMatrix` checks that
+the Go types a generated README names exist, so a layer's README section may
+name only types that every pattern and layout it renders with has. The guide's
+web conventions are in the `.Fullstack` block at the end of `AGENTS.md.tmpl`,
+and the web suites have their row in the `feature-testing` table. Keep the text
+self-contained: it may not rely on personal configuration, hooks, MCP servers
+or the installer.
 
 ## Persistence
 

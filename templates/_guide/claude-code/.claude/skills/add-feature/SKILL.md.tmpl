@@ -39,6 +39,10 @@ not reach it.
    `internal/server/grpc.go`{{end}}.
 9. **HTTP reply.** `encodeResponse` in `internal/server/http.go` lists the replies that answer 201 or
    have no body. Add yours there, describe it in `configs/openapi.yaml` and generate again.
+{{- if .Fullstack}}
+10. **Web client.** `make generate` also writes the web client's types. The pages that use the
+    operation are a separate change in `web/`, under "Web application" in `AGENTS.md`.
+{{- end}}
 
 ## New permission
 
