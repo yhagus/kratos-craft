@@ -30,8 +30,9 @@ services:
     # So that make dev-api, which names this service alone, starts them too.
     depends_on: [{{.DB}}, redis, mailpit]
   # The web application. It and the API neither wait for each other nor stop
-  # together. The browser calls the API from outside Compose, so
-  # NUXT_PUBLIC_API_BASE_URL is its address on the host, not a service name.
+  # together. The browser calls the API from outside Compose, at its address on
+  # the host. When you change that port, set NUXT_PUBLIC_API_BASE_URL in
+  # web/.env.
   web:
     build:
       context: ./web
