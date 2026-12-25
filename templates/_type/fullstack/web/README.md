@@ -71,25 +71,48 @@ To refresh only the types from the current document, without Go, run `pnpm gener
 
 ## Sessions
 
-`$session`, in `app/utils/session.ts`, is the only code that knows the access token. Pages use `isSignedIn`, `signIn()` and `signOut()`.
+`$session`, in `app/utils/session.ts`, is the only code that knows the access token. Pages use `isSignedIn`, `endedBy`, `signIn()` and `signOut()`.
 
-- The access token lives in memory. A reload discards it, so the user signs in again.
+- The access token lives in memory. A reload or a new tab gets a new one through the refresh cookie before the first page opens, so the user stays signed in.
 - The refresh token arrives as an HttpOnly cookie. The copy in the response body is ignored. Never put either token in `localStorage`, `sessionStorage` or a readable cookie.
 - A page is protected by `definePageMeta({ requiresSession: true })`. `app/plugins/route-guard.ts` sends signed-out visitors to `/login`, both when they open the page and when their session ends while they are on it, and returns them afterwards.
-- Signing out always ends the session in the browser. When the API does not confirm it, the sign-in page says that the session may still be active.
+- When the access token expires, `$api` refreshes it and sends the request once more, in full. Requests in flight share one refresh.
+- Signing out always ends the session in the browser. When the API does not confirm it, the sign-in page says that the session may still be active. A reload does not bring it back, and the user can sign in again.
+- Only the API's refusal of the refresh cookie ends a session. When the API cannot be reached or answers with 429 or a server error, the page shows the problem and the user stays signed in.
 
 This only controls what the browser shows. The API checks every request itself.
 
+### Several tabs
+
+The tabs of a browser share one refresh cookie. Each refresh replaces it, and the API closes the session when an old one is used again. `app/utils/sharedSession.ts` therefore coordinates the tabs:
+
+- One tab at a time signs in, signs out or refreshes, under a [Web Lock](https://developer.mozilla.org/docs/Web/API/Web_Locks_API). Each tab gets an access token of its own, so no token travels between tabs.
+- Local storage holds the key `session` with a made-up id for each sign-in and whether that session is open or how it ended. Every tab follows it. An answer that arrives after its session ended or was replaced is ignored.
+- When another tab signs in while this one is signed in, this one reloads, so that nothing of the previous user stays on the screen.
+
+Some situations still cost a session or some time:
+
+- When the connection drops after the API replaced the cookie, the browser never receives the new one. The next refresh is refused and the user signs in again.
+- When a tab is closed or reloaded while it refreshes, its request goes on. The next refresh waits up to 2 seconds for that answer. An answer that takes longer ends the session as above.
+- A tab that cannot get its turn within 10 seconds reports that the server could not be reached. The user can try again.
+- Browsers have Web Locks only on HTTPS and localhost. On any other address, two tabs that refresh in the same instant can end the session.
+
+## Registration
+
+`/register` creates an account and continues at `/login`. It starts no session. When another tab signed in meanwhile, that session stays and `/register` confirms the new account itself. The web application does not know whether the API requires a verified email address, so the same build works when `EMAIL_VERIFICATION_ENABLED` changes. The API decides at sign-in: when it answers `AUTH_EMAIL_NOT_VERIFIED`, the sign-in page explains what to do and offers a new link.
+
 ## Emailed links
 
-The API emails links such as `/reset-password?token=...`. The token is as good as a password until it is used or expires, so:
+The API emails links to `/verify-email?token=...` and `/reset-password?token=...`. The token is as good as a password until it is used or expires, so:
 
 - `definePageMeta({ middleware: "emailed-token" })` moves it out of the address before the page loads. The page gets it once from `takeEmailedToken()` and keeps it in memory. Never store or log it.
 - A reload therefore loses the token. The page then asks the user to open the email again, where the link still works until it is used.
 - `nuxt.config.ts` sets a referrer policy that keeps the address of a page out of every request.
 - The first request for the page does carry the token, so it can appear in the access log of the static host.
 
-`/forgot-password` shows the same answer for every address, because the API does not say whether an account exists. Keep it that way when you change the text.
+`/verify-email` sends the token only when the visitor presses its button. Mail scanners open links too, and one that verified on load could use up the link or confirm an address that somebody else registered with.
+
+`/forgot-password` and the form for a new verification link show the same answer for every address, because the API does not say whether an account exists. Keep it that way when you change the text.
 
 Changing the password ends every session of the account, so `/reset-password` also ends the session in this browser and continues at `/login`. To confirm a finished step there, set `useSignInNotice()` before the navigation and add its text to `app/pages/login.vue`.
 
@@ -108,14 +131,18 @@ The Playwright tests in `tests/` run against the static build and a real, seeded
 | `E2E_MAILPIT_URL`                        | Address of Mailpit's web interface.        |
 | `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | The seeded administrator, from `../.env`.  |
 
-Use the same host name for both applications, such as `localhost`. The browser treats `localhost` and `127.0.0.1` as different sites and withholds the refresh cookie. The API needs the web address in `WEB_APP_URL` and `CORS_ORIGINS`, higher limits than usual, and its worker running, because the tests follow links from real emails. Set `AUTH_THROTTLE_LOGIN`, `AUTH_THROTTLE_REGISTER`, `AUTH_THROTTLE_MAIL` and `AUTH_THROTTLE_RESET` to, for example, `1000/1m`.
+Use the same host name for both applications, such as `localhost`. The browser treats `localhost` and `127.0.0.1` as different sites and withholds the refresh cookie. The API needs the web address in `WEB_APP_URL` and `CORS_ORIGINS`, higher limits than usual, and its worker running, because the tests follow links from real emails. Set `AUTH_THROTTLE_LOGIN`, `AUTH_THROTTLE_REGISTER`, `AUTH_THROTTLE_MAIL` and `AUTH_THROTTLE_RESET` to, for example, `1000/1m`, and `THROTTLE_LIMIT` to `100000`.
+
+The specs in `tests/short-access-token` wait for access tokens to expire, so they need an API with `ACCESS_TOKEN_TTL=3s`. The others pass with that setting too.
 
 ```sh
 pnpm exec playwright install --only-shell chromium
 NUXT_PUBLIC_API_BASE_URL="$E2E_API_URL" pnpm build
 pnpm serve:static 3000 # keeps running; use another terminal for the next command
-pnpm test:e2e
+pnpm test:e2e 'tests/[^/]+\.spec\.ts$'
 ```
+
+That runs the tests directly in `tests/`, which need `EMAIL_VERIFICATION_ENABLED=true`. To run those in a directory, restart the API with the settings of its group in `../tests/browser/browser_test.go` and name the directory, such as `pnpm test:e2e verification-off`.
 
 Tests share the administrator and must not change it. `tests/support/accounts.ts` creates an account for one test, and `tests/support/mail.ts` finds the links it was sent.
 
