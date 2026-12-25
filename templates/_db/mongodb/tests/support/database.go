@@ -229,6 +229,26 @@ func (s *State) ReplaceGrants(t *testing.T, name string, permissions ...string) 
 	s.update(t, "roles", bson.D{{Key: "name", Value: name}}, bson.D{{Key: "permissions", Value: permissions}})
 }
 
+// RefuseGrant makes the database reject new grants of permission, so a role
+// change fails after its first writes. allow lifts the refusal.
+func (s *State) RefuseGrant(t *testing.T, permission string) (allow func()) {
+	t.Helper()
+	validate := func(validator bson.D) {
+		t.Helper()
+		// Moderate validation leaves roles that already hold the grant alone.
+		err := s.db.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: "roles"},
+			{Key: "validator", Value: validator}, {Key: "validationLevel", Value: "moderate"}}).Err()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	validate(bson.D{{Key: "permissions", Value: bson.D{{Key: "$ne", Value: permission}}}})
+	return func() {
+		t.Helper()
+		validate(bson.D{})
+	}
+}
+
 // BackdateSession moves the session's creation age into the past.
 func (s *State) BackdateSession(t *testing.T, id string, age time.Duration) {
 	t.Helper()

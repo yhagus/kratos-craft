@@ -1,11 +1,13 @@
 package contract_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"net"
 	"net/http"
-	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,38 +21,22 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "example.com/contract/api/probe/v1"
-	"example.com/contract/internal/biz"
-	"example.com/contract/internal/server"
-	"example.com/contract/internal/service"
 )
-
-type probe struct {
-	v1.UnimplementedProbeServiceServer
-}
-
-func (probe) Update(_ context.Context, in *v1.UpdateRequest) (*v1.UpdateResponse, error) {
-	if strings.HasPrefix(in.GetName(), "fail:") {
-		return nil, fmt.Errorf("private policy: %w", biz.Failure(strings.TrimPrefix(in.GetName(), "fail:")))
-	}
-	return &v1.UpdateResponse{Items: []*v1.View{{Id: in.Id, Email: in.Email, NamePresent: in.Name != nil, RolesPresent: in.RoleIds != nil, Name: in.GetName()}}}, nil
-}
 
 const id = "0190c69b-5145-77ac-a247-708f931ce9b1"
 
+// TestTransport drives the probe operations of the running server over HTTP
+// and gRPC.
 func TestTransport(t *testing.T) {
-	services := server.Services{Health: &service.HealthService{}, Auth: &service.AuthService{}, Users: &service.UserService{}, Roles: &service.RoleService{}}
-	h := server.NewHTTPServer("127.0.0.1:0", 10*time.Second, services, false, server.Guard{}, server.Observer{})
-	v1.RegisterProbeServiceHTTPServer(h, probe{})
-	ts := httptest.NewServer(h)
-	defer ts.Close()
+	base, rpcAddr := startServer(t)
 	request := func(path, body string, want int, out any) {
 		t.Helper()
-		req, err := http.NewRequest("PATCH", ts.URL+"/api/v1/probes/"+path, strings.NewReader(body))
+		req, err := http.NewRequest("PATCH", base+"/api/v1/probes/"+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
 		req.Header.Set("Content-Type", "application/json")
-		res, err := ts.Client().Do(req)
+		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,15 +60,7 @@ func TestTransport(t *testing.T) {
 	if p.StatusCode != 400 || p.ErrorCode != "VALIDATION_FAILED" || len(p.Details) != 1 || p.Details[0].Field != "email" {
 		t.Fatalf("%+v", p)
 	}
-	g := server.NewGRPCServer("127.0.0.1:0", 10*time.Second, services, server.Guard{}, server.Observer{})
-	v1.RegisterProbeServiceServer(g, probe{})
-	endpoint, err := g.Endpoint()
-	if err != nil {
-		t.Fatal(err)
-	}
-	go g.Start(t.Context())
-	defer g.Stop(context.Background())
-	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(rpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +184,7 @@ func TestTransport(t *testing.T) {
 	}{
 		{"", 1, 20, ""}, {"?page=3&limit=99&search=%20Ann%20", 3, 99, "Ann"},
 	} {
-		res, err := ts.Client().Get(ts.URL + "/api/v1/probes" + tc.query)
+		res, err := http.DefaultClient.Get(base + "/api/v1/probes" + tc.query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -221,7 +199,7 @@ func TestTransport(t *testing.T) {
 			t.Fatalf("HTTP list: %+v %v", result, err)
 		}
 	}
-	res, err := ts.Client().Get(ts.URL + "/api/v1/probes?limit=101&page=bad&unknown=1")
+	res, err := http.DefaultClient.Get(base + "/api/v1/probes?limit=101&page=bad&unknown=1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +213,52 @@ func TestTransport(t *testing.T) {
 	}
 }
 
-func (probe) List(_ context.Context, in *v1.ListRequest) (*v1.ListResponse, error) {
-	return &v1.ListResponse{Page: in.GetPage(), Limit: in.GetLimit(), Search: in.Search}, nil
+// startServer builds the project's server and runs its API without a
+// database or Redis, which the probe operations do not need.
+func startServer(t *testing.T) (base, rpcAddr string) {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "server.exe")
+	if out, err := exec.Command("go", "build", "-mod=readonly", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	addr, rpcAddr := freeAddr(t), freeAddr(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	run := exec.CommandContext(ctx, binary, "api")
+	run.Env = []string{"APP_ENV=development", "HTTP_ADDR=" + addr, "GRPC_ADDR=" + rpcAddr, "DB_ADDR=127.0.0.1:0", "REDIS_ADDR=127.0.0.1:0"}
+	var logs bytes.Buffer
+	run.Stdout, run.Stderr = &logs, &logs
+	if err := run.Start(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		_ = run.Wait() // the cancelled context kills the server
+		if t.Failed() {
+			t.Logf("server logs:\n%s", logs.String())
+		}
+	})
+	base = "http://" + addr
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		res, err := http.Get(base + "/livez")
+		if err == nil {
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return base, rpcAddr
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("server did not start: %v", err)
+		}
+	}
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	return listener.Addr().String()
 }

@@ -18,18 +18,28 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/yhagus/kratos-craft/internal/options"
 	"github.com/yhagus/kratos-craft/tests/support"
 )
 
-// The matrix sizes the spec promises: two transports, five persistence
-// pairings, two patterns and two layouts, rendered with two development
-// modes and three pipeline choices.
-const (
-	appComboCount  = 40
-	renderCount    = 240
-	operationCount = 27
+// The choices the installer offers, the defaults first. They are written out
+// here rather than read from the installer, and TestOfferedChoices compares
+// the two: 40 application combos, 240 renders.
+var (
+	transports = []string{"both", "http"}
+	pairings   = []pairing{
+		{"postgres", "gorm"}, {"mysql", "gorm"}, {"postgres", "sqlc"}, {"mysql", "sqlc"}, {"mongodb", "mongo-driver"},
+	}
+	patterns = []string{"standard", "cqrs"}
+	layouts  = []string{"layer", "feature"}
+	devEnvs  = []string{"local", "docker"}
+	cis      = []string{"github", "gitlab", "none"}
 )
+
+// operationCount is the number of operations each transport serves.
+const operationCount = 27
+
+// pairing is a database with the data access option that reaches it.
+type pairing struct{ db, orm string }
 
 // matrixEnv selects the application matrix run by TestApplicationMatrix:
 // "pairwise" for the pull request subset, "full" for the release gate.
@@ -46,22 +56,22 @@ const matrixModule = "example.org/team/matrix/v2"
 // Development mode and pipeline only add tooling files around it.
 type appCombo struct {
 	transport       string
-	pairing         options.Pairing
+	pairing         pairing
 	pattern, layout string
 }
 
 func (c appCombo) String() string {
-	return c.transport + "/" + c.pairing.DB + "-" + c.pairing.ORM + "/" + c.pattern + "/" + c.layout
+	return c.transport + "/" + c.pairing.db + "-" + c.pairing.orm + "/" + c.pattern + "/" + c.layout
 }
 
 // args returns the installer flags that reproduce the combo.
 func (c appCombo) args() []string {
-	return []string{"--transport", c.transport, "--db", c.pairing.DB, "--orm", c.pairing.ORM, "--pattern", c.pattern, "--layout", c.layout}
+	return []string{"--transport", c.transport, "--db", c.pairing.db, "--orm", c.pairing.orm, "--pattern", c.pattern, "--layout", c.layout}
 }
 
 // pairs returns a key for each pair of the combo's choices.
 func (c appCombo) pairs() []string {
-	choices := []string{"transport=" + c.transport, "pairing=" + c.pairing.DB + "-" + c.pairing.ORM, "pattern=" + c.pattern, "layout=" + c.layout}
+	choices := []string{"transport=" + c.transport, "pairing=" + c.pairing.db + "-" + c.pairing.orm, "pattern=" + c.pattern, "layout=" + c.layout}
 	var pairs []string
 	for i := range choices {
 		for j := i + 1; j < len(choices); j++ {
@@ -75,11 +85,11 @@ func (c appCombo) pairs() []string {
 // defaults first.
 func appCombos() []appCombo {
 	var combos []appCombo
-	for _, transport := range options.Transports() {
-		for _, pairing := range options.Pairings() {
-			for _, pattern := range options.Patterns() {
-				for _, layout := range options.Layouts() {
-					combos = append(combos, appCombo{transport, pairing, pattern, layout})
+	for _, transport := range transports {
+		for _, persistence := range pairings {
+			for _, pattern := range patterns {
+				for _, layout := range layouts {
+					combos = append(combos, appCombo{transport, persistence, pattern, layout})
 				}
 			}
 		}
@@ -120,13 +130,48 @@ func pairwise(combos []appCombo) []appCombo {
 	return picked
 }
 
+// The installer offers exactly the choices the matrix covers: rejecting an
+// unknown value names the available ones, and it accepts only the listed
+// persistence pairings.
+func TestOfferedChoices(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	dir := filepath.Join(t.TempDir(), "ledger")
+	plan := func(args ...string) (string, error) {
+		out, err := exec.Command(installer, append([]string{dir, "--dry-run", "--yes", "--no-git", "--no-install"}, args...)...).CombinedOutput()
+		return string(out), err
+	}
+	var dbs, orms []string
+	for _, p := range pairings {
+		if !slices.Contains(dbs, p.db) {
+			dbs = append(dbs, p.db)
+		}
+		if !slices.Contains(orms, p.orm) {
+			orms = append(orms, p.orm)
+		}
+	}
+	for flag, want := range map[string][]string{
+		"--transport": transports, "--db": dbs, "--orm": orms, "--pattern": patterns,
+		"--layout": layouts, "--dev-env": devEnvs, "--ci": cis,
+	} {
+		out, err := plan(flag, "unknown")
+		if err == nil || !strings.Contains(out, "(available: "+strings.Join(want, ", ")+")") {
+			t.Errorf("%s unknown: %v, want a rejection offering %v:\n%s", flag, err, want, out)
+		}
+	}
+	for _, db := range dbs {
+		for _, orm := range orms {
+			out, err := plan("--db", db, "--orm", orm)
+			if accepted, want := err == nil, slices.Contains(pairings, pairing{db, orm}); accepted != want {
+				t.Errorf("--db %s --orm %s accepted = %t, want %t:\n%s", db, orm, accepted, want, out)
+			}
+		}
+	}
+}
+
 // The pull request subset is made of offered combos and covers every pair
 // of application choices that some offered combo covers.
 func TestPairwiseSubset(t *testing.T) {
 	all := appCombos()
-	if len(all) != appComboCount {
-		t.Fatalf("installer offers %d application combos, want %d", len(all), appComboCount)
-	}
 	subset := pairwise(all)
 	covered := map[string]bool{}
 	for _, c := range subset {
@@ -158,13 +203,9 @@ func TestPairwiseSubset(t *testing.T) {
 func TestRenderMatrix(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	combos := appCombos()
-	if n := len(combos) * len(options.DevEnvs()) * len(options.CIs()); n != renderCount {
-		t.Fatalf("installer offers %d renders, want %d", n, renderCount)
-	}
 	if testing.Short() {
-		modes, providers := options.DevEnvs(), options.CIs()
 		for i, c := range pairwise(combos) {
-			mode, provider := modes[i%len(modes)], providers[i%len(providers)]
+			mode, provider := devEnvs[i%len(devEnvs)], cis[i%len(cis)]
 			t.Run(c.String()+"/"+mode+"/"+provider, func(t *testing.T) {
 				checkRender(t, installer, c, mode, provider)
 			})
@@ -172,8 +213,8 @@ func TestRenderMatrix(t *testing.T) {
 		return
 	}
 	for _, c := range combos {
-		for _, devEnv := range options.DevEnvs() {
-			for _, ci := range options.CIs() {
+		for _, devEnv := range devEnvs {
+			for _, ci := range cis {
 				t.Run(c.String()+"/"+devEnv+"/"+ci, func(t *testing.T) {
 					t.Parallel()
 					checkRender(t, installer, c, devEnv, ci)
@@ -191,7 +232,7 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 		t.Fatalf("kratos-craft %s: %v\n%s", strings.Join(args[1:], " "), err, out)
 	}
 	review := fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s\n",
-		c.transport, c.pairing.DB, c.pairing.ORM, c.pattern, c.layout, devEnv, ci)
+		c.transport, c.pairing.db, c.pairing.orm, c.pattern, c.layout, devEnv, ci)
 	if !strings.Contains(string(out), review) {
 		t.Errorf("review lacks %q:\n%s", review, out)
 	}
