@@ -1,0 +1,19 @@
+# Reads the versions from the web package, so a job always tests with the
+# tools that generated projects pin.
+name: Web tools
+description: Installs the Node.js and pnpm versions that the embedded web package pins
+inputs:
+  browser-libraries:
+    description: Set to true to install the system libraries of the Chromium build that Playwright pins
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version-file: templates/_type/fullstack/web/.nvmrc
+    - shell: bash
+      run: npm install --global "pnpm@$(node -p 'require("./templates/_type/fullstack/web/package.json").engines.pnpm')"
+    - if: inputs.browser-libraries == 'true'
+      shell: bash
+      run: npx --yes "playwright@$(node -p 'require("./templates/_type/fullstack/web/package.json").devDependencies["@playwright/test"]')" install-deps chromium
