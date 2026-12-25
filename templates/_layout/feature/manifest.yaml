@@ -59,7 +59,7 @@ sections:
     catalog, and `internal/auth` sign-in, sessions, registration, email
     verification and password recovery. Each feature declares its domain
     types, use cases and repository ports directly, such as `user.User`,
-    `role.Usecase` and `auth.Repository`, and refers to another feature's
+    `auth.Usecase` and `role.Repository`, and refers to another feature's
     by its package, as `auth` does to `user.Profile`. Its `service`
     subpackage maps them to the API, as in `service.UserService`.
 
