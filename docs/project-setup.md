@@ -181,4 +181,6 @@ Creation works without a database connection. Allocate the next sequence number 
 
 - Never overwrite a migration. If creation fails, leave the migration set and MongoDB registry as they were before the command.
 - An untouched template must fail with a clear message when run. Leave the migration pending and preserve the previous history. A placeholder rollback must also fail instead of recording a reversal it did not perform.
+- Check every pending migration before applying the first. One unfinished migration stops them all, including finished ones numbered before it, so the history never stops partway at a forgotten template. Treat a section without SQL as unfinished. A migration with a finished Up and an unfinished Down applies and then refuses to roll back.
+- Reject a name another migration already uses, and a second creation that runs at the same time.
 - Verify the workflow through the public commands. Create offline, confirm pending status, try the untouched template, implement the change, apply it twice, inspect the result and roll back. Confirm the second application is a no-op and rollback returns the migration to pending.
