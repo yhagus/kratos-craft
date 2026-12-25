@@ -68,17 +68,6 @@ func LatestMigration(t *testing.T) string {
 	return strings.TrimSuffix(filepath.Base(migrations[len(migrations)-1]), ".go")
 }
 
-// OpenStore returns the application's store on the configured database,
-// closed when t ends.
-func OpenStore(t *testing.T, cfg *conf.Config) *data.Store {
-	t.Helper()
-	store, err := data.NewStore(open(t, cfg))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return store
-}
-
 func open(t *testing.T, cfg *conf.Config) *data.Database {
 	t.Helper()
 	db, err := data.Open(cfg)
@@ -229,6 +218,63 @@ func (s *State) ReplaceGrants(t *testing.T, name string, permissions ...string) 
 	s.update(t, "roles", bson.D{{Key: "name", Value: name}}, bson.D{{Key: "permissions", Value: permissions}})
 }
 
+// RefuseGrant makes the database reject new grants of permission, so a role
+// change fails after its first writes. allow lifts the refusal.
+func (s *State) RefuseGrant(t *testing.T, permission string) (allow func()) {
+	t.Helper()
+	return s.validate(t, "roles", bson.D{{Key: "permissions", Value: bson.D{{Key: "$ne", Value: permission}}}})
+}
+
+// BreakProfiles makes the application fail every read of an account's
+// profile, the last step of a registration, so it fails after it recorded
+// its mail. Call repair to end the fault.
+func (s *State) BreakProfiles(t *testing.T) (repair func()) {
+	t.Helper()
+	// The application cannot decode grants wrapped in another list.
+	setGrants := func(value any) {
+		t.Helper()
+		_, err := s.db.Collection("roles").UpdateMany(t.Context(), bson.D{},
+			mongo.Pipeline{{{Key: "$set", Value: bson.D{{Key: "permissions", Value: value}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	setGrants(bson.A{"$permissions"})
+	return func() {
+		t.Helper()
+		setGrants(bson.D{{Key: "$first", Value: "$permissions"}})
+	}
+}
+
+// RefuseMail makes the database reject new outbox events, so a change that
+// records mail fails. Call allow to end the refusal.
+func (s *State) RefuseMail(t *testing.T) (allow func()) {
+	t.Helper()
+	// Events already stored are older and stay valid.
+	return s.validate(t, "outbox_events", bson.D{{Key: "createdAt", Value: bson.D{{Key: "$lt", Value: time.Now().UTC()}}}})
+}
+
+// validate makes the database reject writes to collection that do not match
+// validator, until lift is called.
+func (s *State) validate(t *testing.T, collection string, validator bson.D) (lift func()) {
+	t.Helper()
+	set := func(validator bson.D) {
+		t.Helper()
+		// Moderate validation leaves stored documents that already break the
+		// rule alone.
+		err := s.db.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: collection},
+			{Key: "validator", Value: validator}, {Key: "validationLevel", Value: "moderate"}}).Err()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(validator)
+	return func() {
+		t.Helper()
+		set(bson.D{})
+	}
+}
+
 // BackdateSession moves the session's creation age into the past.
 func (s *State) BackdateSession(t *testing.T, id string, age time.Duration) {
 	t.Helper()
@@ -316,6 +362,23 @@ func (s *State) MakeOutboxDue(t *testing.T, id string) {
 	t.Helper()
 	s.update(t, "outbox_events", bson.D{{Key: "_id", Value: id}, {Key: "state", Value: "pending"}},
 		bson.D{{Key: "availableAt", Value: time.Now().UTC()}})
+}
+
+// LoseHandoff backdates the queued event's handoff by an hour, as if the
+// queue had lost its task. The task itself stays, so the next handoff
+// duplicates it.
+func (s *State) LoseHandoff(t *testing.T, id string) {
+	t.Helper()
+	s.update(t, "outbox_events", bson.D{{Key: "_id", Value: id}, {Key: "state", Value: "queued"}},
+		bson.D{{Key: "queuedAt", Value: time.Now().UTC().Add(-time.Hour)}})
+}
+
+// ExpireClaim ends the claim a worker holds on the event, as if the worker
+// had stopped long ago.
+func (s *State) ExpireClaim(t *testing.T, id string) {
+	t.Helper()
+	s.update(t, "outbox_events", bson.D{{Key: "_id", Value: id}, {Key: "state", Value: "processing"}},
+		bson.D{{Key: "claimedUntil", Value: time.Now().UTC().Add(-time.Second)}})
 }
 
 // AuditEvent is a stored audit record with empty strings for absent fields.

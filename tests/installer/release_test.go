@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -228,6 +229,36 @@ func TestRelease(t *testing.T) {
 		if !strings.Contains(string(readme), "kratos-craft version "+version+" ") {
 			t.Errorf("README.md lacks installer version %s:\n%.300s", version, readme)
 		}
+
+		// A project with every option is complete without network access, Git,
+		// Node.js or anything else on PATH: the web package has each file that
+		// Git keeps, dotfiles and licenses included, and nothing that a
+		// developer's install or build left beside them.
+		shop := filepath.Join(dir, "shop")
+		create(t, filepath.Join(bin, "kratos-craft"), shop, "--type", "fullstack", "--unit-tests", "--guide", "claude-code")
+		listed, err := exec.Command("git", "-C", webSource, "ls-files", "--cached", "--others", "--exclude-standard").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources := strings.Fields(string(listed))
+		slices.Sort(sources)
+		web := snapshot(t, filepath.Join(shop, "web"))
+		if got := slices.Sorted(maps.Keys(web)); !slices.Equal(got, sources) {
+			t.Errorf("the archive holds the web files %q, want %q", got, sources)
+		}
+		for _, name := range sources {
+			if web[name] != projectFile(t, webSource, name) {
+				t.Errorf("the archive changes web/%s", name)
+			}
+		}
+		for name, want := range map[string]string{
+			"LICENSE": "MIT License", "web/app/components/ui/LICENSE": "MIT License", "web/.gitignore": "node_modules/", "web/pnpm-lock.yaml": "lockfileVersion:",
+			"CLAUDE.md": "@AGENTS.md\n", "internal/biz/role_test.go": "package biz",
+		} {
+			if !strings.Contains(projectFile(t, shop, name), want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
 	})
 
 	t.Run("install rejects a tampered download", func(t *testing.T) {
@@ -269,9 +300,7 @@ func TestRelease(t *testing.T) {
 		launcher := `env -i ` + strings.Join(env, " ") + ` sh -s -- shop --module example.org/team/shop ` +
 			`--no-csrf=false --no-email-verification=false --no-install --no-git < "$1"`
 		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
-			response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
-			response{"Development environment", "\r"}, response{"CI provider", "\r"},
-			response{"Create project?", "y"})
+			append(customized(t, switchesByFlag), response{"Create project?", "y"})...)
 		if err != nil || !strings.Contains(out, "module example.org/team/shop") {
 			t.Fatalf("piped wizard: %v %q", err, out)
 		}
@@ -290,12 +319,9 @@ func TestRelease(t *testing.T) {
 		}
 		launcher := `env -i ` + strings.Join(env, " ") + ` sh -s < "$1"`
 		out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", script},
-			response{"Project directory", "\r"}, response{"Module path", "\x15example.org/team/cart\r"},
-			response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"},
-			response{"Development environment", "\r"}, response{"CI provider", "\r"},
-			response{"Require email verification?", "\r"}, response{"Enable CSRF checks?", "\r"},
-			response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},
-			response{"Create project?", "y"})
+			slices.Concat([]response{{"Project directory", "\r"}, {"Module path", "\x15example.org/team/cart\r"}},
+				customized(t, map[string]response{"Install dependencies?": {"Install dependencies?", "n"}, "Initialize Git?": {"Initialize Git?", "n"}}),
+				[]response{{"Create project?", "y"}})...)
 		if err != nil || !strings.Contains(out, "module example.org/team/cart") {
 			t.Fatalf("bare piped wizard: %v %q", err, out)
 		}
@@ -404,5 +430,54 @@ func TestReleaseNotes(t *testing.T) {
 		if got, err := notes(version); err == nil {
 			t.Errorf("release-notes.sh %s = %q, want an error", version, got)
 		}
+	}
+}
+
+// Before a release, the pinned Node.js must be the latest patch of the
+// newest LTS line, whatever newer Current or older LTS versions exist.
+func TestReleaseChecksNode(t *testing.T) {
+	const header = "version\tdate\tfiles\tnpm\tv8\tuv\tzlib\topenssl\tmodules\tlts\tsecurity\n"
+	row := func(version, lts string) string {
+		return version + "\t2027-01-05\tsrc\t1\t1\t1\t1\t1\t1\t" + lts + "\tfalse\n"
+	}
+	web := t.TempDir()
+	pin := func(nvmrc, engine string) {
+		t.Helper()
+		for name, body := range map[string]string{
+			".nvmrc":       nvmrc + "\n",
+			"package.json": `{"engines": {` + "\n    \"node\": \"" + engine + "\",\n    \"pnpm\": \"12.30.1\"\n}}\n",
+		} {
+			if err := os.WriteFile(filepath.Join(web, name), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check := func(index string) (string, error) {
+		t.Helper()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, index) }))
+		defer server.Close()
+		cmd := exec.Command("sh", filepath.Join(repoRoot(t), "scripts", "check-node.sh"), web)
+		cmd.Env = append(os.Environ(), "NODE_INDEX="+server.URL)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	// The index is ordered by date, so an older line can come first.
+	index := header + row("v24.99.0", "Krypton") + row("v27.4.0", "-") + row("v26.9.1", "Iron") + row("v26.10.2", "Iron")
+	pin("26.10.2", "26.10.2")
+	if out, err := check(index); err != nil {
+		t.Errorf("rejected the latest LTS patch: %v %s", err, out)
+	}
+	pin("26.9.1", "26.9.1")
+	if out, err := check(index); err == nil || !strings.Contains(out, "26.10.2") || !strings.Contains(out, "26.9.1") {
+		t.Errorf("an outdated patch must fail and name both versions: %v %s", err, out)
+	}
+	pin("26.10.2", "26.9.1")
+	if out, err := check(index); err == nil || !strings.Contains(out, "package.json") {
+		t.Errorf("pins that disagree must fail: %v %s", err, out)
+	}
+	pin("26.10.2", "26.10.2")
+	if out, err := check("<html>maintenance</html>\n"); err == nil {
+		t.Errorf("an unreadable index passed: %s", out)
 	}
 }

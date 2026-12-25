@@ -1,0 +1,4 @@
+targets:
+  dev: sh scripts/dev.sh
+  dev-api: go run github.com/air-verse/air@v1.67.6
+  dev-web: cd web && pnpm dev

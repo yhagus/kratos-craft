@@ -29,16 +29,7 @@ func checkSQLCBindings(t *testing.T, db string) {
 	} else if !strings.Contains(string(out), "db="+db+" orm=sqlc") {
 		t.Errorf("review lacks db=%s orm=sqlc: %s", db, out)
 	}
-	run := func(wantSuccess bool, name string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(name, args...)
-		cmd.Dir = dir
-		out, err := cmd.CombinedOutput()
-		if (err == nil) != wantSuccess {
-			t.Fatalf("%s %v: %v %s", name, args, err, out)
-		}
-		return string(out)
-	}
+	run := commandsIn(t, dir)
 	if mod := run(true, "go", "list", "-m", "all"); strings.Contains(mod, "gorm.io/gorm") {
 		t.Errorf("sqlc project requires GORM:\n%s", mod)
 	}
@@ -65,6 +56,10 @@ func checkSQLCBindings(t *testing.T, db string) {
 		t.Fatal(err)
 	}
 	run(true, "make", "generate")
+	run(true, "make", "generate-check")
+
+	// A new migration without its SQL changes no binding.
+	run(true, "make", "db-create", "NAME=add_phone_to_users")
 	run(true, "make", "generate-check")
 
 	// A query edited without regenerating is drift too.

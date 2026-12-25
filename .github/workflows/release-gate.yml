@@ -1,11 +1,16 @@
 # Gates a release: every one of the 40 application combos generates, builds
 # with an empty cache, regenerates its bindings unchanged and passes its
 # feature suites, which must reach all 27 operations over each selected
-# transport; all 240 renders pass; and production images and development
-# containers start for every persistence pairing. A release workflow runs
-# it with `uses: ./.github/workflows/release-gate.yml` and publishes only
-# when it succeeds. Reproduce a failing job locally with the command in its
-# last step; a failed combo names the installer flags that reproduce it.
+# transport; all 240 renders pass; the web application passes its checks and
+# its browser journeys against the real API; projects that combine the
+# optional choices pass make ci; and production images and development
+# environments start. A test that cannot run on its job fails there.
+#
+# The jobs are independent and together run every test, which
+# TestReleaseGateRunsEveryTest checks. A release workflow runs this one with
+# `uses: ./.github/workflows/release-gate.yml` and publishes only when it
+# succeeds. Reproduce a failing job locally with the command in its last
+# step; a failed combo names the installer flags that reproduce it.
 name: Release gate
 
 on:
@@ -44,13 +49,62 @@ jobs:
       - if: github.event_name != 'push' || github.ref_type != 'tag'
         run: make test-archives
 
-  smoke:
-    name: Production images and development containers
+  web:
+    name: Web package and generated types
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: make test-smoke
+      - uses: ./.github/actions/web-tools
+      - run: make test-web
+
+  browser:
+    name: Browser journeys against the real API
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/web-tools
+        with:
+          browser-libraries: true
+      - run: make test-browser
+
+  options:
+    name: Combined optional choices (shard ${{ matrix.shard }} of 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/web-tools
+        with:
+          browser-libraries: true
+      - run: make test-options SHARD=${{ matrix.shard }}/2
+
+  smoke:
+    name: Images and development environments (${{ matrix.test }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [TestProductionImage, TestContainerDevelopment, TestContainerFullstack, TestLocalDevelopment]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/web-tools
+      - run: make test-smoke SMOKE=${{ matrix.test }}

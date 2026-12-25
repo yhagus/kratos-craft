@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -57,11 +58,15 @@ func (r Relocations) Move(dir string) (string, *Relocation) {
 
 // MoveFile returns the directory the file named name in dir moves to and,
 // when dir is a relocated package, the rule of the package the file joins:
-// the Split entry whose Files match name, or the package's own rule.
+// the Split entry whose Files match name, or the package's own rule. A test
+// file follows the file it tests: auth_test.go joins the package of auth.go.
 func (r Relocations) MoveFile(dir, name string) (string, *Relocation) {
 	moved, rule := r.Move(dir)
 	if rule == nil {
 		return moved, nil
+	}
+	if tested, ok := strings.CutSuffix(name, "_test.go"); ok {
+		name = tested + ".go"
 	}
 	for _, part := range rule.Split {
 		for _, pattern := range part.Files {
@@ -90,6 +95,16 @@ type Manifest struct {
 	Services  map[string]map[string]any
 	Targets   map[string]string
 	Sections  map[string]string
+	// Isolated lists top-level directories that hold a package of their own
+	// in another language, such as web. Their files are copied as they are,
+	// and the backend's tools stay out of them.
+	Isolated []string
+}
+
+// isolates reports whether the file named name is in an isolated directory.
+func (m *Manifest) isolates(name string) bool {
+	dir, _, nested := strings.Cut(name, "/")
+	return nested && slices.Contains(m.Isolated, dir)
 }
 
 func (m *Manifest) include(root string) error {
@@ -106,6 +121,7 @@ func (m *Manifest) include(root string) error {
 	if err := decoder.Decode(&next); err != nil {
 		return err
 	}
+	m.Isolated = append(m.Isolated, next.Isolated...)
 	return errors.Join(
 		merge("relocate", (*map[string]Relocation)(&m.Relocate), next.Relocate),
 		merge("require", &m.Require, next.Require),

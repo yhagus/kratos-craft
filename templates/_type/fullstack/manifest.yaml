@@ -1,0 +1,113 @@
+isolated: [web]
+sections:
+  web: |
+    ## Web application
+
+    `web/` holds a client-rendered Nuxt application with its own
+    dependencies, checks and build. It needs the Node.js and pnpm versions
+    that `web/package.json` requires under `engines`. The API and its
+    production image need neither and leave `web/` out. Among the root Make
+    targets, `generate`, `generate-check`, `tests-check`, `web-check` and
+    `web-build` use them, and therefore `check` and `ci`. So do `test`,
+    `test-feature`, `test-race` and `cover`, which run the
+    [browser tests](#browser-tests). In local development, `dev` and `dev-web`
+    use them too. In Docker development, the web container has its own.
+
+    The application starts with these account pages:
+
+    | Path | Shows |
+    | --- | --- |
+    | `/register` | The form for a new account, which continues at `/login`. |
+    | `/verify-email` | The page that a verification email links to. It verifies the address when the visitor presses its button. |
+    | `/login` | The sign-in form. Afterwards the visitor returns to the page that asked for it. |
+    | `/forgot-password` | The form that asks for a password reset email. |
+    | `/reset-password` | The page that a reset email links to, with the form for the new password. |
+    | `/dashboard` | The profile of the signed-in user and a button to sign out. Anyone else is sent to `/login`. |
+
+    The access token stays in memory and the refresh token in an HttpOnly,
+    `SameSite=Strict` cookie, so deploy the API and the web application on the
+    same site, such as `api.example.com` and `app.example.com`.
+
+    On the host, install the dependencies from the lockfile after cloning or
+    when the installer did not:
+
+    ```sh
+    cd web
+    pnpm install --frozen-lockfile
+    ```
+
+    With the API running, `pnpm dev` starts the web application alone on
+    http://localhost:3000.
+
+    The types of the API in `web/app/generated` come from the OpenAPI
+    specification and are committed with it, so a build never generates
+    them. After you change the API contract, run these on the host, with the
+    web dependencies installed:
+
+    ```sh
+    make generate
+    make generate-check
+    ```
+
+    `make generate` refreshes the specification and then the types. Commit
+    both. `make generate-check` changes nothing. It fails on every changed,
+    missing or additional type file and names the command that fixes it.
+    Neither command installs anything: when a tool or the web dependencies
+    are missing, it prints what to run.
+
+    ### Browser tests
+
+    `make test-feature` also runs the Playwright specs in `web/tests` in
+    Chromium. `tests/browser` builds the web application, serves the static
+    files and starts the API with its worker, the database, Redis and Mailpit,
+    all on free ports. It installs nothing: without Node.js, pnpm, the web
+    dependencies or the pinned Chromium it fails and prints what to run.
+    Install Chromium again whenever the Playwright version changes:
+
+    ```sh
+    cd web
+    pnpm exec playwright install --only-shell chromium
+    ```
+
+    On Linux, add `--with-deps` to install the system libraries it needs.
+    Run these tests alone, with Playwright's report, from the project root:
+
+    ```sh
+    go test -count=1 -v ./tests/browser
+    ```
+
+    Traces of failed specs and the log of the API are in `web/test-results`,
+    one directory per group of specs. Every run replaces them. It also
+    replaces the build in `web/.output` and removes it at the end, because its
+    files call the API of the test.
+
+    Specs directly in `web/tests` run with email verification and CSRF
+    protection on. To test other settings, put specs in a directory below it
+    and add a group to `tests/browser/browser_test.go` that selects it and
+    lists the settings. A spec file that no group selects fails the suite.
+
+    `make tests-check` also reads `web/tests`. It rejects assertions that
+    cannot fail, such as `expect(name).toBe(name)`, with the rule in
+    `scripts/web-tests-plugin.mjs`. [Reviewing tests](#reviewing-tests) applies
+    to these specs too.
+
+    ### Verification
+
+    `make check` covers both applications: it includes `make web-check`, which
+    checks the format, lint rules and types of `web/` as `pnpm check` does.
+    `make ci` adds the tests and, with `make web-build`, the static build in
+    `web/.output/public`. Fix the format with `pnpm format` in `web/`.
+
+    A generated pipeline first installs the Node.js, pnpm and Chromium versions
+    that `web/` pins, then runs these same commands. When the browser tests
+    fail, the job keeps `web/test-results` as an artifact. To read a trace, run
+    `pnpm exec playwright show-trace <trace.zip>` in `web/`.
+
+    `web/README.md` explains how to install pnpm, configure the application, add
+    components and deploy the static build. When you deploy it, set
+    `WEB_APP_URL` and `CORS_ORIGINS` of the API to its origin.
+
+    `web/package.json` and `web/pnpm-lock.yaml` pin every dependency, and
+    nothing upgrades them for you. To upgrade, change a version, run
+    `pnpm install`, then `make check` and `make web-build` in the project root,
+    and commit both files.

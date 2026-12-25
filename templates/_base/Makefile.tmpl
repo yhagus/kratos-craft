@@ -1,4 +1,5 @@
 BUF := go run github.com/bufbuild/buf/cmd/buf@v1.76.0
+YQ := go run github.com/mikefarah/yq/v4@v4.55.1
 IMAGE ?= {{.Name}}:latest
 AGAINST ?= .git\#branch=main
 {{- if eq .ORM "sqlc"}}
@@ -11,18 +12,21 @@ GOIMPORTS := go run golang.org/x/tools/cmd/goimports@v0.54.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 # Go files outside hidden directories (.git, CI caches) and Air's tmp/.
-GO_FILES := find . \( -path './.*' -o -path ./tmp \) -prune -o -type f -name '*.go' -print
+GO_FILES := find . \( -path './.*' -o -path ./tmp{{range .Isolated}} -o -path ./{{.}}{{end}} \) -prune -o -type f -name '*.go' -print
 # Hand-written Go files: generated bindings keep their generators' imports.
 EDITED_GO_FILES := $(GO_FILES) | xargs grep -L '^// Code generated .* DO NOT EDIT\.$$'
 
 .PHONY: generate proto proto-lint proto-breaking generate-check
 generate: proto{{if eq .ORM "sqlc"}} sqlc{{end}}
+{{- if .Fullstack}}
+	@sh scripts/web-types.sh generate
+{{- end}}
 
-# The pipeline runs check, cover, build and image; `make ci` runs them here.
-.PHONY: ci check fmt fmt-check imports imports-check lint vet vuln
-ci: check cover build image
+# The pipeline runs check, cover, build{{if .Fullstack}}, web-build{{end}} and image; `make ci` runs them here.
+.PHONY: ci check fmt fmt-check tests-check imports imports-check lint vet vuln
+ci: check cover build{{if .Fullstack}} web-build{{end}} image
 
-check: fmt-check imports-check vet lint vuln generate-check
+check: fmt-check tests-check imports-check vet lint vuln generate-check{{if .Fullstack}} web-check{{end}}
 
 fmt:
 	$(GO_FILES) | xargs gofmt -w
@@ -30,6 +34,35 @@ fmt:
 fmt-check:
 	@out=$$($(GO_FILES) | xargs gofmt -l); \
 	if [ -n "$$out" ]; then echo "Not formatted (run make fmt):"; echo "$$out"; exit 1; fi
+
+# Rejects assertions that cannot fail. Checks for tests in other languages
+# belong in this target too, so every pipeline runs them.
+GO_TESTS := .
+{{- if .Fullstack}}
+WEB_TESTS := web/tests
+{{- end}}
+tests-check:
+	go run scripts/check-tests.go $(GO_TESTS)
+{{- if .Fullstack}}
+	@sh scripts/web-tools.sh "Checks of the browser tests"
+	web/node_modules/.bin/oxlint --config scripts/web-tests.oxlintrc.json --no-ignore=vcs --format unix $(WEB_TESTS)
+
+# By default pnpm installs outdated dependencies before it runs a script. This
+# makes it fail instead, so a check tests what the lockfile pins.
+WEB := pnpm_config_verify_deps_before_run=error pnpm --dir web
+
+.PHONY: web-check web-build
+# Checks the format, lint rules and types of the web application.
+web-check:
+	@sh scripts/web-tools.sh "Checks of web/"
+	$(WEB) check
+
+# Writes the static files of the web application to web/.output/public.
+# NUXT_PUBLIC_API_BASE_URL sets the address of the API they call.
+web-build:
+	@sh scripts/web-tools.sh "Builds of web/"
+	$(WEB) build
+{{- end}}
 
 imports:
 	$(EDITED_GO_FILES) | xargs $(GOIMPORTS) -local {{.Module}} -w
@@ -49,15 +82,35 @@ vet:
 vuln:
 	$(GOVULNCHECK) ./...
 
-.PHONY: test test-race cover build
-test:
+# The enabled Go suites. test, test-race and cover fail when one of them has no
+# tests, then run every Go test of the project, wherever it is.
+SUITES :={{if .UnitTests}} unit{{end}} feature
+
+.PHONY: test test-feature{{if .UnitTests}} test-unit{{end}} suites-check test-race cover build
+# Start a suite in another language from a Go package in tests/, so that every
+# one of these commands runs it.
+test: suites-check
 	go test -count=1 ./...
 
-test-race:
+# Only the scenarios through public entry points, in tests/.
+test-feature:
+	packages=$$(sh scripts/test-packages.sh feature) && go test -count=1 $$packages
+{{- if .UnitTests}}
+
+# Only the business rules in isolation, beside the code. They supplement the
+# feature suite and never replace it.
+test-unit:
+	packages=$$(sh scripts/test-packages.sh unit) && go test -count=1 $$packages
+{{- end}}
+
+suites-check:
+	@for suite in $(SUITES); do sh scripts/test-packages.sh $$suite >/dev/null || exit 1; done
+
+test-race: suites-check
 	go test -count=1 -race ./...
 
 # Runs the tests once with the race detector and writes coverage.out.
-cover:
+cover: suites-check
 	go test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
 	go tool cover -func=coverage.out | tail -n 1
 
@@ -71,6 +124,7 @@ image:
 
 proto:
 	$(BUF) generate --path api --path internal/conf $(if $(OUT),--output "$(OUT)")
+	$(YQ) --inplace -p json -o json --from-file scripts/openapi.yq "$(if $(OUT),$(OUT)/)internal/server/openapi.swagger.json"
 
 proto-lint:
 	$(BUF) lint
@@ -84,6 +138,11 @@ generate-check:
 	sh scripts/check-proto.sh "$$tmp"
 {{- if eq .ORM "sqlc"}}
 	@sh scripts/check-sqlc.sh '$(SQLC)'
+{{- end}}
+{{- if .Fullstack}}
+	@sh scripts/web-types.sh check
+{{- end}}
+{{- if eq .ORM "sqlc"}}
 
 .PHONY: sqlc
 sqlc:

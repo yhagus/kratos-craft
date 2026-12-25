@@ -7,8 +7,6 @@ package support
 import (
 	"database/sql"
 	"errors"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,8 +14,6 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/mysql"
 
 	"example.com/starter/internal/biz"
-	"example.com/starter/internal/conf"
-	"example.com/starter/internal/data"
 )
 
 const password = "test-mysql-secret"
@@ -50,55 +46,6 @@ func StartDatabase(t *testing.T) Database {
 	return Database{Container: db, Env: map[string]string{
 		"DB_ADDR": addr, "DB_PASSWORD": password, "DB_NAME": "starter", "DB_USER": "starter", "DB_SSLMODE": "disable",
 	}}
-}
-
-// LatestMigration returns the newest migration as `make db-status` names
-// it. Call it from the project root.
-func LatestMigration(t *testing.T) string {
-	t.Helper()
-	migrations, err := filepath.Glob("migrations/*.sql")
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("no migrations: %v", err)
-	}
-	return filepath.Base(migrations[len(migrations)-1])
-}
-
-// OpenStore returns the application's store on the configured database,
-// closed when t ends.
-func OpenStore(t *testing.T, cfg *conf.Config) *data.Store {
-	t.Helper()
-	store, err := data.NewStore(open(t, cfg))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return store
-}
-
-func open(t *testing.T, cfg *conf.Config) *sql.DB {
-	t.Helper()
-	pool, err := data.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pool.Close() })
-	return pool
-}
-
-// State reads and adjusts stored records directly, for checks and fixtures
-// that public interfaces do not offer.
-type State struct{ db *sql.DB }
-
-// OpenState connects to the configured database until t ends.
-func OpenState(t *testing.T, cfg *conf.Config) *State {
-	t.Helper()
-	return &State{db: open(t, cfg)}
-}
-
-func (s *State) exec(t *testing.T, query string, args ...any) {
-	t.Helper()
-	if _, err := s.db.ExecContext(t.Context(), query, args...); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // Now returns the database clock.
@@ -197,6 +144,31 @@ func (s *State) ReplaceGrants(t *testing.T, name string, permissions ...string) 
 	}
 }
 
+// RefuseGrant makes the database reject new grants of permission, so a role
+// change fails after its first writes. allow lifts the refusal.
+func (s *State) RefuseGrant(t *testing.T, permission string) (allow func()) {
+	t.Helper()
+	// MySQL checks stored rows too, so the admin role keeps its grant.
+	admin, _ := s.Role(t, "admin")
+	s.exec(t, "ALTER TABLE role_permissions ADD CONSTRAINT refused_grant CHECK (permission <> '"+permission+"' OR role_id = '"+admin.ID+"')")
+	return func() {
+		t.Helper()
+		s.exec(t, "ALTER TABLE role_permissions DROP CHECK refused_grant")
+	}
+}
+
+// RefuseMail makes the database reject new outbox events, so a change that
+// records mail fails. Call allow to end the refusal.
+func (s *State) RefuseMail(t *testing.T) (allow func()) {
+	t.Helper()
+	// Events already stored are older and stay valid.
+	s.exec(t, "ALTER TABLE outbox_events ADD CONSTRAINT refused_mail CHECK (created_at < '"+time.Now().UTC().Format("2006-01-02 15:04:05.000000")+"')")
+	return func() {
+		t.Helper()
+		s.exec(t, "ALTER TABLE outbox_events DROP CHECK refused_mail")
+	}
+}
+
 // BackdateSession moves the session's creation age into the past.
 func (s *State) BackdateSession(t *testing.T, id string, age time.Duration) {
 	t.Helper()
@@ -255,21 +227,25 @@ func (s *State) OutboxEvent(t *testing.T, id string) (OutboxEvent, bool) {
 	return e, true
 }
 
-// LatestOutboxEvent returns the ID of the outbox event recorded last. IDs
-// are UUIDv7, so they sort in recording order.
-func (s *State) LatestOutboxEvent(t *testing.T) string {
-	t.Helper()
-	var id string
-	if err := s.db.QueryRowContext(t.Context(), "SELECT id FROM outbox_events ORDER BY id DESC LIMIT 1").Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
 // MakeOutboxDue makes a pending retry due now instead of after its backoff.
 func (s *State) MakeOutboxDue(t *testing.T, id string) {
 	t.Helper()
 	s.exec(t, "UPDATE outbox_events SET available_at = CURRENT_TIMESTAMP(6) WHERE id = ? AND state = 'pending'", id)
+}
+
+// LoseHandoff backdates the queued event's handoff by an hour, as if the
+// queue had lost its task. The task itself stays, so the next handoff
+// duplicates it.
+func (s *State) LoseHandoff(t *testing.T, id string) {
+	t.Helper()
+	s.exec(t, "UPDATE outbox_events SET queued_at = CURRENT_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE id = ? AND state = 'queued'", id)
+}
+
+// ExpireClaim ends the claim a worker holds on the event, as if the worker
+// had stopped long ago.
+func (s *State) ExpireClaim(t *testing.T, id string) {
+	t.Helper()
+	s.exec(t, "UPDATE outbox_events SET claimed_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE id = ? AND state = 'processing'", id)
 }
 
 // AuditEvent is a stored audit record with empty strings for NULL.
@@ -303,11 +279,4 @@ func (s *State) AuditEvents(t *testing.T, since time.Time) []AuditEvent {
 		t.Fatal(err)
 	}
 	return out
-}
-
-func split(list sql.NullString) []string {
-	if !list.Valid || list.String == "" {
-		return nil
-	}
-	return strings.Split(list.String, ",")
 }

@@ -4,16 +4,12 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"example.com/starter/internal/biz"
 )
 
-// TestMail delivers mail that public requests queue over SMTP through a real
+// testDelivery delivers mail that public requests queue over SMTP through a real
 // worker process into Mailpit, injecting SMTP failures with Mailpit's chaos
 // triggers.
-func TestMail(t *testing.T) {
-	s := setup(t)
-	allowAccounts(t)
+func testDelivery(t *testing.T, s *suite) {
 	api := start(t, s.binary, "api")
 	// Verification links this process mails expire after a second, before the
 	// worker starts.
@@ -70,14 +66,14 @@ func TestMail(t *testing.T) {
 		sensitive = append(sensitive, verifyToken, resetToken)
 
 		tests := []struct {
-			kind, id, subject, link string
+			name, id, subject, link string
 		}{
-			{biz.MailVerifyEmail, verify, "Verify your email address", webAppURL + "/verify-email?token=" + verifyToken},
-			{biz.MailResetPassword, reset, "Reset your password", webAppURL + "/reset-password?token=" + resetToken},
-			{biz.MailPasswordChanged, changed, "Your password was changed", ""},
+			{"verification", verify, "Verify your email address", webAppURL + "/verify-email?token=" + verifyToken},
+			{"password reset", reset, "Reset your password", webAppURL + "/reset-password?token=" + resetToken},
+			{"password changed", changed, "Your password was changed", ""},
 		}
 		for _, tt := range tests {
-			t.Run(tt.kind, func(t *testing.T) {
+			t.Run(tt.name, func(t *testing.T) {
 				s.waitDelivered(t, tt.id)
 				m := s.waitMail(t, tt.id, 1)[0]
 				if m.Subject != tt.subject {
@@ -115,7 +111,7 @@ func TestMail(t *testing.T) {
 			s.due(t, id)
 		}
 		r := s.waitRow(t, id, func(r row) bool { return r.State == "failed" })
-		if r.Attempts != biz.MaxDeliveryAttempts || r.LastError != "attempts_exhausted" || !r.Erased {
+		if r.Attempts != 5 || r.LastError != "attempts_exhausted" || !r.Erased {
 			t.Fatalf("exhausted event = %+v, want 5 attempts, sanitized reason and erased payload", r)
 		}
 		s.waitMail(t, id, 0)

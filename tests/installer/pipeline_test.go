@@ -1,12 +1,16 @@
 package installer_test
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/yhagus/kratos-craft/tests/support"
 )
@@ -60,7 +64,7 @@ func TestPipelineSelection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create: %v %s", err, out)
 			}
-			if !strings.Contains(string(out), "ci="+tc.want+"\n") {
+			if !strings.Contains(string(out), "ci="+tc.want+" ") {
 				t.Errorf("summary lacks ci=%s: %s", tc.want, out)
 			}
 			for ci, file := range pipelines {
@@ -71,6 +75,67 @@ func TestPipelineSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Every project gets the same verification: the jobs of either pipeline run
+// the parts of make ci, which a project without a pipeline runs whole.
+func TestPipelinesRunMakeCI(t *testing.T) {
+	installer := support.BuildInstaller(t)
+	for projectType, want := range map[string][]string{
+		"api":       {"build", "check", "cover", "image"},
+		"fullstack": {"build", "check", "cover", "image", "web-build"},
+	} {
+		for _, ci := range []string{"github", "gitlab", "none"} {
+			t.Run(projectType+"/"+ci, func(t *testing.T) {
+				dir := filepath.Join(t.TempDir(), "ledger")
+				create(t, installer, dir, "--type", projectType, "--ci", ci)
+				_, parts, found := strings.Cut(projectFile(t, dir, "Makefile"), "\nci: ")
+				if !found {
+					t.Fatal("the Makefile has no ci target")
+				}
+				parts, _, _ = strings.Cut(parts, "\n")
+				if got := slices.Sorted(slices.Values(strings.Fields(parts))); !slices.Equal(got, want) {
+					t.Errorf("make ci runs %q, want %q", got, want)
+				}
+				if ci == "none" {
+					return
+				}
+				if got := slices.Sorted(maps.Keys(pipelineTargets(t, projectFile(t, dir, pipelines[ci])))); !slices.Equal(got, want) {
+					t.Errorf("%s runs %q, want %q", pipelines[ci], got, want)
+				}
+			})
+		}
+	}
+}
+
+// pipelineTargets parses a pipeline and returns the Make targets that its
+// jobs run.
+func pipelineTargets(t *testing.T, pipeline string) map[string]bool {
+	t.Helper()
+	var document any
+	if err := yaml.Unmarshal([]byte(pipeline), &document); err != nil {
+		t.Fatal(err)
+	}
+	targets := map[string]bool{}
+	var visit func(node any)
+	visit = func(node any) {
+		switch node := node.(type) {
+		case map[string]any:
+			for _, value := range node {
+				visit(value)
+			}
+		case []any:
+			for _, value := range node {
+				visit(value)
+			}
+		case string:
+			if command := strings.Fields(node); len(command) > 1 && command[0] == "make" {
+				targets[command[1]] = true
+			}
+		}
+	}
+	visit(document)
+	return targets
 }
 
 // The developer commands pass on a fresh project, and the format and import
@@ -118,8 +183,7 @@ func TestDeveloperCommands(t *testing.T) {
 }
 
 // make playground renders a Git-ignored project with the selected
-// persistence and layout, whose
-// feature suite runs with one command.
+// persistence, layout and unit tests, whose suites run with one command.
 func TestPlayground(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the generated feature suite")
@@ -134,14 +198,14 @@ func TestPlayground(t *testing.T) {
 		t.Errorf(".playground is not ignored: %v", err)
 	}
 	playground := t.TempDir()
-	cmd := exec.Command("make", "playground", "PLAYGROUND="+playground, "NAME=shop", "DB=mysql", "ORM=sqlc", "LAYOUT=feature", "CI=gitlab")
+	cmd := exec.Command("make", "playground", "PLAYGROUND="+playground, "NAME=shop", "DB=mysql", "ORM=sqlc", "LAYOUT=feature", "CI=gitlab", "UNIT_TESTS=true", "GUIDE=claude-code")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "TRANSPORT=grpc") // only command-line answers apply
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("make playground: %v %s", err, out)
 	}
-	for _, want := range []string{"transport=both db=mysql orm=sqlc", "layout=feature", "ci=gitlab"} {
+	for _, want := range []string{"transport=both db=mysql orm=sqlc", "layout=feature", "ci=gitlab", "unit tests=true", "guide=claude-code"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("summary lacks %q: %s", want, out)
 		}

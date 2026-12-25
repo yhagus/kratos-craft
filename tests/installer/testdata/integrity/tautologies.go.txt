@@ -1,0 +1,55 @@
+package fixture_test
+
+import (
+	"bytes"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	gocmp "github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestTautologies(t *testing.T) {
+	got := response(t)
+	if got != got { // tautology
+		t.Error("variable")
+	}
+	if got.User.Email != (got.User.Email) { // tautology
+		t.Error("field")
+	}
+	if string(got.Body) != string(got.Body) { // tautology
+		t.Error("conversion")
+	}
+	if !reflect.DeepEqual(got.Items, got.Items) { // tautology
+		t.Error("deep equality")
+	}
+	if diff := gocmp.Diff(got, got, options...); diff != "" { // tautology
+		t.Error("renamed import")
+	}
+	if !bytes.Equal(got.Body, got.Body) || !slices.Equal(got.Items, want) { // tautology
+		t.Error("one side of a condition")
+	}
+	if !strings.EqualFold(got.Name, got.Name) { // tautology
+		t.Error("fold")
+	}
+	if !errors.Is(got.Err, got.Err) { // tautology
+		t.Error("error")
+	}
+	assert.Equal(t, got.Items[0], got.Items[0], "message") // tautology
+	require.Equalf(t, got, got, "message %d", 1)           // tautology
+	assert.True(t, true)                                   // tautology
+
+	if false { // tautology
+		t.Error("never reported")
+	}
+	if got.Status == 200 || true { // tautology
+		t.Log("always taken")
+	}
+	if len(got.Items) < 0 { // tautology
+		t.Error("impossible length")
+	}
+}

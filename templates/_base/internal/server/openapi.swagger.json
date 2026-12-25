@@ -35,16 +35,13 @@
       "post": {
         "operationId": "AuthService_ResendVerification",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1ResendVerificationResponse"
-            }
+          "202": {
+            "description": "Accepted, whether or not the account exists. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -60,23 +57,21 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/email/verify": {
       "post": {
         "operationId": "AuthService_VerifyEmail",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1VerifyEmailResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -92,7 +87,8 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/login": {
@@ -103,12 +99,18 @@
             "description": "A successful response.",
             "schema": {
               "$ref": "#/definitions/v1LoginResponse"
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "The refresh token as the refresh_token cookie: HttpOnly, SameSite=Strict, Path=/api/v1/auth, Max-Age of the refresh lifetime, and Secure outside development and test.",
+                "type": "string"
+              }
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -124,36 +126,30 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "AuthService_Logout",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1LogoutResponse"
+          "204": {
+            "description": "Done. The body is empty.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Clears the refresh_token cookie.",
+                "type": "string"
+              }
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/v1LogoutRequest"
-            }
-          }
-        ],
         "tags": [
           "AuthService"
         ]
@@ -170,9 +166,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -190,9 +186,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -215,16 +211,13 @@
       "post": {
         "operationId": "AuthService_ChangePassword",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1ChangePasswordResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -247,16 +240,13 @@
       "post": {
         "operationId": "AuthService_ForgotPassword",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1ForgotPasswordResponse"
-            }
+          "202": {
+            "description": "Accepted, whether or not the account exists. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -272,23 +262,21 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/password/reset": {
       "post": {
         "operationId": "AuthService_ResetPassword",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1ResetPasswordResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -304,23 +292,31 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/refresh": {
       "post": {
+        "description": "Rotates the refresh token, read from the body or, when absent there, from the refresh_token cookie. Reusing a rotated token revokes its session.",
         "operationId": "AuthService_Refresh",
         "responses": {
           "200": {
             "description": "A successful response.",
             "schema": {
               "$ref": "#/definitions/v1TokenPair"
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "The refresh token as the refresh_token cookie: HttpOnly, SameSite=Strict, Path=/api/v1/auth, Max-Age of the refresh lifetime, and Secure outside development and test.",
+                "type": "string"
+              }
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -328,7 +324,7 @@
           {
             "name": "body",
             "in": "body",
-            "required": true,
+            "required": false,
             "schema": {
               "$ref": "#/definitions/v1RefreshRequest"
             }
@@ -336,23 +332,24 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/register": {
       "post": {
         "operationId": "AuthService_Register",
         "responses": {
-          "200": {
-            "description": "A successful response.",
+          "201": {
+            "description": "The account was created.",
             "schema": {
               "$ref": "#/definitions/v1UserView"
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -368,7 +365,8 @@
         ],
         "tags": [
           "AuthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/api/v1/auth/sessions": {
@@ -382,9 +380,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -395,16 +393,13 @@
       "delete": {
         "operationId": "SessionService_RevokeOtherSessions",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1RevokeOtherSessionsResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -417,16 +412,13 @@
       "delete": {
         "operationId": "SessionService_RevokeMySession",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1RevokeMySessionResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -435,7 +427,8 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -454,9 +447,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -476,9 +469,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -489,16 +482,16 @@
       "post": {
         "operationId": "RoleService_CreateRole",
         "responses": {
-          "200": {
-            "description": "A successful response.",
+          "201": {
+            "description": "The role was created.",
             "schema": {
               "$ref": "#/definitions/v1RoleView"
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -528,9 +521,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -539,7 +532,8 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -549,16 +543,13 @@
       "delete": {
         "operationId": "RoleService_DeleteRole",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1DeleteRoleResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -567,7 +558,8 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -584,9 +576,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -595,12 +587,13 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
           {
             "name": "body",
             "in": "body",
-            "required": true,
+            "required": false,
             "schema": {
               "$ref": "#/definitions/RoleServiceUpdateRoleBody"
             }
@@ -622,15 +615,16 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
         "parameters": [
           {
             "name": "page",
+            "description": "Page number from 1. Defaults to 1.",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -638,6 +632,7 @@
           },
           {
             "name": "limit",
+            "description": "Users per page from 1 to 100. Defaults to 20.",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -645,6 +640,7 @@
           },
           {
             "name": "search",
+            "description": "Matches part of an email or name in any case.",
             "in": "query",
             "required": false,
             "type": "string"
@@ -657,16 +653,16 @@
       "post": {
         "operationId": "UserService_CreateUser",
         "responses": {
-          "200": {
-            "description": "A successful response.",
+          "201": {
+            "description": "The user was created.",
             "schema": {
               "$ref": "#/definitions/v1UserView"
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -696,9 +692,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -707,7 +703,8 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -717,16 +714,13 @@
       "delete": {
         "operationId": "UserService_DeleteUser",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1DeleteUserResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -735,7 +729,8 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -752,9 +747,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -763,12 +758,13 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
           {
             "name": "body",
             "in": "body",
-            "required": true,
+            "required": false,
             "schema": {
               "$ref": "#/definitions/UserServiceUpdateUserBody"
             }
@@ -790,9 +786,9 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -801,7 +797,8 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -813,16 +810,13 @@
       "delete": {
         "operationId": "SessionService_RevokeUserSession",
         "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1RevokeUserSessionResponse"
-            }
+          "204": {
+            "description": "Done. The body is empty."
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
@@ -831,13 +825,15 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
           {
             "name": "sessionId",
             "in": "path",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         ],
         "tags": [
@@ -856,15 +852,16 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
         "tags": [
           "HealthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/livez": {
@@ -878,15 +875,16 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
         "tags": [
           "HealthService"
-        ]
+        ],
+        "security": []
       }
     },
     "/readyz": {
@@ -900,15 +898,16 @@
             }
           },
           "default": {
-            "description": "An unexpected error response.",
+            "description": "The request failed. Branch on errorCode, never on message.",
             "schema": {
-              "$ref": "#/definitions/rpcStatus"
+              "$ref": "#/definitions/ErrorResponse"
             }
           }
         },
         "tags": [
           "HealthService"
-        ]
+        ],
+        "security": []
       }
     }
   },
@@ -931,13 +930,16 @@
       "type": "object",
       "properties": {
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         },
         "name": {
           "type": "string"
         },
         "password": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 8
         },
         "roleIds": {
           "$ref": "#/definitions/v1RoleIds"
@@ -951,40 +953,17 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "name": {
           "type": "string"
         }
-      }
-    },
-    "protobufAny": {
-      "type": "object",
-      "properties": {
-        "@type": {
-          "type": "string"
-        }
       },
-      "additionalProperties": true
-    },
-    "rpcStatus": {
-      "type": "object",
-      "properties": {
-        "code": {
-          "type": "integer",
-          "format": "int32"
-        },
-        "message": {
-          "type": "string"
-        },
-        "details": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/protobufAny"
-          }
-        }
-      }
+      "required": [
+        "id",
+        "name"
+      ]
     },
     "v1ChangePasswordRequest": {
       "type": "object",
@@ -993,20 +972,29 @@
           "type": "string"
         },
         "newPassword": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 8
         }
-      }
-    },
-    "v1ChangePasswordResponse": {
-      "type": "object"
+      },
+      "required": [
+        "currentPassword",
+        "newPassword"
+      ]
     },
     "v1CheckResponse": {
       "type": "object",
       "properties": {
         "status": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
         }
-      }
+      },
+      "required": [
+        "status"
+      ]
     },
     "v1CreateRoleRequest": {
       "type": "object",
@@ -1020,19 +1008,26 @@
         "permissions": {
           "$ref": "#/definitions/v1Permissions"
         }
-      }
+      },
+      "required": [
+        "name",
+        "permissions"
+      ]
     },
     "v1CreateUserRequest": {
       "type": "object",
       "properties": {
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         },
         "name": {
           "type": "string"
         },
         "password": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 8
         },
         "roleIds": {
           "$ref": "#/definitions/v1RoleIds"
@@ -1040,70 +1035,62 @@
         "emailVerified": {
           "type": "boolean"
         }
-      }
-    },
-    "v1DeleteRoleResponse": {
-      "type": "object"
-    },
-    "v1DeleteUserResponse": {
-      "type": "object"
+      },
+      "required": [
+        "email",
+        "name",
+        "password"
+      ]
     },
     "v1ForgotPasswordRequest": {
       "type": "object",
       "properties": {
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         }
-      }
-    },
-    "v1ForgotPasswordResponse": {
-      "type": "object"
+      },
+      "required": [
+        "email"
+      ]
     },
     "v1ListMySessionsResponse": {
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/v1SessionView"
-          }
-        }
+      "type": "array",
+      "items": {
+        "type": "object",
+        "$ref": "#/definitions/v1SessionView"
       }
     },
     "v1ListPermissionsResponse": {
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "users:read",
+          "users:create",
+          "users:update",
+          "users:delete",
+          "roles:read",
+          "roles:create",
+          "roles:update",
+          "roles:delete",
+          "sessions:read",
+          "sessions:revoke"
+        ]
       }
     },
     "v1ListRolesResponse": {
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/v1RoleView"
-          }
-        }
+      "type": "array",
+      "items": {
+        "type": "object",
+        "$ref": "#/definitions/v1RoleView"
       }
     },
     "v1ListUserSessionsResponse": {
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/v1SessionView"
-          }
-        }
+      "type": "array",
+      "items": {
+        "type": "object",
+        "$ref": "#/definitions/v1SessionView"
       }
     },
     "v1ListUsersResponse": {
@@ -1128,26 +1115,43 @@
           "type": "integer",
           "format": "int32"
         }
-      }
+      },
+      "required": [
+        "items",
+        "total",
+        "page",
+        "limit"
+      ]
     },
     "v1LiveResponse": {
       "type": "object",
       "properties": {
         "status": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
         }
-      }
+      },
+      "required": [
+        "status"
+      ]
     },
     "v1LoginRequest": {
       "type": "object",
       "properties": {
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         },
         "password": {
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "email",
+        "password"
+      ]
     },
     "v1LoginResponse": {
       "type": "object",
@@ -1160,31 +1164,43 @@
         },
         "expiresIn": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "description": "Lifetime of the access token in seconds."
         },
         "tokenType": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "Bearer"
+          ]
         },
         "user": {
           "$ref": "#/definitions/v1UserView"
         }
-      }
-    },
-    "v1LogoutRequest": {
-      "type": "object"
-    },
-    "v1LogoutResponse": {
-      "type": "object"
+      },
+      "required": [
+        "accessToken",
+        "refreshToken",
+        "expiresIn",
+        "tokenType",
+        "user"
+      ]
     },
     "v1Permissions": {
-      "type": "object",
-      "properties": {
-        "values": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "users:read",
+          "users:create",
+          "users:update",
+          "users:delete",
+          "roles:read",
+          "roles:create",
+          "roles:update",
+          "roles:delete",
+          "sessions:read",
+          "sessions:revoke"
+        ]
       }
     },
     "v1RefreshRequest": {
@@ -1199,26 +1215,35 @@
       "type": "object",
       "properties": {
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         },
         "password": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 8
         },
         "name": {
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "email",
+        "password",
+        "name"
+      ]
     },
     "v1ResendVerificationRequest": {
       "type": "object",
       "properties": {
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         }
-      }
-    },
-    "v1ResendVerificationResponse": {
-      "type": "object"
+      },
+      "required": [
+        "email"
+      ]
     },
     "v1ResetPasswordRequest": {
       "type": "object",
@@ -1227,38 +1252,29 @@
           "type": "string"
         },
         "password": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 8
         }
-      }
-    },
-    "v1ResetPasswordResponse": {
-      "type": "object"
-    },
-    "v1RevokeMySessionResponse": {
-      "type": "object"
-    },
-    "v1RevokeOtherSessionsResponse": {
-      "type": "object"
-    },
-    "v1RevokeUserSessionResponse": {
-      "type": "object"
+      },
+      "required": [
+        "token",
+        "password"
+      ]
     },
     "v1RoleIds": {
-      "type": "object",
-      "properties": {
-        "values": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
       }
     },
     "v1RoleView": {
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "name": {
           "type": "string"
@@ -1269,7 +1285,19 @@
         "permissions": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "users:read",
+              "users:create",
+              "users:update",
+              "users:delete",
+              "roles:read",
+              "roles:create",
+              "roles:update",
+              "roles:delete",
+              "sessions:read",
+              "sessions:revoke"
+            ]
           }
         },
         "isSystem": {
@@ -1283,19 +1311,31 @@
           "type": "string",
           "format": "date-time"
         }
-      }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "permissions",
+        "isSystem",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "v1SessionView": {
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "userAgent": {
-          "type": "string"
+          "type": "string",
+          "x-nullable": true
         },
         "ip": {
-          "type": "string"
+          "type": "string",
+          "x-nullable": true
         },
         "createdAt": {
           "type": "string",
@@ -1312,7 +1352,16 @@
         "current": {
           "type": "boolean"
         }
-      }
+      },
+      "required": [
+        "id",
+        "userAgent",
+        "ip",
+        "createdAt",
+        "lastUsedAt",
+        "expiresAt",
+        "current"
+      ]
     },
     "v1TokenPair": {
       "type": "object",
@@ -1325,12 +1374,22 @@
         },
         "expiresIn": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "description": "Lifetime of the access token in seconds."
         },
         "tokenType": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "Bearer"
+          ]
         }
-      }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken",
+        "expiresIn",
+        "tokenType"
+      ]
     },
     "v1UpdateProfileRequest": {
       "type": "object",
@@ -1338,16 +1397,21 @@
         "name": {
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "name"
+      ]
     },
     "v1UserView": {
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         },
         "email": {
-          "type": "string"
+          "type": "string",
+          "format": "email"
         },
         "name": {
           "type": "string"
@@ -1365,7 +1429,19 @@
         "permissions": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "users:read",
+              "users:create",
+              "users:update",
+              "users:delete",
+              "roles:read",
+              "roles:create",
+              "roles:update",
+              "roles:delete",
+              "sessions:read",
+              "sessions:revoke"
+            ]
           }
         },
         "createdAt": {
@@ -1376,7 +1452,17 @@
           "type": "string",
           "format": "date-time"
         }
-      }
+      },
+      "required": [
+        "id",
+        "email",
+        "name",
+        "emailVerified",
+        "roles",
+        "permissions",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "v1VerifyEmailRequest": {
       "type": "object",
@@ -1384,10 +1470,86 @@
         "token": {
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "token"
+      ]
     },
-    "v1VerifyEmailResponse": {
-      "type": "object"
+    "ErrorResponse": {
+      "type": "object",
+      "properties": {
+        "statusCode": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "errorCode": {
+          "type": "string",
+          "enum": [
+            "VALIDATION_FAILED",
+            "BAD_REQUEST",
+            "AUTH_UNAUTHENTICATED",
+            "AUTH_INVALID_CREDENTIALS",
+            "AUTH_INVALID_REFRESH_TOKEN",
+            "AUTH_INVALID_TOKEN",
+            "AUTH_INVALID_CURRENT_PASSWORD",
+            "AUTH_EMAIL_NOT_VERIFIED",
+            "AUTH_FORBIDDEN",
+            "NOT_FOUND",
+            "USER_EMAIL_TAKEN",
+            "USER_CANNOT_DELETE_SELF",
+            "ROLE_NAME_TAKEN",
+            "ROLE_PROTECTED",
+            "CONFLICT",
+            "RATE_LIMITED",
+            "INTERNAL_ERROR",
+            "SERVICE_UNAVAILABLE"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "description": "One entry per failing field. Present only for VALIDATION_FAILED.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "Dotted path of the property."
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "field",
+              "errors"
+            ]
+          }
+        }
+      },
+      "required": [
+        "statusCode",
+        "errorCode",
+        "message"
+      ]
     }
-  }
+  },
+  "securityDefinitions": {
+    "bearer": {
+      "type": "apiKey",
+      "description": "Access token from login or refresh, sent as `Bearer <accessToken>`.",
+      "name": "Authorization",
+      "in": "header"
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
 }

@@ -4,31 +4,14 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/moby/moby/client"
-	tc "github.com/testcontainers/testcontainers-go"
-
-	"example.com/starter/internal/biz"
 )
 
-// TestRegistration registers accounts and verifies their email addresses
+// testRegistration registers accounts and verifies their email addresses
 // through the API while a worker delivers the links to Mailpit.
-func TestRegistration(t *testing.T) {
-	s := setup(t)
-	// Seeding creates the user role that registration assigns.
-	t.Setenv("SEED_ADMIN_EMAIL", "admin@example.test")
-	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
-	if out, err := exec.CommandContext(t.Context(), "make", "db-seed").CombinedOutput(); err != nil {
-		t.Fatalf("seed: %v %s", err, out)
-	}
-	// Generous limits keep these scenarios clear of throttling; the migration
-	// suite covers the defaults.
-	t.Setenv("AUTH_THROTTLE_REGISTER", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_MAIL", "1000/1m")
+func testRegistration(t *testing.T, s *suite) {
 	api := start(t, s.binary, "api")
 	worker := start(t, s.binary, "worker")
 	api.waitHealthy(t)
@@ -86,27 +69,18 @@ func TestRegistration(t *testing.T) {
 	t.Run("expired link", func(t *testing.T) {
 		call(t, "POST", auth+"/register", `{"email":"late@example.test","password":"correct-horse","name":"Late"}`, 201, "", nil)
 		token := s.verificationToken(t, "late@example.test", 1)
-		s.state.ExpireTokens(t, biz.PurposeEmailVerification)
+		s.state.ExpireTokens(t, "email_verification")
 		call(t, "POST", auth+"/email/verify", `{"token":"`+token+`"}`, 400, "AUTH_INVALID_TOKEN", nil)
 	})
 
 	t.Run("queue outage after commit", func(t *testing.T) {
 		worker.kill(t)
 		call(t, "POST", auth+"/register", `{"email":"outage@example.test","password":"correct-horse","name":"Outage"}`, 201, "", nil)
-		docker, err := tc.NewDockerClientWithOpts(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer docker.Close()
-		if _, err := docker.ContainerPause(t.Context(), s.redis.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
-			t.Fatal(err)
-		}
+		resume := pause(t, s.redis)
 		worker = start(suite, s.binary, "worker") // Outlives this subtest.
 		time.Sleep(3 * time.Second)
 		s.waitMailTo(t, "outage@example.test", 0)
-		if _, err := docker.ContainerUnpause(t.Context(), s.redis.GetContainerID(), client.ContainerUnpauseOptions{}); err != nil {
-			t.Fatal(err)
-		}
+		resume()
 		token := s.verificationToken(t, "outage@example.test", 1)
 		call(t, "POST", auth+"/email/verify", `{"token":"`+token+`"}`, 204, "", nil)
 	})

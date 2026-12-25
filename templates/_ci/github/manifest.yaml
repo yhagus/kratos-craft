@@ -3,10 +3,11 @@ sections:
     ## Continuous integration
 
     `.github/workflows/ci.yml` runs GitHub Actions on pushes to `main` and
-    on pull requests. Its jobs run `make check`, `make cover` (Testcontainers
-    uses the runner's Docker), `make build` and `make image`, so `make ci`
-    reproduces the whole pipeline locally. The workflow needs no secrets.
-    To start it, push the repository to GitHub:
+    on pull requests. Its jobs run the parts of `make ci`, so that command
+    reproduces the whole pipeline locally: the checks, the tests with race
+    detection and coverage (Testcontainers uses the runner's Docker), the
+    builds and the production image. The workflow needs no secrets. To start
+    it, push the repository to GitHub:
 
     ```sh
     git remote add origin git@github.com:OWNER/REPOSITORY.git

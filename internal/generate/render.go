@@ -32,7 +32,7 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	var sources []*goSource
 	for name, source := range plan.Files {
-		if !strings.HasSuffix(name, ".go") {
+		if source.Verbatim || !strings.HasSuffix(name, ".go") {
 			continue
 		}
 		body, err := templates.Files.ReadFile(source.Path)
@@ -53,16 +53,20 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	for name, source := range plan.Files {
 		path := source.Path
-		if strings.HasSuffix(name, ".go") {
+		if !source.Verbatim && strings.HasSuffix(name, ".go") {
 			continue
 		}
 		body, err := templates.Files.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
+		if source.Verbatim {
+			files[name] = body
+			continue
+		}
 		switch {
 		case name == "go.mod":
-			body, err = moduleFile(body, opts.Module, plan.Require)
+			body, err = moduleFile(body, opts.Module, plan.Manifest)
 		case strings.HasSuffix(path, ".tmpl"):
 			t, e := template.New(path).Funcs(template.FuncMap{
 				"compose": func(services map[string]map[string]any) (string, error) {
@@ -126,7 +130,7 @@ func rewriteGo(g *goSource, opts options.Project, relocate *relocator) ([]byte, 
 	return separateGroup(g, buf.Bytes()), nil
 }
 
-func moduleFile(body []byte, module string, require map[string]string) ([]byte, error) {
+func moduleFile(body []byte, module string, layers layer.Manifest) ([]byte, error) {
 	f, err := modfile.Parse("go.mod", body, nil)
 	if err != nil {
 		return nil, err
@@ -135,12 +139,18 @@ func moduleFile(body []byte, module string, require map[string]string) ([]byte, 
 		return nil, err
 	}
 	for _, r := range f.Require {
-		if v, ok := require[r.Mod.Path]; ok && v != r.Mod.Version {
+		if v, ok := layers.Require[r.Mod.Path]; ok && v != r.Mod.Version {
 			return nil, fmt.Errorf("conflicting requirement for %s", r.Mod.Path)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(require)) {
-		if err := f.AddRequire(name, require[name]); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(layers.Require)) {
+		if err := f.AddRequire(name, layers.Require[name]); err != nil {
+			return nil, err
+		}
+	}
+	for _, dir := range layers.Isolated {
+		// Package patterns such as ./... then skip any Go file in dir.
+		if err := f.AddIgnore("./" + dir); err != nil {
 			return nil, err
 		}
 	}

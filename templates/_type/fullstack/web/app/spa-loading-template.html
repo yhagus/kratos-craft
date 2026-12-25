@@ -1,0 +1,20 @@
+<!-- Shown until the application starts. Appears after a short delay, so a fast load does not flash. -->
+<p role="status" class="app-loading">Loading</p>
+<style>
+  :root {
+    color-scheme: light dark;
+  }
+
+  .app-loading {
+    margin: 20vh 0 0;
+    text-align: center;
+    font-family: system-ui, sans-serif;
+    animation: app-loading 0s 0.4s both;
+  }
+
+  @keyframes app-loading {
+    from {
+      visibility: hidden;
+    }
+  }
+</style>

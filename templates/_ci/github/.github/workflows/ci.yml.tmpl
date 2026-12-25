@@ -1,0 +1,82 @@
+{{- define "web tools"}}
+      # The Node.js and pnpm versions that web/ pins, and its locked dependencies.
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+      - run: npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{"{{"}} runner.os }}-${{"{{"}} hashFiles('web/pnpm-lock.yaml') }}
+      - run: pnpm --dir web install --frozen-lockfile
+{{- end -}}
+# Runs the project's Make checks on pushes to main and on pull requests.
+# Reproduce a failing job locally with the make command in its last step.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, lint, vet, vulnerabilities{{if .Fullstack}}, generated files and web application{{else}} and generated files{{end}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # The latest patch release of the go.mod version, so govulncheck
+      # judges a patched standard library.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+{{- if .Fullstack}}
+{{- template "web tools"}}
+{{- end}}
+      - run: make check
+{{- if .Fullstack}}
+      - run: make web-build
+{{- end}}
+
+  test:
+    name: Tests with race detection and coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+{{- if .Fullstack}}
+{{- template "web tools"}}
+      # The feature suite runs the browser tests in the Chromium that Playwright pins.
+      - run: pnpm --dir web exec playwright install --with-deps --only-shell chromium
+{{- end}}
+      # Testcontainers uses the runner's Docker daemon.
+      - run: make cover
+      - uses: actions/upload-artifact@v6
+        with:
+          name: coverage
+          path: coverage.out
+{{- if .Fullstack}}
+      # Playwright's traces and the log of the API, one directory per group of specs.
+      - if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-tests
+          path: web/test-results
+          if-no-files-found: ignore
+{{- end}}
+
+  build:
+    name: Binaries and production image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+      - run: make build
+      - run: make image

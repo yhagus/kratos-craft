@@ -1,0 +1,78 @@
+{{- $sqlc := eq .ORM "sqlc"}}{{$run := ""}}{{if eq .DevEnv "docker"}}{{$run = "docker compose exec app "}}{{end -}}
+---
+name: database-migration
+description: Creates, writes, applies and rolls back a {{if .Relational}}{{if eq .DB "mysql"}}MySQL{{else}}PostgreSQL{{end}} migration with Goose{{else}}MongoDB migration{{end}}. Use when a change needs a {{if .Relational}}table, column, index or constraint{{else}}collection, index or document change{{end}}, or when make db-migrate or make db-rollback refuses to run.
+---
+
+# Database migration
+
+Migrations in `migrations/` are the only way the schema changes, and each one runs only when somebody
+runs the command. Starting the server changes nothing.
+
+## Create
+
+```sh
+make db-create NAME=add_phone_to_users
+```
+
+This needs no database. It writes the next numbered {{if .Relational}}SQL file{{else}}Go file and adds it to the list in
+`migrations/registry.go`{{end}}. Name the change in lower-case words joined by underscores.
+
+## Write both directions
+
+{{if .Relational -}}
+Replace the `SELECT migration_not_implemented();` placeholder in the `-- +goose Up` and
+`-- +goose Down` sections. A section that keeps it, or holds no statement, is unfinished. Follow
+`migrations/00007_audit_events.sql` for style.
+
+- Wrap a statement that contains semicolons, such as a trigger, in `-- +goose StatementBegin` and
+  `-- +goose StatementEnd`.
+- When there is nothing to reverse, write `SELECT 1;` as the down section.
+{{- if eq .DB "mysql"}}
+- MySQL commits each schema statement at once, so a migration that fails halfway leaves its first
+  statements behind. Keep one schema change per migration.
+{{- else}}
+- Goose runs each migration in one transaction. A statement PostgreSQL refuses there, such as
+  `CREATE INDEX CONCURRENTLY`, needs `-- +goose NO TRANSACTION` at the top and a migration of its own.
+{{- end}}
+{{- else -}}
+Replace `errUpNotImplemented` and `errDownNotImplemented` in the two functions. A function that
+still names its placeholder is unfinished. Follow `migrations/00007_audit_events.go`, which uses the
+`createCollection` helper.
+
+- Applying a migration and recording it are separate steps, so let each function tolerate its own
+  partial or repeated run.
+- When there is nothing to reverse, write `return nil`.
+- Keep `migrations/registry.go` a plain list in order: the create command edits it.
+{{- end}}
+
+Existing rows must survive: give a new required {{if .Relational}}column a default or fill it{{else}}field a value in every document{{end}} in the same
+migration, and drop data only when the task says so.
+
+## Apply and reverse
+
+```sh
+{{$run}}make db-migrate
+{{$run}}make db-status
+{{$run}}make db-rollback
+{{$run}}make db-migrate
+```
+
+An unfinished up {{if .Relational}}section{{else}}function{{end}} in one pending migration stops them all, and an
+unfinished down {{if .Relational}}section{{else}}function{{end}} stops the rollback. The message names the file. The rollback undoes
+only the newest migration, so reverse yours before another follows it. Correct an applied and shared
+migration with a new one.
+
+Seed separately with `{{$run}}make db-seed`, also after adding a permission.
+
+## Follow through
+
+{{if $sqlc -}}
+- Update the queries in `internal/data/queries`, then run `make sqlc`: the bindings in
+  `internal/data/sqlcdb` derive from the queries and the migrations.
+{{end -}}
+- Update the store in `internal/data` that reads or writes the change.
+- Update `tests/support/database.go` when a fixture touches it.
+
+Done when up, down and up again succeed, the status command reports the migration as applied, and
+`go test -count=1 ./tests/schema ./tests/migration` passes.

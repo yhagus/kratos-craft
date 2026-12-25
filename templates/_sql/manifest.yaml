@@ -1,0 +1,23 @@
+targets:
+  # Make passes NAME to the command through the environment, so the shell
+  # never parses it. A NAME that was exported for other reasons is ignored.
+  db-create: '$(if $(filter command line,$(origin NAME)),,$(error set the migration name, for example: make db-create NAME=add_phone_to_users))go run ./cmd/migrate create "$$NAME"'
+  db-migrate: go run ./cmd/migrate up
+  db-rollback: go run ./cmd/migrate down
+  db-status: go run ./cmd/migrate status
+sections:
+  migrations: |
+    ## Creating a migration
+
+    `make db-create NAME=add_phone_to_users`, or
+    `go run ./cmd/migrate create add_phone_to_users`, writes the next numbered
+    Goose file in `migrations/`. It needs no database and applies nothing.
+    Write the SQL of both sections, then run `make db-migrate`. Wrap a
+    statement that contains semicolons, such as a trigger, in Goose's
+    `StatementBegin` and `StatementEnd` annotations.
+
+    A section that is missing, has no SQL or keeps its placeholder is unfinished.
+    While a pending migration has an unfinished Up section, `make db-migrate`
+    applies none of the pending migrations. `make db-rollback` refuses to undo
+    a migration whose Down section is unfinished and leaves it applied. When a
+    change needs no reversal, say so with a statement such as `SELECT 1;`.

@@ -1,0 +1,4 @@
+targets:
+  dev: docker compose up --build
+  dev-api: docker compose up --build app
+  dev-web: docker compose up --build web

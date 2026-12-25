@@ -1,0 +1,93 @@
+# Runs the project's Make checks on merge requests and on the default
+# branch. Reproduce a failing job locally with the make command it runs.
+# The test and image jobs need a runner that allows privileged
+# Docker-in-Docker services.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [check, test, build]
+
+default:
+  # The latest patch release of the go.mod version, so govulncheck judges
+  # a patched standard library.
+  image: golang:1.26
+
+variables:
+  GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+  GOCACHE: $CI_PROJECT_DIR/.cache/go-build
+
+.go-cache:
+  cache:
+    key:
+      files: [go.sum{{if .Fullstack}}, web/pnpm-lock.yaml{{end}}]
+    paths: [.cache/]
+
+.docker:
+  services:
+    - name: docker:28-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+{{- if .Fullstack}}
+
+# The Node.js and pnpm versions that web/ pins, and its locked dependencies.
+.web:
+  variables:
+    pnpm_config_store_dir: $CI_PROJECT_DIR/.cache/pnpm
+  before_script:
+    - node_version=$(cat web/.nvmrc)
+    - node_arch=$(dpkg --print-architecture | sed s/amd64/x64/)
+    - curl -fsSL "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-$node_arch.tar.gz" | tar -xz -C /usr/local --strip-components=1
+    - npm install --global "pnpm@$(node -p 'require("./web/package.json").engines.pnpm')"
+    - pnpm --dir web install --frozen-lockfile
+{{- end}}
+
+check:
+  stage: check
+  extends: {{if .Fullstack}}[.go-cache, .web]{{else}}.go-cache{{end}}
+  script:
+    - make check
+{{- if .Fullstack}}
+    - make web-build
+{{- end}}
+
+test:
+  stage: test
+  extends: [.go-cache, .docker{{if .Fullstack}}, .web{{end}}]
+  variables:
+    # Containers started by Testcontainers listen on the dind service.
+    TESTCONTAINERS_HOST_OVERRIDE: docker
+  script:
+{{- if .Fullstack}}
+    # The feature suite runs the browser tests in the Chromium that Playwright pins.
+    - pnpm --dir web exec playwright install --with-deps --only-shell chromium
+{{- end}}
+    - make cover
+  coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+{{- if .Fullstack}}
+    # A failed run keeps Playwright's traces and the log of the API, one
+    # directory per group of specs.
+    when: always
+    paths: [coverage.out, web/test-results/]
+{{- else}}
+    paths: [coverage.out]
+{{- end}}
+
+build:
+  stage: build
+  extends: .go-cache
+  script:
+    - make build
+
+image:
+  stage: build
+  extends: .docker
+  image: docker:28
+  before_script:
+    - apk add --no-cache make
+  script:
+    - make image IMAGE="$CI_PROJECT_NAME:$CI_COMMIT_SHORT_SHA"

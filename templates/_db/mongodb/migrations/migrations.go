@@ -1,6 +1,6 @@
 // Package migrations versions the database layout. Each migration is a pair
-// of Go functions in a file named after it; the schema_migrations
-// collection records which ones ran. Add a migration to all to release it.
+// of Go functions in a file named after it, listed in registry.go; the
+// schema_migrations collection records which ones ran.
 package migrations
 
 import (
@@ -19,17 +19,6 @@ type Migration struct {
 	// Name identifies the migration as its file does, such as 00001_roles.
 	Name     string
 	Up, Down func(ctx context.Context, db *mongo.Database) error
-}
-
-// all lists the migrations in the order they apply.
-var all = []Migration{
-	{Name: "00001_roles", Up: upRoles, Down: drop("roles")},
-	{Name: "00002_users", Up: upUsers, Down: drop("users")},
-	{Name: "00003_sessions", Up: upSessions, Down: drop("sessions")},
-	{Name: "00004_spent_refresh_tokens", Up: upSpentRefreshTokens, Down: drop("spent_refresh_tokens")},
-	{Name: "00005_outbox_events", Up: upOutboxEvents, Down: drop("outbox_events")},
-	{Name: "00006_verification_tokens", Up: upVerificationTokens, Down: drop("verification_tokens")},
-	{Name: "00007_audit_events", Up: upAuditEvents, Down: drop("audit_events")},
 }
 
 // historyCollection records applied migrations by name.
@@ -64,7 +53,8 @@ func History(ctx context.Context, db *mongo.Database) ([]Status, error) {
 
 // Up applies the pending migrations in order. Run it from one process at a
 // time. A migration that fails can be rerun: each step tolerates its own
-// partial application.
+// partial application. While a pending migration is unfinished, Up applies
+// none and returns an *UnfinishedError.
 func Up(ctx context.Context, db *mongo.Database) error {
 	history, err := History(ctx, db)
 	if err != nil {
@@ -74,8 +64,20 @@ func Up(ctx context.Context, db *mongo.Database) error {
 		if status.Applied {
 			continue
 		}
+		if err := checkFinished(all[i], upPlaceholder); err != nil {
+			return fmt.Errorf("no migration was applied: %w", err)
+		}
+	}
+	for i, status := range history {
+		if status.Applied {
+			continue
+		}
 		m := all[i]
-		if err := m.Up(ctx, db); err != nil {
+		err := m.Up(ctx, db)
+		if errors.Is(err, errUpNotImplemented) {
+			err = &UnfinishedError{name: m.Name, missing: upPlaceholder}
+		}
+		if err != nil {
 			return fmt.Errorf("apply %s: %w", m.Name, err)
 		}
 		if _, err := db.Collection(historyCollection).InsertOne(ctx, record{Name: m.Name, AppliedAt: time.Now().UTC()}); err != nil {
@@ -86,7 +88,8 @@ func Up(ctx context.Context, db *mongo.Database) error {
 }
 
 // Down undoes the newest applied migration. It returns ErrNothingApplied
-// when none has run.
+// when none has run and an *UnfinishedError when the migration cannot be
+// undone yet.
 func Down(ctx context.Context, db *mongo.Database) error {
 	history, err := History(ctx, db)
 	if err != nil {
@@ -97,7 +100,14 @@ func Down(ctx context.Context, db *mongo.Database) error {
 			continue
 		}
 		m := all[i]
-		if err := m.Down(ctx, db); err != nil {
+		if err := checkFinished(m, downPlaceholder); err != nil {
+			return fmt.Errorf("nothing was rolled back: %w", err)
+		}
+		err := m.Down(ctx, db)
+		if errors.Is(err, errDownNotImplemented) {
+			err = &UnfinishedError{name: m.Name, missing: downPlaceholder}
+		}
+		if err != nil {
 			return fmt.Errorf("undo %s: %w", m.Name, err)
 		}
 		if _, err := db.Collection(historyCollection).DeleteOne(ctx, bson.D{{Key: "_id", Value: m.Name}}); err != nil {

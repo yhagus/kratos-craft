@@ -22,6 +22,43 @@ func projectFile(t *testing.T, dir, name string) string {
 	return string(b)
 }
 
+// commandsIn returns a function that runs a command in the project in dir,
+// with env added to the environment, and returns its output. It ends the test
+// unless the command succeeds or fails as wantSuccess says.
+func commandsIn(t *testing.T, dir string, env ...string) func(wantSuccess bool, name string, args ...string) string {
+	return func(wantSuccess bool, name string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != wantSuccess {
+			t.Fatalf("%s %v: %v %s", name, args, err, out)
+		}
+		return string(out)
+	}
+}
+
+// credentials returns the settings of a .env file that must be secret and
+// unique to one installation.
+func credentials(t *testing.T, env string) map[string]string {
+	t.Helper()
+	secrets := map[string]string{}
+	for line := range strings.SplitSeq(env, "\n") {
+		name, value, _ := strings.Cut(line, "=")
+		switch name {
+		case "JWT_SECRET", "OUTBOX_ENCRYPTION_KEY", "DB_PASSWORD", "SEED_ADMIN_PASSWORD":
+			if raw, err := hex.DecodeString(value); err != nil || len(raw) != 32 {
+				t.Fatalf("expected a 256-bit credential for %s", name)
+			}
+			secrets[name] = value
+		}
+	}
+	if len(secrets) != 4 {
+		t.Fatalf("found %d credentials, want 4", len(secrets))
+	}
+	return secrets
+}
+
 func TestLocalCredentials(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	seen := map[string]bool{}

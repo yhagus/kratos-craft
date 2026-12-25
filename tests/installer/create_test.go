@@ -32,7 +32,7 @@ func TestCreateCurrentDirectory(t *testing.T) {
 
 func TestRejectInvalidInputsBeforeCreatingDirectory(t *testing.T) {
 	installer := support.BuildInstaller(t)
-	for _, args := range [][]string{{"--db", "sqlite"}, {"--module="}, {"--transport", "grpc"}, {"--db", "mongodb", "--orm", "sqlc"}, {"--db", "mongodb", "--orm", "gorm"}, {"--orm", "ent"}, {"--pattern", "ddd"}, {"--layout", "domain"}, {"--dev-env", "podman"}, {"--ci", "jenkins"}, {"--module", "../not-a-module"}, {"--module", "example.org/team/v1"}, {"--module", "invalid/path+name"}} {
+	for _, args := range [][]string{{"--db", "sqlite"}, {"--module="}, {"--transport", "grpc"}, {"--db", "mongodb", "--orm", "sqlc"}, {"--db", "mongodb", "--orm", "gorm"}, {"--orm", "ent"}, {"--pattern", "ddd"}, {"--layout", "domain"}, {"--dev-env", "podman"}, {"--ci", "jenkins"}, {"--type", "web"}, {"--type="}, {"--guide", "cursor"}, {"--guide="}, {"--module", "../not-a-module"}, {"--module", "example.org/team/v1"}, {"--module", "invalid/path+name"}} {
 		target := filepath.Join(t.TempDir(), "app")
 		cmd := exec.Command(installer, append([]string{target, "--yes", "--no-install", "--no-git"}, args...)...)
 		if out, err := cmd.CombinedOutput(); err == nil {

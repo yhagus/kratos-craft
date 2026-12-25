@@ -1,0 +1,17 @@
+# pnpm settings for this package.
+
+# Record exact versions when a dependency is added.
+savePrefix: ""
+
+# What dependencies may do. `pnpm install` fails while a build script has no decision here.
+permissions:
+  # Its binary already comes with a platform package, so the install script is unnecessary.
+  esbuild:
+    build: false
+  # Agent skills for a router migration this project does not need.
+  vue-router:
+    skills: false
+
+# openapi-typescript asks for TypeScript 5. It only builds and prints syntax, which works in 6 as well.
+overrides:
+  "openapi-typescript>typescript:peer": "^5.0.0 || ^6.0.0"

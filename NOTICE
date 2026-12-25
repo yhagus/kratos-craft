@@ -7,7 +7,9 @@ create-nest-kit, also under the MIT License; docs/contract.md reproduces
 its license.
 
 Generated applications carry their own LICENSE and, in third_party/NOTICE,
-the notices of the files they vendor.
+the notices of the files they vendor. Fullstack applications include
+components adapted from shadcn-vue under the MIT License; the license is
+beside them in web/app/components/ui/LICENSE.
 
 Release archives include THIRD_PARTY_NOTICES with the license and notice
 files of the Go runtime and of every module linked into the binary.

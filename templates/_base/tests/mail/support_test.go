@@ -2,8 +2,9 @@ package mail_test
 
 import (
 	"bytes"
-	"encoding/hex"
+	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os/exec"
@@ -16,12 +17,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/moby/moby/client"
 	tc "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"example.com/starter/internal/biz"
 	"example.com/starter/internal/conf"
-	"example.com/starter/internal/data"
 	"example.com/starter/tests/support"
 )
 
@@ -30,23 +30,24 @@ const (
 	accountPassword = "correct-horse"
 	outboxKey       = "6c0f3e1a9b2d4c58e7f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6"
 	webAppURL       = "http://web.acme.internal"
+	// deliveryLimit bounds each wait for mail or for the state of its event. A
+	// machine under load can fail an attempt, and the first retry comes after
+	// 10 seconds, so it leaves room for one.
+	deliveryLimit = 30 * time.Second
 )
 
 // suite holds real database, Redis and Mailpit instances, a migrated
 // database and a built server binary configured through the environment.
 type suite struct {
-	state *support.State
-	// store and outbox reach storage directly, for the outbox scenarios no
-	// public request can produce.
-	store     *data.Store
-	outbox    *biz.Outbox
-	cfg       *conf.Config
-	binary    string
-	redis     tc.Container
-	redisAddr string
-	mailpit   mailpit
+	state   *support.State
+	binary  string
+	redis   tc.Container
+	mailpit mailpit
 }
 
+// setup starts the infrastructure, seeds the user role that registration
+// assigns and raises the throttles, so scenarios that mail many accounts stay
+// clear of them. The migration suite covers the default limits.
 func setup(t *testing.T) *suite {
 	t.Helper()
 	ctx := t.Context()
@@ -81,13 +82,18 @@ func setup(t *testing.T) *suite {
 		"APP_ENV": "test", "REDIS_ADDR": redisAddr,
 		"JWT_SECRET": "test-only-generated-project-outbox-suite", "OUTBOX_ENCRYPTION_KEY": outboxKey,
 		"OUTBOX_DISPATCH_INTERVAL": "1s", "SMTP_ADDR": smtpAddr, "WEB_APP_URL": webAppURL, "CORS_ORIGINS": webAppURL,
-		"MAIL_FROM": "Starter <no-reply@acme.internal>",
+		"MAIL_FROM":        "Starter <no-reply@acme.internal>",
+		"SEED_ADMIN_EMAIL": "admin@acme.internal", "SEED_ADMIN_PASSWORD": "test-admin-secret",
+		"AUTH_THROTTLE_REGISTER": "1000/1m", "AUTH_THROTTLE_LOGIN": "1000/1m",
+		"AUTH_THROTTLE_MAIL": "1000/1m", "AUTH_THROTTLE_RESET": "1000/1m",
 	} {
 		t.Setenv(key, value)
 	}
 	t.Chdir("../..")
-	if out, err := exec.CommandContext(ctx, "make", "db-migrate").CombinedOutput(); err != nil {
-		t.Fatalf("migrate: %v %s", err, out)
+	for _, target := range []string{"db-migrate", "db-seed"} {
+		if out, err := exec.CommandContext(ctx, "make", target).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s", target, err, out)
+		}
 	}
 	binary := filepath.Join(t.TempDir(), "server.exe")
 	if out, err := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
@@ -97,28 +103,30 @@ func setup(t *testing.T) *suite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, _ := hex.DecodeString(outboxKey)
-	outbox, err := biz.NewOutbox(key)
+	return &suite{state: support.OpenState(t, cfg), binary: binary, redis: redis, mailpit: mailpit{container: mp, url: apiURL}}
+}
+
+// pause freezes a container, so its clients wait for answers, until resume
+// or the end of t.
+func pause(t *testing.T, c tc.Container) (resume func()) {
+	t.Helper()
+	docker, err := tc.NewDockerClientWithOpts(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &suite{state: support.OpenState(t, cfg), store: support.OpenStore(t, cfg), outbox: outbox, cfg: cfg, binary: binary,
-		redis: redis, redisAddr: redisAddr, mailpit: mailpit{url: apiURL}}
-}
-
-// allowAccounts seeds the user role that registration assigns and raises
-// the throttles of the mailing endpoints for processes started afterwards,
-// so scenarios that mail many accounts stay clear of them. The migration
-// suite covers the default limits.
-func allowAccounts(t *testing.T) {
-	t.Helper()
-	t.Setenv("SEED_ADMIN_EMAIL", "admin@acme.internal")
-	t.Setenv("SEED_ADMIN_PASSWORD", "test-admin-secret")
-	if out, err := exec.CommandContext(t.Context(), "make", "db-seed").CombinedOutput(); err != nil {
-		t.Fatalf("seed: %v %s", err, out)
+	if _, err := docker.ContainerPause(t.Context(), c.GetContainerID(), client.ContainerPauseOptions{}); err != nil {
+		docker.Close()
+		t.Fatal(err)
 	}
-	t.Setenv("AUTH_THROTTLE_REGISTER", "1000/1m")
-	t.Setenv("AUTH_THROTTLE_MAIL", "1000/1m")
+	ctx := context.WithoutCancel(t.Context()) // Cleanup runs after t's context ends.
+	resume = sync.OnceFunc(func() {
+		defer docker.Close()
+		if _, err := docker.ContainerUnpause(ctx, c.GetContainerID(), client.ContainerUnpauseOptions{}); err != nil {
+			t.Errorf("resume container: %v", err)
+		}
+	})
+	t.Cleanup(resume)
+	return resume
 }
 
 // newAddress returns an email address no account uses yet.
@@ -192,7 +200,7 @@ func (s *suite) row(t *testing.T, id string) row {
 // waitRow polls the event until done accepts its state.
 func (s *suite) waitRow(t *testing.T, id string, done func(row) bool) row {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	for {
 		r := s.row(t, id)
 		if done(r) {
@@ -220,11 +228,17 @@ func (s *suite) due(t *testing.T, id string) {
 	s.state.MakeOutboxDue(t, id)
 }
 
+// waitState waits until the event reaches state.
+func (s *suite) waitState(t *testing.T, id, state string) {
+	t.Helper()
+	s.waitRow(t, id, func(r row) bool { return r.State == state })
+}
+
 // waitMail waits until Mailpit captured want messages for the event, and
 // fails on more.
 func (s *suite) waitMail(t *testing.T, id string, want int) []message {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	for {
 		got := s.mailpit.forEvent(t, id)
 		if len(got) > want {
@@ -244,7 +258,7 @@ func (s *suite) waitMail(t *testing.T, id string, want int) []message {
 // fails on more.
 func (s *suite) waitMailTo(t *testing.T, addr string, want int) []message {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	for {
 		got := s.mailpit.forRecipient(t, addr)
 		if len(got) > want || len(got) < want && time.Now().After(deadline) {
@@ -277,7 +291,7 @@ func (s *suite) resetToken(t *testing.T, addr string, n int) string {
 func (s *suite) linkToken(t *testing.T, addr string, n int, path string) string {
 	t.Helper()
 	prefix := webAppURL + path + "?token="
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(deliveryLimit)
 	var links []message
 	for {
 		links = slices.DeleteFunc(s.mailpit.forRecipient(t, addr), func(m message) bool {
@@ -307,17 +321,14 @@ func (s *suite) linkToken(t *testing.T, addr string, n int, path string) string 
 // tokenExpiry returns when the pending verification link for addr expires.
 func (s *suite) tokenExpiry(t *testing.T, addr string) time.Time {
 	t.Helper()
-	return s.pendingExpiry(t, addr, biz.PurposeEmailVerification)
-}
-
-// pendingExpiry returns when addr's pending single-use token with purpose expires.
-func (s *suite) pendingExpiry(t *testing.T, addr string, purpose biz.TokenPurpose) time.Time {
-	t.Helper()
-	return s.state.TokenExpiry(t, addr, purpose)
+	return s.state.TokenExpiry(t, addr, "email_verification")
 }
 
 // mailpit reads captured mail and injects SMTP failures through Mailpit's API.
-type mailpit struct{ url string }
+type mailpit struct {
+	container tc.Container
+	url       string
+}
 
 type message struct {
 	ID        string
@@ -438,6 +449,48 @@ func start(t *testing.T, binary, mode string, env ...string) *process {
 		}
 	})
 	return p
+}
+
+// loopbackProxy returns a loopback address that forwards every connection to
+// target until t ends. Start the programs that use it afterwards, so they end
+// first.
+func loopbackProxy(t *testing.T, target string) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var connections sync.WaitGroup
+	connections.Go(func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return // the cleanup closed the listener
+			}
+			connections.Go(func() { forward(client, target) })
+		}
+	})
+	t.Cleanup(func() {
+		_ = listener.Close()
+		connections.Wait()
+	})
+	return listener.Addr().String()
+}
+
+// forward copies between client and target until either side closes. A failed
+// dial closes client, which its owner reports as a lost connection.
+func forward(client net.Conn, target string) {
+	defer client.Close()
+	server, err := net.Dial("tcp", target)
+	if err != nil {
+		return
+	}
+	defer server.Close()
+	go func() {
+		_, _ = io.Copy(server, client)
+		_ = server.Close()
+	}()
+	_, _ = io.Copy(client, server)
 }
 
 func (p *process) logs() string { return p.out.String() }

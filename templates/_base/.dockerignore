@@ -1,9 +1,0 @@
-.git
-.env
-.env.*
-tmp/
-*.exe
-Dockerfile*
-compose*.yaml
-bin/
-coverage.out

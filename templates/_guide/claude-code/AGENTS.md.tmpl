@@ -1,0 +1,128 @@
+{{- $feature := eq .Layout "feature"}}{{$cqrs := eq .Pattern "cqrs"}}{{$sqlc := eq .ORM "sqlc" -}}
+# {{.Name}}
+
+A Go service on Kratos v3, module `{{.Module}}`. It serves HTTP{{if eq .Transport "both"}} and gRPC{{end}} and stores data in
+{{if eq .DB "mongodb"}}MongoDB through the official driver{{else}}{{if eq .DB "mysql"}}MySQL{{else}}PostgreSQL{{end}} through {{if $sqlc}}sqlc{{else}}GORM{{end}}{{end}}. Redis holds revocations, throttles, cache and jobs.
+`README.md` documents setup, every setting and operations.
+
+## Structure
+
+- `api/`: the Protobuf definition of every operation, with its route, request rules and access.
+{{- if $feature}}
+- `internal/user`, `internal/role`, `internal/auth`: one package per feature with its domain types,
+  operations and repository port, such as `role.Repository`. Each has a `service` subpackage that
+  maps requests to operations and results to replies.
+- `internal/platform`: what the features share, such as failures, the audit trail, the mail outbox
+  and the cache port.
+- `internal/platform/data`: `data.Store` implements every feature's repository, because their
+  writes share transactions.
+- Features import `internal/platform`, `auth` imports `user` and `role`, and `user` imports `role`.
+  Keep that direction: a feature that needs a later one declares a port, as `user.SessionDenier` does.
+{{- else}}
+- `internal/biz`: domain types, operations, failures and the repository ports they need, such as
+  `biz.RoleRepo`. It imports no other package of this module.
+- `internal/data`: `data.Store` implements every repository port and owns the transactions.
+- `internal/service`: maps requests to operations and results to replies.
+{{- end}}
+- `internal/server`: transports, middleware, access checks and the mapping of failures to responses.
+- `cmd/server`: starts the API and the workers and wires everything by hand. `cmd/migrate` and
+  `cmd/seed` hold the database commands.
+- `migrations/`: the numbered {{if .Relational}}Goose SQL files{{else}}Go migrations and `migrations/registry.go`, which lists them{{end}}.
+- `tests/`: the feature suites, which drive the built commands from outside.
+{{- if .Fullstack}}
+- `web/`: the web application, a separate package. See "Web application" below.
+{{- end}}
+
+## Commands
+
+{{if eq .DevEnv "docker" -}}
+{{if .Fullstack}}The API runs in the Compose service `app` and the web application in `web`. Both reload when a file
+changes. Run the database commands in `app`.
+{{- else}}The application runs in the Compose service `app` and reloads when a file changes. Run the database
+commands there.
+{{- end}} Tests, checks and generators run on the host with Go.
+
+- Start: `docker compose up -d --wait`, then `docker compose exec app make db-migrate` and
+  `docker compose exec app make db-seed`. Follow the log with `docker compose logs -f app`.
+{{- if .Fullstack}}
+  `make dev-api` starts the API without `web`.
+{{- end}}
+- Schema: `docker compose exec app make db-status`, `docker compose exec app make db-rollback`.
+{{- else -}}
+- Start: `docker compose up -d --wait` for the dependencies, `make db-migrate`, `make db-seed`, then
+  {{if .Fullstack}}`make dev-api`, which reloads when a file changes. `make dev` starts `web/` beside it.
+{{- else}}`make dev`, which reloads when a file changes.
+{{- end}}
+- Schema: `make db-status`, `make db-rollback`.
+{{- end}}
+- Test: `make test` runs every Go test and needs Docker{{if .Fullstack}} and, for the browser tests, the tools of `web/`{{end}}. One suite: `go test -count=1 ./tests/migration`.
+{{- if .UnitTests}}
+  `make test-feature` runs the scenarios alone, and `make test-unit` the unit tests, without Docker.
+{{- end}}
+- Fix: `make fmt` and `make imports`.
+- Verify: `make check` runs the format, test integrity, import, vet, lint, vulnerability and
+  generated code checks{{if .Fullstack}}, and `make web-check` for the web application{{end}}. `make ci` adds the tests,
+  the build{{if .Fullstack}}s{{end}} and the image. Both download pinned tools on first use{{if .Fullstack}} and need the tools of `web/`{{end}}.
+{{- if eq .CI "none"}}
+  Run `make ci` before pushing, because no pipeline does it for you.
+{{- else}}
+  The pipeline in `{{if eq .CI "github"}}.github/workflows/ci.yml{{else}}.gitlab-ci.yml{{end}}` runs the same steps.
+{{- end}}
+
+## Conventions
+
+{{if $cqrs -}}
+- CQRS: each change of state is a command with its own handler, such as `biz.CreateRoleHandler`,
+  which owns the transaction and records the audit event. Each read is a query whose handler takes
+  only the read side of the repository, `biz.RoleReader`. Sign-in, sessions and accounts stay methods
+  of `biz.AuthUsecase` and `biz.AccountUsecase`.
+{{- else -}}
+- Use cases: each change of state is a method of a use case, such as `biz.RoleUsecase`, which owns
+  the transaction and records the audit event. Services read through the repository port directly.
+{{- end}}
+- Access: every operation declares `(api.policy.v1.access)` in its Protobuf definition. One without
+  it is denied to everyone.
+- Failures: return a `biz.Failure` for what a client can act on. `internal/server/errors.go` maps it
+  to a status, and any other error becomes a 500 whose cause appears only in the log.
+- HTTP replies differ from their Protobuf messages: `encodeResponse` in `internal/server/http.go`
+  chooses 201, 202 and 204 and unwraps lists. `configs/openapi.yaml` describes the difference and
+  `tests/migration/contract_test.go` checks it.
+- Generated files are committed: `*.pb.go`{{if $sqlc}},{{else}} and{{end}} `internal/server/openapi.swagger.json`{{if $sqlc}} and
+  `internal/data/sqlcdb`. {{else}}.
+  {{end}}Change their inputs and run `make generate`.
+- Schema: only the explicit database commands change it, never a server start. An applied migration
+  stays as it is; a correction is a new one.
+- Settings: `configs/config.yaml` holds the defaults and `.env.example` lists every setting. Secrets
+  come from the environment or `.env`, and stay out of Git, logs and audit details.
+- Mail: record it in the outbox within the transaction of the change that causes it, as
+  `biz.AccountUsecase` does. Workers send it.
+- Tests: every change of behavior needs a feature test through a public entry point, with expected
+  values written as literals. See `README.md`, "Reviewing tests".
+{{- if .UnitTests}} Unit tests beside the code
+  supplement them for isolated rules.
+{{- end}}
+{{- if .Fullstack}}
+
+## Web application
+
+`web/` is a client-rendered Nuxt application with its own dependencies, checks and deployment, which
+the Go commands and the `go-implementer` agent leave alone. `web/README.md` covers its setup,
+components and hosting. It needs the Node.js and pnpm versions that `web/package.json` pins.
+{{- if eq .DevEnv "docker"}}
+The service `web` has them: put `docker compose exec web sh /app/scripts/web-container.sh` before a
+`pnpm` command to run it there.
+{{- end}}
+
+- Start: `make dev-web`, beside the running API.
+  `NUXT_PUBLIC_API_BASE_URL` points it at an API that is not on port 8000.
+- API calls go through the shared client `$api`, inside `unwrap`, as in
+  `web/app/composables/useProfile.ts`. Branch on the `errorCode` of an `ApiError`, not its message.
+- `web/app/generated` holds types written from the OpenAPI document. After the API changes, run
+  `make generate`, then `pnpm check`, which reports the code that no longer matches.
+- Credentials: only `$session`, in `web/app/utils/session.ts`, knows the access token. Keep it in
+  memory, out of browser storage, URLs and logs. The refresh token stays in the HttpOnly cookie the
+  API sets.
+- Verify: `make web-check`, then `go test -count=1 ./tests/browser` in the project root. It builds
+  the application and runs the specs in `web/tests` in Chromium against the real API. When a tool is
+  missing, it prints how to install it. `make web-build` writes the files to deploy.
+{{- end}}

@@ -1,0 +1,61 @@
+---
+name: feature-testing
+description: Writes and runs feature tests through this project's public entry points. Use when adding or changing a scenario in tests/, reproducing a bug, choosing where a test belongs or judging whether an assertion proves anything.
+---
+
+# Feature testing
+
+A feature test starts the built application against real containers and observes it from outside, so
+it survives any refactoring that keeps the behavior.
+
+## Choose the suite
+
+| Suite | Covers |
+| --- | --- |
+| `tests/migration` | The API over HTTP{{if eq .Transport "both"}} and gRPC{{end}}, seeding, throttling and the HTTP contract |
+| `tests/mail` | Accounts, mailed links, background delivery and the audit trail |
+| `tests/schema` | Creating, applying and rolling back migrations |
+| `tests/observability` | Logs, traces and metrics |
+{{- if .Fullstack}}
+| `web/tests` | The web application in Chromium, which `tests/browser` runs against the built server and a fresh static build |
+{{- end}}
+
+`tests/support` starts the database and gives access to stored state. Its `State` prepares fixtures
+and reads what was stored; the behavior under test always goes through a public entry point.
+
+## Write the scenario
+
+1. Name the regression: a plausible change to the code that this test must turn red.
+2. Extend the function that covers the area, such as `testRoles` in `tests/migration/role_test.go`.
+   For a new area add `tests/migration/<name>_test.go` and call it from `testAuth` in
+   `tests/migration/auth_test.go`, which passes a signed-in administrator's token.
+3. Send requests with `apiHTTP`, which checks the status and error code.{{if eq .Transport "both"}} Exercise the same operation
+   over gRPC inside `if rpcEnabled`.{{end}}
+4. Cover success, each failure the operation can return, a caller without the permission, and what
+   must stay unchanged after a failure.
+5. Take expected values from the requirement and write them as literals. A value computed by the code
+   under test repeats its mistakes.
+6. For a new or changed operation, update the `operations` table in
+   `tests/migration/contract_test.go` by hand.
+
+Poll for background work with a deadline, as `tests/mail` does. Use free ports, and let `t.Cleanup` or
+the container helpers remove what a test starts.
+
+## Run it
+
+Docker must be running. `make tests-check` rejects assertions that cannot fail, but not an expected
+value taken from the wrong place: review those with `README.md`, "Reviewing tests".
+
+```sh
+go test -count=1 -run TestDatabase ./tests/migration
+make test-feature
+make tests-check
+```
+{{- if .UnitTests}}
+
+An isolated business rule may also get a unit test beside its code, as `{{if eq .Layout "feature"}}internal/role{{else}}internal/biz{{end}}/role_test.go`
+does. `make test-unit` runs them. They supplement the scenario and never replace it.
+{{- end}}
+
+Done when the test failed without the change for the reason you named, passes with it, and the whole
+suite is green.

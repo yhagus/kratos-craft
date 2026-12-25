@@ -47,10 +47,33 @@ services:
       retries: 30
       start_period: 10s
 targets:
+  # Make passes NAME to the command through the environment, so the shell
+  # never parses it. A NAME that was exported for other reasons is ignored.
+  db-create: '$(if $(filter command line,$(origin NAME)),,$(error set the migration name, for example: make db-create NAME=add_phone_to_users))go run ./cmd/migrate create "$$NAME"'
   db-migrate: go run ./cmd/migrate up
   db-rollback: go run ./cmd/migrate down
   db-status: go run ./cmd/migrate status
 sections:
+  migrations: |
+    ## Creating a migration
+
+    `make db-create NAME=add_phone_to_users`, or
+    `go run ./cmd/migrate create add_phone_to_users`, writes the next numbered
+    Go file in `migrations/` and adds it to the list in
+    `migrations/registry.go`. It needs no database and applies nothing.
+    Implement both functions, then run `make db-migrate`. Applying a migration
+    and recording it are separate steps, so let each function tolerate its own
+    partial or repeated application.
+
+    A function that still uses its placeholder, `errUpNotImplemented` or
+    `errDownNotImplemented`, is unfinished, and so is one the registry does
+    not list. While a pending migration has an unfinished up function,
+    `make db-migrate` applies none of the pending migrations.
+    `make db-rollback` refuses to undo a migration whose down function is
+    unfinished and leaves it applied. When a change needs no reversal, say so
+    with `return nil`. The migration commands are compiled from these files:
+    when one does not compile they report the file and line
+    and run nothing.
   mongodb: |
     ## MongoDB
 

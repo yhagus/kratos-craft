@@ -186,6 +186,20 @@ type composeStack struct {
 // so runs never collide with each other or with a developer's stack.
 func startCompose(t *testing.T, dir string, publish map[string]string) *composeStack {
 	t.Helper()
+	s := newCompose(t, dir)
+	s.publish(t, publish)
+	s.compose(t, "up", "-d", "--build", "--wait", "--wait-timeout", "900")
+	for service, port := range publish {
+		s.ports[service] = s.address(t, service, port)
+	}
+	return s
+}
+
+// newCompose names an isolated Compose project for dir and removes its
+// containers, volumes and images when the test ends. Call publish before
+// starting it.
+func newCompose(t *testing.T, dir string) *composeStack {
+	t.Helper()
 	suffix := make([]byte, 4)
 	rand.Read(suffix)
 	s := &composeStack{dir: dir, project: "kcsmoke" + hex.EncodeToString(suffix), ports: map[string]string{}}
@@ -194,30 +208,42 @@ func startCompose(t *testing.T, dir string, publish map[string]string) *composeS
 			s.files = append(s.files, name)
 		}
 	}
-	var isolate strings.Builder
-	isolate.WriteString("services:\n")
-	for service := range strings.FieldsSeq(s.compose(t, "config", "--services")) {
-		if port, ok := publish[service]; ok {
-			fmt.Fprintf(&isolate, "  %s:\n    ports: !override [\"127.0.0.1::%s\"]\n", service, port)
-		} else {
-			fmt.Fprintf(&isolate, "  %s:\n    ports: !reset []\n", service)
-		}
-	}
-	override := filepath.Join(t.TempDir(), "isolate.yaml")
-	if err := os.WriteFile(override, []byte(isolate.String()), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s.files = append(s.files, override)
+	s.files = append(s.files, filepath.Join(t.TempDir(), "isolate.yaml"))
 	t.Cleanup(func() {
 		down := exec.Command("docker", append(s.args(), "down", "-v", "--rmi", "local", "--remove-orphans")...)
 		down.Dir = dir
 		down.Run()
 	})
-	s.compose(t, "up", "-d", "--build", "--wait", "--wait-timeout", "900")
-	for service, port := range publish {
-		s.ports[service] = strings.TrimSpace(s.compose(t, "port", service, port))
-	}
 	return s
+}
+
+// publish makes the services started from now on publish the given ports
+// alone: a container port, on an ephemeral host port, or a whole mapping.
+func (s *composeStack) publish(t *testing.T, ports map[string]string) {
+	t.Helper()
+	project := &composeStack{dir: s.dir, project: s.project, files: s.files[:len(s.files)-1]}
+	var isolate strings.Builder
+	isolate.WriteString("services:\n")
+	for service := range strings.FieldsSeq(project.compose(t, "config", "--services")) {
+		port, ok := ports[service]
+		if !ok {
+			fmt.Fprintf(&isolate, "  %s:\n    ports: !reset []\n", service)
+			continue
+		}
+		if !strings.Contains(port, ":") {
+			port = "127.0.0.1::" + port
+		}
+		fmt.Fprintf(&isolate, "  %s:\n    ports: !override [%q]\n", service, port)
+	}
+	if err := os.WriteFile(s.files[len(s.files)-1], []byte(isolate.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// address returns the host address that reaches port of a running service.
+func (s *composeStack) address(t *testing.T, service, port string) string {
+	t.Helper()
+	return strings.TrimSpace(s.compose(t, "port", service, port))
 }
 
 func (s *composeStack) args() []string {
@@ -323,9 +349,9 @@ func forgotPassword(t *testing.T, base, email string) {
 	}
 }
 
-// signIn logs in as the administrator seeded from the project's .env and
-// reads the profile with the issued access token.
-func signIn(t *testing.T, dir, base string) {
+// login signs in as the administrator seeded from the project's .env and
+// returns the issued access token.
+func login(t *testing.T, dir, base string) string {
 	t.Helper()
 	env := projectEnv(t, dir)
 	credentials, err := json.Marshal(map[string]string{"email": env["SEED_ADMIN_EMAIL"], "password": env["SEED_ADMIN_PASSWORD"]})
@@ -342,18 +368,27 @@ func signIn(t *testing.T, dir, base string) {
 	if err := json.NewDecoder(res.Body).Decode(&login); err != nil || res.StatusCode != http.StatusOK || login.AccessToken == "" {
 		t.Fatalf("login: %d %v", res.StatusCode, err)
 	}
+	return login.AccessToken
+}
+
+// signIn logs in as the seeded administrator and reads the profile with the
+// issued access token.
+func signIn(t *testing.T, dir, base string) {
+	t.Helper()
+	token := login(t, dir, base)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/api/v1/auth/me", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+login.AccessToken)
+	req.Header.Set("Authorization", "Bearer "+token)
+	client := http.Client{Timeout: 10 * time.Second}
 	me, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer me.Body.Close()
 	var profile struct{ Email string }
-	if err := json.NewDecoder(me.Body).Decode(&profile); err != nil || me.StatusCode != http.StatusOK || profile.Email != env["SEED_ADMIN_EMAIL"] {
+	if err := json.NewDecoder(me.Body).Decode(&profile); err != nil || me.StatusCode != http.StatusOK || profile.Email != projectEnv(t, dir)["SEED_ADMIN_EMAIL"] {
 		t.Fatalf("profile: %d %+v %v", me.StatusCode, profile, err)
 	}
 }
