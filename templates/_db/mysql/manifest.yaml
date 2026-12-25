@@ -23,10 +23,6 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
-targets:
-  db-migrate: go run ./cmd/migrate up
-  db-rollback: go run ./cmd/migrate down
-  db-status: go run ./cmd/migrate status
 sections:
   mysql: |
     ## MySQL

@@ -154,6 +154,15 @@ last group: write `example.com/starter` imports after third-party ones.
 `tests/installer/pipeline_test.go` checks that every `make` step a pipeline
 runs exists.
 
+`make tests-check` runs `_base/scripts/check-tests.go`, which rejects
+tautological assertions using only the standard library. This repository's
+`make tests-check` runs the same file over its own tests and every layer. Add
+a rule there with a line in
+`tests/installer/testdata/integrity/tautologies.go.txt`, and a legitimate
+look-alike in `independent.go.txt`. Report only what the source alone proves:
+a false positive costs more than a miss. Checks for browser tests belong in
+the same generated target.
+
 ## Development environments
 
 `_dev/local` and `_dev/docker` each supply the `dev` Make target. Docker mode
@@ -169,13 +178,27 @@ development.
 ## Persistence
 
 `_db/<db>` owns what every access option shares for one database: `Open`
-in `internal/data`, `cmd/migrate`, Goose migrations, Compose service and
-settings. `_orm/<orm>` owns the stores and keeps their SQL portable across
+in `internal/data`, migrations, Compose service and settings. `_sql` joins
+every relational selection (`options.Settings.Relational`) with what
+PostgreSQL and MySQL share: `cmd/migrate`, which takes its Goose dialect
+from `_db/<db>/cmd/migrate/dialect.go`, its Make targets and
+`tests/schema`, the migration lifecycle suite. MongoDB has its own
+`cmd/migrate`. `_orm/<orm>` owns the stores and keeps their SQL portable across
 databases. `_persistence/<db>-<orm>` holds what one pairing alone needs,
 such as GORM's dialect in `internal/data/dialect.go`. List a pairing in
 `options.PairingChoices` (with a wizard label) once its suite passes, and a
 new database in `options.DatabaseChoices`. The first pairing listed for a
 database is its default access option when `--db` is selected alone.
+
+`_base/internal/migration` numbers new migrations for every database. Its
+`Create` validates the name, holds a lock file in `migrations/`, rejects
+duplicate numbers and used names, and passes the new ID to a callback that
+writes the files. The callback must undo its own work when it fails;
+`migration.WriteFile` never overwrites a file and removes a partial one.
+`_sql/cmd/migrate/finished.go` keeps Goose from opening a migration whose
+section for the requested direction holds no SQL or still has the
+placeholder. The placeholder must parse in every sqlc engine and fail in
+every database.
 
 MongoDB pairs only with `mongo-driver`. `_db/mongodb` supplies `Open`,
 which returns a `*data.Database` with `PingContext` and `Close` like
