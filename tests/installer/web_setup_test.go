@@ -153,8 +153,9 @@ func TestFullstackSetup(t *testing.T) {
 	}
 }
 
-// Only a local Fullstack setup uses Node.js and pnpm. Skipping installation
-// or choosing Docker runs neither, and a dry run only lists the steps.
+// Only a local Fullstack setup uses Node.js and pnpm. Skipping installation or
+// choosing Docker for Fullstack runs nothing, and a dry run only lists the
+// steps. API only downloads its modules in either development mode.
 func TestWebSetupIsSelected(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	const modules, packages = "run go mod download\n", "run pnpm install --frozen-lockfile in web/\n"
@@ -166,7 +167,8 @@ func TestWebSetupIsSelected(t *testing.T) {
 		planned, ran []string
 	}{
 		{"local", nil, []string{modules, packages}, []string{"go", "node", "pnpm"}},
-		{"docker", []string{"--dev-env", "docker"}, []string{modules}, []string{"go"}},
+		{"docker", []string{"--dev-env", "docker"}, nil, nil},
+		{"API only in Docker", []string{"--type", "api", "--dev-env", "docker"}, []string{modules}, []string{"go"}},
 		{"API only", []string{"--type", "api"}, []string{modules}, []string{"go"}},
 		{"no install", []string{"--no-install"}, nil, nil},
 	} {
@@ -208,6 +210,11 @@ func TestWebSetupIsSelected(t *testing.T) {
 			}
 			if !slices.Equal(ran, tc.ran) {
 				t.Errorf("ran %q, want %q", ran, tc.ran)
+			}
+			for _, text := range []string{plan, out} {
+				if got, want := strings.Contains(text, "Nothing is installed on this machine."), tc.name == "docker"; got != want {
+					t.Errorf("says that containers install the dependencies: %t, want %t\n%s", got, want, text)
+				}
 			}
 			if tc.name != "no install" {
 				return

@@ -31,10 +31,10 @@ test-short:
 # Keep external Docker and archive checks fresh. Tag builds test the
 # actual publication directory, manual gates build a temporary release.
 test-gate:
-	go test -timeout 40m -skip '^(TestProductionImage|TestContainerDevelopment|TestRelease|TestApplicationMatrix)$$' ./...
+	go test -timeout 40m -skip '^(TestProductionImage|TestContainerDevelopment|TestContainerFullstack|TestRelease|TestApplicationMatrix)$$' ./...
 
 test-smoke:
-	go test -count=1 -timeout 30m -run '^(TestProductionImage|TestContainerDevelopment)$$' ./tests/installer
+	go test -count=1 -timeout 30m -run '^(TestProductionImage|TestContainerDevelopment|TestContainerFullstack)$$' ./tests/installer
 
 test-archives:
 	go test -count=1 -timeout 20m -run '^TestRelease$$' ./tests/installer

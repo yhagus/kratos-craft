@@ -53,7 +53,7 @@ Publish complete source before installing dependencies. If a local prerequisite 
 | --- | --- |
 | API only | Use the existing Go workflow. Skip all JavaScript tooling. |
 | Fullstack, local development | Set up Go dependencies at the root and install web dependencies from the pinned lockfile in `web/`. Report the required Node.js and pnpm versions when either is missing. |
-| Fullstack, Docker development | Run web setup inside the container. Starting development requires neither Node.js nor pnpm on the host. |
+| Fullstack, Docker development | Run web setup inside the container. Starting development requires neither Go, Node.js nor pnpm on the host. |
 | Any project with `--no-install` | Skip all installer dependency setup and print the relevant next steps. Include all selected files and lockfiles. |
 
 ## Web application
@@ -103,6 +103,8 @@ Support the same commands from the project root in local and Docker development.
 | `make dev-web` | Start the web application on port 3000. |
 
 API-only projects retain their existing `make dev` workflow and require no JavaScript tooling. Starting either application never runs migrations or seeds.
+
+Local `make dev` stops both applications when one exits. In Docker they are independent services, so one keeps running when the other stops or fails.
 
 ## Tests
 

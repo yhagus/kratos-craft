@@ -235,13 +235,21 @@ environment, and `_dev/<environment>-<type>` what one type adds:
 `_dev/local-api` runs Air as `make dev`, while `_dev/local-fullstack` runs it
 as `make dev-api` beside `make dev-web`, and starts both from `make dev`
 through `scripts/dev.sh`. Keep Air on one version in both manifests and in
-`_dev/docker/Dockerfile.dev`. `_dev/docker` still supplies one `dev` target
-for both types, which starts the API alone. It also ships `Dockerfile.dev`
-and `compose.override.yaml`, which runs the application with Air using the
-`container` addresses.
+`_dev/docker/Dockerfile.dev`.
+
+`_dev/docker` ships `Dockerfile.dev` and `compose.override.yaml`, which runs
+the application with Air using the `container` addresses. For Fullstack it adds
+the `web` service, and `_dev/docker-fullstack` the image and start script of
+that service with the three targets. The script installs from the lockfile into
+a volume that covers `web/node_modules`, and runs every command as the owner of
+the checkout. It refuses to start when the image has other versions than `web/`
+pins. pnpm's comes from `web/package.json`, but `Dockerfile.web.dev` repeats
+the Node.js version, so change it with `web/.nvmrc`.
+`TestContainerFullstack` covers this environment.
 
 `project.Steps` in `internal/project/setup.go` lists the dependency steps the
-installer runs, shows in a dry run and reports when they fail. It reads the
+installer runs, shows in a dry run and reports when they fail. Docker
+development has none. It reads the
 Node.js and pnpm versions from the published `web/package.json`. Keep
 `README.md.tmpl` and `quickStart` in `internal/cli/root.go` in step for every
 mode.

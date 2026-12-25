@@ -26,6 +26,52 @@ services:
       # The first start downloads modules and compiles the server.
       start_period: 10m
       start_interval: 2s
+{{- if .Fullstack}}
+    # So that make dev-api, which names this service alone, starts them too.
+    depends_on: [{{.DB}}, redis, mailpit]
+  # The web application. It and the API neither wait for each other nor stop
+  # together. The browser calls the API from outside Compose, at its address on
+  # the host. When you change that port, set NUXT_PUBLIC_API_BASE_URL in
+  # web/.env.
+  web:
+    build:
+      context: ./web
+      dockerfile: ../Dockerfile.web.dev
+    init: true
+    working_dir: /app/web
+    volumes:
+      - ./web:/app/web
+      # Covers any node_modules of the host, which can hold binaries for
+      # another platform. The script installs into it from the lockfile.
+      - web-modules:/app/web/node_modules
+      # The same checkout without that volume, so the script can correct the
+      # owner of the directory Docker creates there for it.
+      - ./web:/mnt/web
+      - ./scripts:/app/scripts:ro
+      # `pnpm generate:api` reads the OpenAPI document.
+      - ./internal/server:/app/internal/server:ro
+    environment:
+      NUXT_HOST: "0.0.0.0"
+      # Bind mounts do not always deliver file events, so poll for changes.
+      CHOKIDAR_USEPOLLING: "true"
+      # Beside the installed packages, so that they are linked, not copied.
+      pnpm_config_store_dir: /app/web/node_modules/.pnpm-store
+      # Replace packages of another version or platform without asking.
+      pnpm_config_confirm_modules_purge: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 3
+      # The first start downloads the dependencies.
+      start_period: 10m
+      start_interval: 2s
+{{- end}}
 volumes:
   go-mod:
   go-build:
+{{- if .Fullstack}}
+  web-modules:
+{{- end}}

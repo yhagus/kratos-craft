@@ -36,11 +36,17 @@ A Go service on Kratos v3, module `{{.Module}}`. It serves HTTP{{if eq .Transpor
 ## Commands
 
 {{if eq .DevEnv "docker" -}}
-The application runs in the Compose service `app` and reloads when a file changes. Run the database
-commands there. Tests, checks and generators run on the host with Go.
+{{if .Fullstack}}The API runs in the Compose service `app` and the web application in `web`. Both reload when a file
+changes. Run the database commands in `app`.
+{{- else}}The application runs in the Compose service `app` and reloads when a file changes. Run the database
+commands there.
+{{- end}} Tests, checks and generators run on the host with Go.
 
 - Start: `docker compose up -d --wait`, then `docker compose exec app make db-migrate` and
   `docker compose exec app make db-seed`. Follow the log with `docker compose logs -f app`.
+{{- if .Fullstack}}
+  `make dev-api` starts the API without `web`.
+{{- end}}
 - Schema: `docker compose exec app make db-status`, `docker compose exec app make db-rollback`.
 {{- else -}}
 - Start: `docker compose up -d --wait` for the dependencies, `make db-migrate`, `make db-seed`, then
@@ -102,8 +108,12 @@ commands there. Tests, checks and generators run on the host with Go.
 `web/` is a client-rendered Nuxt application with its own dependencies, checks and deployment, which
 the Go commands and the `go-implementer` agent leave alone. `web/README.md` covers its setup,
 components and hosting. It needs the Node.js and pnpm versions that `web/package.json` pins.
+{{- if eq .DevEnv "docker"}}
+The service `web` has them: put `docker compose exec web sh /app/scripts/web-container.sh` before a
+`pnpm` command to run it there.
+{{- end}}
 
-- Start: {{if eq .DevEnv "docker"}}`cd web && pnpm dev` on the host{{else}}`make dev-web`{{end}}, beside the running API.
+- Start: `make dev-web`, beside the running API.
   `NUXT_PUBLIC_API_BASE_URL` points it at an API that is not on port 8000.
 - API calls go through the shared client `$api`, inside `unwrap`, as in
   `web/app/composables/useProfile.ts`. Branch on the `errorCode` of an `ApiError`, not its message.

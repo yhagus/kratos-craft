@@ -52,14 +52,14 @@ var guideCombos = []struct {
 		[]string{"--db", "mongodb", "--pattern", "cqrs", "--layout", "feature", "--transport", "http", "--dev-env", "docker", "--ci", "none", "--unit-tests", "--type", "fullstack"},
 		map[string][]string{
 			"AGENTS.md": {"MongoDB", "CQRS", "`role.CreateRoleHandler`", "`role.Reader`", "`make test-unit`", "`docker compose exec app make db-migrate`",
-				"`cd web && pnpm dev`", "`pnpm check`", "`$api`", "`web/app/composables/useProfile.ts`", "Run `make ci` before pushing"},
+				"`make dev-api`", "`make dev-web`", "`docker compose exec web sh /app/scripts/web-container.sh`", "`pnpm check`", "`$api`", "`web/app/composables/useProfile.ts`", "Run `make ci` before pushing"},
 			".claude/agents/go-implementer.md":           {"`web/` is out of bounds"},
 			".claude/skills/add-feature/SKILL.md":        {"`internal/role/role_command.go`", "`internal/<name>`", "web client's types"},
 			".claude/skills/database-migration/SKILL.md": {"`migrations/registry.go`", "`errUpNotImplemented`", "`return nil`", "\ndocker compose exec app make db-rollback\n", "`docker compose exec app make db-seed`"},
 			".claude/skills/feature-testing/SKILL.md":    {"`internal/role/role_test.go`", "`web/tests`"},
-			".claude/skills/regenerate-code/SKILL.md":    {"`web/app/generated/api.ts`", "`pnpm check`"},
+			".claude/skills/regenerate-code/SKILL.md":    {"`web/app/generated/api.ts`", "`pnpm check`", "web-container.sh pnpm generate:api`"},
 		},
-		`\bSQL\b|Goose|goose|GORM|sqlc|MySQL|PostgreSQL|gRPC|rpcEnabled|internal/biz|Usecase\b.*owns|\.github|gitlab|make dev-`},
+		`\bSQL\b|Goose|goose|GORM|sqlc|MySQL|PostgreSQL|gRPC|rpcEnabled|internal/biz|Usecase\b.*owns|\.github|gitlab`},
 	{"MySQL with sqlc, feature-first, GitLab, unit tests",
 		[]string{"--db", "mysql", "--orm", "sqlc", "--layout", "feature", "--ci", "gitlab", "--unit-tests"},
 		map[string][]string{

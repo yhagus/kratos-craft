@@ -11,7 +11,7 @@ sections:
     `web-build` use them, and therefore `check` and `ci`. So do `test`,
     `test-feature`, `test-race` and `cover`, which run the
     [browser tests](#browser-tests). In local development, `dev` and `dev-web`
-    use them too.
+    use them too. In Docker development, the web container has its own.
 
     The application starts with two account pages:
 
@@ -24,8 +24,8 @@ sections:
     `SameSite=Strict` cookie, so deploy the API and the web application on the
     same site, such as `api.example.com` and `app.example.com`.
 
-    Install the dependencies from the lockfile, after cloning or when the
-    installer did not:
+    On the host, install the dependencies from the lockfile after cloning or
+    when the installer did not:
 
     ```sh
     cd web

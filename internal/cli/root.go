@@ -150,15 +150,10 @@ func printNextSteps(w io.Writer, p options.Project, failures []*project.Failure)
 	for _, step := range quickStart(p.Settings, pending) {
 		fmt.Fprintln(w, "  "+step)
 	}
-	if !p.Fullstack() {
-		return
+	if project.SetsUpContainers(p.Settings) {
+		fmt.Fprintln(w, project.ContainerSetup)
 	}
-	if p.DevEnv == "docker" {
-		// Compose runs the API alone, so the web application runs on the host.
-		fmt.Fprintln(w, "From web/, with the Node.js and pnpm versions web/README.md names:")
-		for _, step := range []string{"pnpm install --frozen-lockfile", "pnpm dev"} {
-			fmt.Fprintln(w, "  "+step)
-		}
+	if !p.Fullstack() {
 		return
 	}
 	for _, step := range pending {
@@ -180,12 +175,15 @@ func printNextSteps(w io.Writer, p options.Project, failures []*project.Failure)
 // Keep it in step with README.md.tmpl.
 func quickStart(s options.Settings, pending []project.Step) []string {
 	if s.DevEnv == "docker" {
-		// Compose builds the application container, which downloads modules.
+		logs := "docker compose logs -f app"
+		if s.Fullstack() {
+			logs += " web"
+		}
 		return []string{
 			"docker compose up -d --wait",
 			"docker compose exec app make db-migrate",
 			"docker compose exec app make db-seed",
-			"docker compose logs -f app",
+			logs,
 		}
 	}
 	var steps []string
