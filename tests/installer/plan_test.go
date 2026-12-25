@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,17 +18,22 @@ import (
 // files a run writes, and two runs write the same files apart from secrets.
 func TestOfflineGenerationPlan(t *testing.T) {
 	installer := support.BuildInstaller(t)
-	for _, projectType := range projectTypes {
-		t.Run(projectType, func(t *testing.T) { checkOfflinePlan(t, installer, projectType) })
+	for name, choices := range map[string][]string{
+		"API only":                 {"--type", "api"},
+		"Fullstack":                {"--type", "fullstack"},
+		"Project Guide":            {"--guide", "claude-code"},
+		"every optional selection": {"--type", "fullstack", "--unit-tests", "--guide", "claude-code"},
+	} {
+		t.Run(name, func(t *testing.T) { checkOfflinePlan(t, installer, choices) })
 	}
 }
 
-func checkOfflinePlan(t *testing.T, installer, projectType string) {
+func checkOfflinePlan(t *testing.T, installer string, choices []string) {
 	root := t.TempDir()
 	target := filepath.Join(root, "store")
 	run := func(dir string, args ...string) string {
 		t.Helper()
-		cmd := exec.Command(installer, append([]string{dir, "--module", "example.org/store/v2", "--type", projectType}, args...)...)
+		cmd := exec.Command(installer, slices.Concat([]string{dir, "--module", "example.org/store/v2"}, choices, args)...)
 		cmd.Env = append(os.Environ(), "PATH=", "GOPROXY=off")
 		out, err := cmd.CombinedOutput()
 		if err != nil {

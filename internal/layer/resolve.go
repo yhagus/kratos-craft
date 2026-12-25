@@ -34,12 +34,13 @@ func Resolve(s options.Settings) (Plan, error) {
 	if err := s.Validate(); err != nil {
 		return p, err
 	}
-	// A choice that adds nothing has no directory, as with _type/api.
+	// A choice that adds nothing has no directory, as with _type/api and _guide/none.
 	roots := []string{
 		"_base", "_type/" + s.Type, "_transport/" + s.Transport, "_db/" + s.DB, "_orm/" + s.ORM,
 		// Code an access option needs for one database only, such as its GORM dialect.
 		"_persistence/" + s.DB + "-" + s.ORM,
 		"_pattern/" + s.Pattern, "_layout/" + s.Layout, "_dev/" + s.DevEnv, "_ci/" + s.CI,
+		"_guide/" + s.Guide,
 	}
 	if s.Relational() {
 		roots = append(roots, "_sql")

@@ -7,7 +7,7 @@ keep its checksums in `_base/go.sum`. Every project uses this checksum set.
 Include sums for optional requirements there too.
 
 Selected directories under `_type`, `_transport`, `_db`, `_orm`, `_persistence`,
-`_pattern`, `_layout`, `_dev` and `_ci` add files relative to their root, and
+`_pattern`, `_layout`, `_dev`, `_ci` and `_guide` add files relative to their root, and
 so does `_unit` with `--unit-tests`. For example,
 `_transport/both/internal/server/grpc.go` contributes `internal/server/grpc.go`.
 Each destination must have one owner. Put alternatives in mutually exclusive
@@ -215,6 +215,19 @@ production `Dockerfile`, which builds all of `cmd/` and copies `configs/` and
 When a persistence pairing becomes selectable, add it to `persistence` in
 `tests/installer/image_test.go` to smoke-test its image and container
 development.
+
+## Project Guide
+
+`_guide/claude-code` supplies the guide of `--guide claude-code` and its README
+section; the default, None, adds no layer. Its templates render from the
+project fields, so describe a choice only inside the condition that selects it.
+Relocation rewrites whole directories and qualified names (`internal/data`,
+`biz.RoleUsecase`) but cannot tell which feature a file joins: choose between
+`internal/biz/role.go` and `internal/role/role.go` with `.Layout`. Write every
+command, path and name as code. `TestProjectGuide` checks that each one exists
+in contrasting projects, that no other choice is mentioned, and the line
+limits. Keep the text self-contained: it may not rely on personal
+configuration, hooks, MCP servers or the installer.
 
 ## Persistence
 
