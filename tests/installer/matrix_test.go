@@ -23,8 +23,8 @@ import (
 
 // The choices the installer offers, the defaults first. They are written out
 // here rather than read from the installer, and TestOfferedChoices compares
-// the two: 40 application combos, 240 renders. Project types and guides stay out of
-// that matrix; fullstack_test.go and guide_test.go cover them.
+// the two. Project types, unit tests and guides stay out of the matrix;
+// optional_test.go covers representative combinations of them.
 var (
 	projectTypes = []string{"api", "fullstack"}
 	transports   = []string{"both", "http"}
@@ -38,6 +38,14 @@ var (
 	guides   = []string{"none", "claude-code"}
 )
 
+// The baseline that every release verifies in full, written by hand so that a
+// lost choice or shard shows: 2 transports, 5 pairings, 2 patterns and 2
+// layouts, and those with 2 development modes and 3 pipelines.
+const (
+	appComboCount = 40
+	renderCount   = 240
+)
+
 // operationCount is the number of operations each transport serves.
 const operationCount = 27
 
@@ -45,7 +53,7 @@ const operationCount = 27
 type pairing struct{ db, orm string }
 
 // matrixEnv selects the application matrix run by TestApplicationMatrix:
-// "pairwise" for the pull request subset, "full" for the release gate.
+// "pairwise" for a smaller local run, "full" for the release gate.
 // Unset, the matrix is skipped so the default suite stays fast.
 const matrixEnv = "KRATOS_CRAFT_MATRIX"
 
@@ -171,10 +179,14 @@ func TestOfferedChoices(t *testing.T) {
 	}
 }
 
-// The pull request subset is made of offered combos and covers every pair
-// of application choices that some offered combo covers.
+// The pairwise subset, which make check renders and vets on pull requests, is
+// made of offered combos and covers every pair of application choices that
+// some offered combo covers.
 func TestPairwiseSubset(t *testing.T) {
 	all := appCombos()
+	if len(all) != appComboCount {
+		t.Errorf("the matrix has %d application combos, want %d", len(all), appComboCount)
+	}
 	subset := pairwise(all)
 	covered := map[string]bool{}
 	for _, c := range subset {
@@ -199,6 +211,25 @@ func TestPairwiseSubset(t *testing.T) {
 	t.Logf("pairwise subset, %d of %d combos: %v", len(subset), len(all), subset)
 }
 
+// rendering is an application combo with the choices around it.
+type rendering struct {
+	appCombo
+	devEnv, ci  string
+	projectType string
+	unitTests   bool
+	guide       string
+}
+
+func (r rendering) String() string {
+	return strings.Join([]string{r.appCombo.String(), r.devEnv, r.ci, r.projectType, "unit-tests=" + strconv.FormatBool(r.unitTests), r.guide}, "/")
+}
+
+// args returns the installer flags that reproduce the render.
+func (r rendering) args() []string {
+	return append(r.appCombo.args(), "--dev-env", r.devEnv, "--ci", r.ci,
+		"--type", r.projectType, "--unit-tests="+strconv.FormatBool(r.unitTests), "--guide", r.guide)
+}
+
 // Every combination of application and tooling choices renders offline:
 // the review names every choice, the README names only Go types that exist, the development mode and pipeline files
 // match the selection, Go sources are gofmt-clean, YAML files parse and the
@@ -206,51 +237,64 @@ func TestPairwiseSubset(t *testing.T) {
 func TestRenderMatrix(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	combos := appCombos()
+	plain := func(c appCombo, devEnv, ci string) rendering { return rendering{c, devEnv, ci, "api", false, "none"} }
 	if testing.Short() {
 		for i, c := range pairwise(combos) {
 			mode, provider := devEnvs[i%len(devEnvs)], cis[i%len(cis)]
 			t.Run(c.String()+"/"+mode+"/"+provider, func(t *testing.T) {
-				checkRender(t, installer, c, mode, provider)
+				// Full runs vet each generated application in TestApplicationMatrix.
+				vetProject(t, checkRender(t, installer, plain(c, mode, provider)))
 			})
 		}
 		return
 	}
+	renders := 0
 	for _, c := range combos {
 		for _, devEnv := range devEnvs {
 			for _, ci := range cis {
+				renders++
 				t.Run(c.String()+"/"+devEnv+"/"+ci, func(t *testing.T) {
 					t.Parallel()
-					checkRender(t, installer, c, devEnv, ci)
+					checkRender(t, installer, plain(c, devEnv, ci))
 				})
 			}
 		}
 	}
+	if renders != renderCount {
+		t.Errorf("rendered %d projects, want %d", renders, renderCount)
+	}
 }
 
-func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) {
+// checkRender creates the project offline, checks its files against the
+// choices and returns its directory.
+func checkRender(t *testing.T, installer string, r rendering) string {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "ledger")
-	args := append([]string{dir, "--yes", "--no-git", "--no-install", "--module", matrixModule, "--dev-env", devEnv, "--ci", ci}, c.args()...)
+	args := append([]string{dir, "--yes", "--no-git", "--no-install", "--module", matrixModule}, r.args()...)
 	out, err := exec.Command(installer, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("kratos-craft %s: %v\n%s", strings.Join(args[1:], " "), err, out)
 	}
-	review := fmt.Sprintf("transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s guide=none\n",
-		c.transport, c.pairing.db, c.pairing.orm, c.pattern, c.layout, devEnv, ci)
+	review := fmt.Sprintf("type=%s transport=%s db=%s orm=%s pattern=%s layout=%s dev-env=%s ci=%s guide=%s\nunit tests=%t ",
+		r.projectType, r.transport, r.pairing.db, r.pairing.orm, r.pattern, r.layout, r.devEnv, r.ci, r.guide, r.unitTests)
 	if !strings.Contains(string(out), review) {
 		t.Errorf("review lacks %q:\n%s", review, out)
 	}
 
-	for _, name := range []string{"Dockerfile.dev", "compose.override.yaml"} {
+	for name, want := range map[string]bool{
+		"Dockerfile.dev": r.devEnv == "docker", "compose.override.yaml": r.devEnv == "docker",
+		"web/pnpm-lock.yaml": r.projectType == "fullstack", "CLAUDE.md": r.guide == "claude-code",
+	} {
 		_, err := os.Stat(filepath.Join(dir, name))
-		if exists := err == nil; exists != (devEnv == "docker") {
-			t.Errorf("%s exists=%t with dev-env=%s", name, exists, devEnv)
+		if exists := err == nil; exists != want {
+			t.Errorf("%s exists=%t, want %t", name, exists, want)
 		}
 	}
 	for provider, file := range pipelines {
 		body, err := os.ReadFile(filepath.Join(dir, file))
-		if provider != ci {
+		if provider != r.ci {
 			if err == nil {
-				t.Errorf("%s shipped with ci=%s", file, ci)
+				t.Errorf("%s shipped with ci=%s", file, r.ci)
 			}
 			continue
 		}
@@ -269,23 +313,14 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 		}
 	}
 
-	checkStructure(t, dir, c)
+	checkStructure(t, dir, r.appCombo)
 	// The README names the types of the selected pattern and layout.
 	files := snapshot(t, dir)
 	if checkGoNames(t, files, files["README.md"]) == 0 {
 		t.Error("README.md names no Go types: the pattern misses them")
 	}
-	if stray := strayTests(t, dir); len(stray) > 0 {
-		t.Errorf("tests outside tests/ without --unit-tests: %q", stray)
-	}
-	if testing.Short() {
-		// Full runs vet each generated application in TestApplicationMatrix.
-		vet := exec.Command("go", "vet", "-mod=readonly", "./...")
-		vet.Dir = dir
-		vet.Env = append(os.Environ(), "GOWORK=off")
-		if out, err := vet.CombinedOutput(); err != nil {
-			t.Fatalf("vet: %v\n%s", err, out)
-		}
+	if stray := strayTests(t, dir); (len(stray) > 0) != r.unitTests {
+		t.Errorf("tests outside tests/ with --unit-tests=%t: %q", r.unitTests, stray)
 	}
 	gofmt := exec.Command("gofmt", "-l", ".")
 	gofmt.Dir = dir
@@ -293,6 +328,17 @@ func checkRender(t *testing.T, installer string, c appCombo, devEnv, ci string) 
 		t.Errorf("gofmt -l: %v\n%s", err, out)
 	}
 	checkYAML(t, dir)
+	return dir
+}
+
+func vetProject(t *testing.T, dir string) {
+	t.Helper()
+	vet := exec.Command("go", "vet", "-mod=readonly", "./...")
+	vet.Dir = dir
+	vet.Env = append(os.Environ(), "GOWORK=off")
+	if out, err := vet.CombinedOutput(); err != nil {
+		t.Fatalf("vet: %v\n%s", err, out)
+	}
 }
 
 func checkStructure(t *testing.T, dir string, c appCombo) {
@@ -374,12 +420,12 @@ func TestApplicationMatrix(t *testing.T) {
 	}
 }
 
-// shard keeps the combos of the shard named by KRATOS_CRAFT_MATRIX_SHARD.
-func shard(t *testing.T, combos []appCombo) []appCombo {
+// shard keeps the projects of the shard named by KRATOS_CRAFT_MATRIX_SHARD.
+func shard[T any](t *testing.T, projects []T) []T {
 	t.Helper()
 	spec := os.Getenv(matrixShardEnv)
 	if spec == "" {
-		return combos
+		return projects
 	}
 	i, n, ok := strings.Cut(spec, "/")
 	index, err1 := strconv.Atoi(i)
@@ -387,10 +433,10 @@ func shard(t *testing.T, combos []appCombo) []appCombo {
 	if !ok || err1 != nil || err2 != nil || count < 1 || index < 0 || index >= count {
 		t.Fatalf("%s=%q, want index/count such as 0/4", matrixShardEnv, spec)
 	}
-	var kept []appCombo
-	for k, c := range combos {
+	var kept []T
+	for k, p := range projects {
 		if k%count == index {
-			kept = append(kept, c)
+			kept = append(kept, p)
 		}
 	}
 	return kept
