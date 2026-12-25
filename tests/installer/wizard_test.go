@@ -79,13 +79,13 @@ func TestWizardRecommended(t *testing.T) {
 			if err != nil {
 				t.Fatalf("wizard: %v %q", err, out)
 			}
-			for _, unasked := range []string{"Transport", "Pattern", "Layout", "Development environment", "CI provider", "Require email verification?", "Enable CSRF checks?"} {
+			for _, unasked := range []string{"Transport", "Pattern", "Layout", "Development environment", "CI provider", "Add unit tests?", "Require email verification?", "Enable CSRF checks?"} {
 				if strings.Contains(out, unasked) {
 					t.Errorf("Recommended settings asked %q", unasked)
 				}
 			}
 			chosen := "transport=both db=" + tc.db + " orm=" + tc.orm + " pattern=standard layout=layer dev-env=local ci=github"
-			if !strings.Contains(out, chosen) || !strings.Contains(out, "email verification=true csrf=true install=false git=false") {
+			if !strings.Contains(out, chosen) || !strings.Contains(out, "unit tests=false email verification=true csrf=true install=false git=false") {
 				t.Errorf("review lacks %q: %q", chosen, out)
 			}
 			created := snapshot(t, filepath.Join(dir, "shop"))
@@ -126,8 +126,8 @@ func TestWizardRecommended(t *testing.T) {
 func TestWizardAccept(t *testing.T) {
 	dir := t.TempDir()
 	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), "billing", "--no-git", "--no-install", "--no-csrf=false", "--no-email-verification=false"},
-		response{"Module path", "\r"}, customize, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"}, response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Create project?", "y"})
-	if err != nil || !strings.Contains(out, "transport=both db=postgres") || !strings.Contains(out, "dev-env=local ci=github") || !strings.Contains(out, "git=false") {
+		response{"Module path", "\r"}, customize, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"}, response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"}, response{"Create project?", "y"})
+	if err != nil || !strings.Contains(out, "transport=both db=postgres") || !strings.Contains(out, "dev-env=local ci=github") || !strings.Contains(out, "unit tests=false") || !strings.Contains(out, "git=false") {
 		t.Fatalf("review: %v %q", err, out)
 	}
 	mod, err := os.ReadFile(filepath.Join(dir, "billing", "go.mod"))
@@ -148,8 +148,9 @@ func TestWizardCompletesPairing(t *testing.T) {
 		"recommended access option":     {[]string{"--orm", "sqlc"}, []response{recommended, {"MySQL", "j\r"}}, "db=mysql orm=sqlc", "MongoDB"},
 		"recommended sole database":     {[]string{"--orm", "mongo-driver"}, []response{recommended}, "db=mongodb orm=mongo-driver", "PostgreSQL"},
 		"recommended database":          {[]string{"--db", "mysql"}, []response{recommended}, "db=mysql orm=gorm", "PostgreSQL"},
-		"customized access option":      {[]string{"--db", "mysql", "--transport", "http"}, []response{customize, {"MySQL with sqlc", "j\r"}, {"Pattern", "\r"}, {"Layout", "\r"}, {"Development environment", "\r"}, {"CI provider", "\r"}, {"Require email verification?", "\r"}, {"Enable CSRF checks?", "\r"}, {"Install dependencies?", "\r"}, {"Initialize Git?", "\r"}}, "transport=http db=mysql orm=sqlc", "PostgreSQL"},
-		"customized sole access option": {[]string{"--db", "mongodb", "--transport", "http"}, []response{customize, {"Pattern", "\r"}, {"Layout", "\r"}, {"Development environment", "\r"}, {"CI provider", "\r"}, {"Require email verification?", "\r"}, {"Enable CSRF checks?", "\r"}, {"Install dependencies?", "\r"}, {"Initialize Git?", "\r"}}, "transport=http db=mongodb orm=mongo-driver", "official driver"},
+		"recommended unit tests":        {[]string{"--unit-tests"}, []response{recommended, {"MongoDB", "\r"}}, "unit tests=true", "Add unit tests?"},
+		"customized access option":      {[]string{"--db", "mysql", "--transport", "http"}, []response{customize, {"MySQL with sqlc", "j\r"}, {"Pattern", "\r"}, {"Layout", "\r"}, {"Development environment", "\r"}, {"CI provider", "\r"}, {"Add unit tests?", "\r"}, {"Require email verification?", "\r"}, {"Enable CSRF checks?", "\r"}, {"Install dependencies?", "\r"}, {"Initialize Git?", "\r"}}, "transport=http db=mysql orm=sqlc", "PostgreSQL"},
+		"customized sole access option": {[]string{"--db", "mongodb", "--transport", "http"}, []response{customize, {"Pattern", "\r"}, {"Layout", "\r"}, {"Development environment", "\r"}, {"CI provider", "\r"}, {"Add unit tests?", "\r"}, {"Require email verification?", "\r"}, {"Enable CSRF checks?", "\r"}, {"Install dependencies?", "\r"}, {"Initialize Git?", "\r"}}, "transport=http db=mongodb orm=mongo-driver", "official driver"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -223,11 +224,11 @@ func TestWizardCorrectModuleAndOptions(t *testing.T) {
 		response{"CQRS command", "j\r"},
 		response{"Feature-first", "j\r"},
 		response{"Docker Compose", "j\r"},
-		response{"CI provider", "\r"},
+		response{"CI provider", "\r"}, response{"Add unit tests?", "y"},
 		response{"Require email verification?", "y"}, response{"Enable CSRF checks?", "n"},
 		response{"Install dependencies?", "n"}, response{"Initialize Git?", "n"},
 		response{"Create project?", "n"})
-	if err == nil || !strings.Contains(out, "Review billing (module example.org/team/service)") || !strings.Contains(out, "transport=http db=mysql orm=gorm") || !strings.Contains(out, "pattern=cqrs layout=feature dev-env=docker ci=gitlab") || !strings.Contains(out, "email verification=true csrf=false install=false git=false") || !strings.Contains(out, "cancelled") {
+	if err == nil || !strings.Contains(out, "Review billing (module example.org/team/service)") || !strings.Contains(out, "transport=http db=mysql orm=gorm") || !strings.Contains(out, "pattern=cqrs layout=feature dev-env=docker ci=gitlab") || !strings.Contains(out, "unit tests=true email verification=true csrf=false install=false git=false") || !strings.Contains(out, "cancelled") {
 		t.Fatalf("cancel: %v %q", err, out)
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "billing"))
@@ -243,7 +244,7 @@ func TestWizardShellPipe(t *testing.T) {
 	}
 	launcher := `printf '%s\n' 'exec "$@"' | sh -s -- "$@"`
 	out, err := dialogue(t, dir, []string{"sh", "-c", launcher, "install", support.BuildInstaller(t), "shop", "--config", "settings.yml", "--no-install", "--no-git"},
-		customize, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"}, response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Create project?", "y"})
+		customize, response{"Transport", "\r"}, response{"Database", "\r"}, response{"Pattern", "\r"}, response{"Layout", "\r"}, response{"Development environment", "\r"}, response{"CI provider", "\r"}, response{"Add unit tests?", "\r"}, response{"Create project?", "y"})
 	if err != nil || !strings.Contains(out, "module example.org/team/shop") || !strings.Contains(out, "email verification=false csrf=true") {
 		t.Fatalf("shell launch: %v %q", err, out)
 	}
@@ -261,7 +262,7 @@ func TestWizardOverwrite(t *testing.T) {
 			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			out, err := dialogue(t, dir, []string{installer, ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false", "--transport", "both", "--db", "postgres", "--orm", "gorm", "--pattern", "standard", "--layout", "layer", "--dev-env", "local", "--ci", "github"},
+			out, err := dialogue(t, dir, []string{installer, ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false", "--transport", "both", "--db", "postgres", "--orm", "gorm", "--pattern", "standard", "--layout", "layer", "--dev-env", "local", "--ci", "github", "--unit-tests=false"},
 				response{"Create project?", "y"}, response{"Overwrite existing files?", answer})
 			body, readErr := os.ReadFile(path)
 			if readErr != nil || !strings.Contains(out, "go.mod") {
@@ -290,7 +291,7 @@ func TestFailedMergeRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(blocked, 0755)
-	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false", "--transport", "both", "--db", "postgres", "--orm", "gorm", "--pattern", "standard", "--layout", "layer", "--dev-env", "local", "--ci", "github"},
+	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), ".", "--module", "shop", "--force", "--no-install", "--no-git", "--no-email-verification=false", "--no-csrf=false", "--transport", "both", "--db", "postgres", "--orm", "gorm", "--pattern", "standard", "--layout", "layer", "--dev-env", "local", "--ci", "github", "--unit-tests=false"},
 		response{"Create project?", "y"}, response{"Overwrite existing files?", "y"})
 	if err == nil || !strings.Contains(out, "permission denied") {
 		t.Fatalf("expected a failed merge: %v %q", err, out)
