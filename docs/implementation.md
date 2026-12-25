@@ -57,9 +57,9 @@ Exercise email verification and CSRF as runtime settings. Smoke-test production 
 Pull requests and pushes to main run two jobs without Docker (`.github/workflows/ci.yml`):
 
 - `make check` runs the fast installer tests. They render and vet the pairwise subset of the backend combos, which covers every pair of application choices, and the [representative optional combinations](../tests/installer/optional_test.go).
-- `make test-web` installs the web package with the Node.js and pnpm versions it pins, checks and builds it, and regenerates its API types. No other pull request check reads the web sources, and it takes a few minutes. The browser journeys need Docker and several more, so they wait for the release gate.
+- `make test-web` installs the web package with the Node.js and pnpm versions it pins, checks and builds it, and regenerates its API types. No other pull request check compiles or lints the web sources, and this one takes about a minute once its downloads are cached. The browser journeys need Docker and several minutes, so they wait for the release gate.
 
-Before a release, `.github/workflows/release-gate.yml` runs every test of the installer in parallel jobs. Each job runs one Make target, which reproduces it locally:
+Before a release, `.github/workflows/release-gate.yml` runs every test of the installer in parallel jobs. Each job runs Make targets that also work locally:
 
 | Target | Covers |
 | --- | --- |
