@@ -216,12 +216,12 @@ pattern, layout and database, so test only shared `_base` code, and take
 expected values from the rule rather than the code. No other layer may add a
 `_test.go` outside `tests/`: `TestRenderMatrix` rejects it.
 
-`_base/Makefile.tmpl` lists the enabled suites in `SUITES`; `make test` runs
-`test-<suite>` for each. `_base/scripts/test-packages.sh` selects a suite's Go
-packages by location and fails when there are none, which also stops
-`test-race` and `cover`. Those two run `./...`, so start a suite in another
-language from a Go package in `tests/`, as the browser tests do. Then every
-command includes it.
+`_base/Makefile.tmpl` lists the enabled suites in `SUITES`.
+`_base/scripts/test-packages.sh` selects a suite's Go packages by location for
+`test-feature` and `test-unit`, and fails when there are none, which also stops
+`test`, `test-race` and `cover`. Those three run `./...`, so start a suite in
+another language from a Go package in `tests/`, as the browser tests do. Then
+every command includes it.
 
 `_type/fullstack/tests/browser` runs the Playwright specs of `web/tests`. It
 starts the database through `tests/support` and works for every `_db`

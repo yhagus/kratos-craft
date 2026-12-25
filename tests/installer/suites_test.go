@@ -80,43 +80,55 @@ func TestUnitTestsOption(t *testing.T) {
 	}
 }
 
-// Each test command runs the suites it names: a failing feature scenario
-// stops every command but test-unit, a failing unit test every command but
-// test-feature, and a command whose suite is gone fails instead of passing.
-// A stand-in replaces the feature suites, which need Docker.
+// make test, and the commands pipelines test with, run every Go test of the
+// project wherever it is, while test-feature and test-unit select theirs by
+// location. A command whose suite is gone fails instead of passing. A stand-in
+// replaces the feature suites, which need Docker.
 func TestSuiteCommands(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for _, tc := range []struct {
-		name, unitDir string
+		name, codeDir string
+		unitTests     bool
 		args          []string
 	}{
-		{"layer-first", "internal/biz", nil},
-		{"feature-first", "internal/role", []string{"--layout", "feature", "--pattern", "cqrs", "--db", "mongodb"}},
+		{"layer-first", "internal/biz", true, nil},
+		{"feature-first", "internal/role", true, []string{"--layout", "feature", "--pattern", "cqrs", "--db", "mongodb"}},
+		{"feature tests alone", "internal/biz", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "ledger")
-			args := append([]string{dir, "--unit-tests", "--yes", "--no-install", "--no-git"}, tc.args...)
+			args := append([]string{dir, "--yes", "--no-install", "--no-git"}, tc.args...)
+			commands, unitRuns := []string{"test", "test-feature"}, 0
+			if tc.unitTests {
+				unitRuns = 1
+				args = append(args, "--unit-tests")
+				commands = append(commands, "test-unit")
+			}
 			if out, err := exec.Command(installer, args...).CombinedOutput(); err != nil {
 				t.Fatalf("create: %v %s", err, out)
 			}
 			// The commands every pipeline and make ci test with.
-			commands := []string{"test", "test-feature", "test-unit"}
 			if !testing.Short() {
 				commands = append(commands, "cover", "test-race")
 			}
-			expect := func(state, wantOutput string, passing ...string) {
+			// expect runs every command and returns their output. Those in passing
+			// succeed, and the others fail and print wantOutput.
+			expect := func(state, wantOutput string, passing ...string) map[string]string {
 				t.Helper()
+				output := map[string]string{}
 				for _, target := range commands {
 					cmd := exec.Command("make", target)
 					cmd.Dir = dir
 					cmd.Env = append(os.Environ(), "GOWORK=off")
 					out, err := cmd.CombinedOutput()
+					output[target] = string(out)
 					if want := slices.Contains(passing, target); (err == nil) != want {
 						t.Errorf("%s: make %s passed=%t, want %t\n%s", state, target, err == nil, want, out)
-					} else if !want && !strings.Contains(string(out), wantOutput) {
+					} else if !want && !strings.Contains(output[target], wantOutput) {
 						t.Errorf("%s: make %s does not report %q:\n%s", state, target, wantOutput, out)
 					}
 				}
+				return output
 			}
 			write := func(name, body string) {
 				t.Helper()
@@ -131,15 +143,27 @@ func TestSuiteCommands(t *testing.T) {
 			if err := os.RemoveAll(filepath.Join(dir, "tests")); err != nil {
 				t.Fatal(err)
 			}
+			expect("no feature tests", "No feature tests found", "test-unit")
+
 			const scenario = "tests/signin/signin_test.go"
 			write(scenario, "package signin_test\n\nimport \"testing\"\n\nfunc TestSignIn(t *testing.T) { t.Error(\"regression\") }\n")
 			expect("broken feature", "--- FAIL: TestSignIn", "test-unit")
 
 			write(scenario, "package signin_test\n\nimport \"testing\"\n\nfunc TestSignIn(t *testing.T) {}\n")
-			broken := tc.unitDir + "/broken_test.go"
-			write(broken, "package "+filepath.Base(tc.unitDir)+"\n\nimport \"testing\"\n\nfunc TestBrokenRule(t *testing.T) { t.Error(\"regression\") }\n")
-			expect("broken unit", "--- FAIL: TestBrokenRule", "test-feature")
+			ran := expect("intact", "", commands...)["test"]
+			for pkg, want := range map[string]int{"tests/signin": 1, tc.codeDir: unitRuns} {
+				if got := strings.Count(ran, "ok  \tledger/"+pkg+"\t"); got != want {
+					t.Errorf("make test tested %s %d times, want %d:\n%s", pkg, got, want, ran)
+				}
+			}
 
+			broken := tc.codeDir + "/broken_test.go"
+			write(broken, "package "+filepath.Base(tc.codeDir)+"\n\nimport \"testing\"\n\nfunc TestBrokenRule(t *testing.T) { t.Error(\"regression\") }\n")
+			expect("broken test beside the code", "--- FAIL: TestBrokenRule", "test-feature")
+
+			if !tc.unitTests {
+				return
+			}
 			for _, name := range strayTests(t, dir) {
 				if err := os.Remove(filepath.Join(dir, name)); err != nil {
 					t.Fatal(err)

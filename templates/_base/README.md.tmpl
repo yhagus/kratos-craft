@@ -234,10 +234,10 @@ docker compose exec web sh /app/scripts/web-container.sh pnpm generate:api
 | `make vet` | Run go vet |
 | `make vuln` | Scan dependencies and the Go toolchain with govulncheck |
 | `make generate-check` | Fail when committed generated files differ from their sources |
-| `make test`, `make test-race` | Run every enabled suite, optionally with the race detector |
-| `make test-feature` | Run the feature tests in `tests/`, which start their own containers |
-{{if .UnitTests}}| `make test-unit` | Run the unit tests beside the code, without containers |
-{{end}}| `make cover` | Run every enabled suite with race detection and write `coverage.out` |
+| `make test`, `make test-race` | Run every Go test of the project, optionally with the race detector |
+| `make test-feature` | Run only the feature tests in `tests/`, which start their own containers |
+{{if .UnitTests}}| `make test-unit` | Run only the unit tests beside the code, without containers |
+{{end}}| `make cover` | Run every Go test with race detection and write `coverage.out` |
 | `make build` | Build every command into `bin/` |
 {{- if .Fullstack}}
 | `make web-check` | Check the format, lint rules and types of the web application |
@@ -261,8 +261,8 @@ Feature tests in `tests/` drive the running application through its public
 entry points and are mandatory. {{if .UnitTests}}Unit tests supplement them with isolated
 business rules: keep each one beside the code it exercises, as
 `internal/biz/delivery_test.go` does, and leave repositories to the feature
-tests. A passing unit suite never makes up for a failing or missing scenario.{{else}}Each `make` test command selects tests
-by location, so put new scenarios there.{{end}}
+tests. A passing unit suite never makes up for a failing or missing scenario.{{else}}Put new scenarios there: `make test-feature`
+runs nothing else.{{end}}
 
 For each test, name the regression it would catch: a plausible change to the
 code that turns it red. If you cannot name one, change the test.
