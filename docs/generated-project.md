@@ -1,8 +1,10 @@
 # Generated project conventions
 
-These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages, testing options and Project Guide.
+These conventions apply to every Go backend. See the [approved project setup design](project-setup.md) for the planned account pages and testing options.
 
 Fullstack projects keep the web application in `web/`, an independent package with its own dependencies, checks and static build. The backend leaves that directory out of its Go packages (`ignore` in `go.mod`), Make targets, Protobuf module, Air and image.
+
+Projects created with `--guide claude-code` carry a Project Guide: `AGENTS.md`, `CLAUDE.md` with the single line `@AGENTS.md`, `.claude/agents/go-implementer.md` and the skills in `.claude/skills/`. It names only paths, commands and conventions of that project, keeps the agent out of `web/` and needs nothing but Claude Code.
 
 ## Runtime
 
