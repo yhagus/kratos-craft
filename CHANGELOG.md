@@ -15,6 +15,38 @@ fails when it is missing or empty (`scripts/release-notes.sh X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+Each application of a generated project now has one Dockerfile, Fullstack projects get a production image for the web application, and Docker development uses a single `compose.yaml`. Nothing to do when upgrading: installing a newer release changes no existing project, and the CLI flags, wizard and presets are unchanged.
+
+### Added
+
+Fullstack web application
+- `web/Dockerfile` builds a production image that serves the static build with nginx on port 8080 as a non-root user, without Node.js. `make web-image` builds it (`WEB_IMAGE=` sets the tag). The API address, `NUXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`), is fixed when the image is built, so each address needs an image of its own. A static host still works [d2742c7](https://github.com/yhagus/kratos-craft/commit/d2742c7849fa2a022dd5e0855f458736f9de94fb)
+- The image's nginx leaves query strings and referrers out of its access log, so tokens from emailed links are not recorded there [d2742c7](https://github.com/yhagus/kratos-craft/commit/d2742c7849fa2a022dd5e0855f458736f9de94fb)
+- `make ci` and the generated GitHub and GitLab pipelines of Fullstack projects also build the web image [d2742c7](https://github.com/yhagus/kratos-craft/commit/d2742c7849fa2a022dd5e0855f458736f9de94fb)
+
+### Changed
+
+Newly generated projects
+- The root `Dockerfile` is the API's, and a Fullstack project has its web application's in `web/`. With `--dev-env docker`, the one `compose.yaml` starts the API, the dependencies and, in a Fullstack project, the web application, building the applications from a `dev` stage of their Dockerfiles. With `--dev-env local`, the default, `compose.yaml` still starts only the dependencies [d2742c7](https://github.com/yhagus/kratos-craft/commit/d2742c7849fa2a022dd5e0855f458736f9de94fb)
+- In Docker development of a Fullstack project, run web commands with `docker compose exec web sh scripts/container.sh ...` instead of `docker compose exec web sh /app/scripts/web-container.sh ...`; the script is now `web/scripts/container.sh`. The Node.js version of the development container is set in `web/Dockerfile` [d2742c7](https://github.com/yhagus/kratos-craft/commit/d2742c7849fa2a022dd5e0855f458736f9de94fb)
+
+### Removed
+
+Newly generated projects
+- `Dockerfile.dev`, `Dockerfile.web.dev` and `compose.override.yaml`, which Docker development used before [d2742c7](https://github.com/yhagus/kratos-craft/commit/d2742c7849fa2a022dd5e0855f458736f9de94fb)
+
+### Fixed
+
+Generated test suites
+- Servers under test choose their own ports, so another program can no longer take a port picked beforehand. The helpers are in the new `tests/support/server.go`, and the Claude Code Project Guide's feature-testing skill says to use them [bd600f4](https://github.com/yhagus/kratos-craft/commit/bd600f42edc5bf137633356feb9067cf817be7f0) [a07b17e](https://github.com/yhagus/kratos-craft/commit/a07b17e6a61065e81cc726c5490db24fa8951189)
+- MongoDB projects start the database again, up to three containers in all, when MongoDB finds its port taken [a96e6b8](https://github.com/yhagus/kratos-craft/commit/a96e6b83330920905d2bcb7d52570b3086afa8ee)
+
+### Internal
+
+- A tag publishes without running the release gate again when that exact commit already passed it [90dd96a](https://github.com/yhagus/kratos-craft/commit/90dd96acb699a52f7af9a7afba0f6b4316125480) [e73c77a](https://github.com/yhagus/kratos-craft/commit/e73c77a46e4d02f3c64e513dbe0f9a93b9138146); a warm Go cache and rebalanced jobs cut the gate from about 16 to 10 minutes [582e401](https://github.com/yhagus/kratos-craft/commit/582e401196636a8a3cfb9efa2de97418e8708a24); the gate tests the web image [c347df2](https://github.com/yhagus/kratos-craft/commit/c347df276aa16f297b4f7126e21a6a46a0447438); templates inside isolated directories are rendered [c247e4f](https://github.com/yhagus/kratos-craft/commit/c247e4fea49098ec2fe3cc36f0a3ad92ab50f82e); the one-Dockerfile decision is recorded [6bec7e2](https://github.com/yhagus/kratos-craft/commit/6bec7e28d4e337b3d1a100664c175b5c27823ea8)
+
 ## [0.3.0] - 2026-12-26
 
 Choose an API only or a Fullstack project with a Nuxt web application, add unit tests and a Claude Code Project Guide, and create migrations with `make db-create`. Installing a newer release changes no existing project. **If you use GitLab CI/CD and generated a project with 0.2.0 or earlier, rename the `image:` job in its `.gitlab-ci.yml` by hand** (see Fixed).
