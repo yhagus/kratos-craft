@@ -34,7 +34,7 @@ let the command write the output.
    The last step writes the web client's types and needs Node.js, pnpm and the dependencies of
    `web/`. When one is missing, the command prints how to install it.
 {{- if eq .DevEnv "docker"}} On a host without them,
-   write the types with `docker compose exec web sh /app/scripts/web-container.sh pnpm generate:api`.
+   write the types with `docker compose exec web sh scripts/container.sh pnpm generate:api`.
 {{- end}}
 {{- end}}
 4. Read the diff. Every generated change must follow from your edit. When one does not, look for an

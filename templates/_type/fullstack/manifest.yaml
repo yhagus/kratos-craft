@@ -4,10 +4,10 @@ sections:
     ## Web application
 
     `web/` holds a client-rendered Nuxt application with its own
-    dependencies, checks and build. It needs the Node.js and pnpm versions
-    that `web/package.json` requires under `engines`. The API and its
-    production image need neither and leave `web/` out. Among the root Make
-    targets, `generate`, `generate-check`, `tests-check`, `web-check` and
+    dependencies, checks, build and `Dockerfile`. It needs the Node.js and
+    pnpm versions that `web/package.json` requires under `engines`. The API
+    and its production image need neither and leave `web/` out. Among the root
+    Make targets, `generate`, `generate-check`, `tests-check`, `web-check` and
     `web-build` use them, and therefore `check` and `ci`. So do `test`,
     `test-feature`, `test-race` and `cover`, which run the
     [browser tests](#browser-tests). In local development, `dev` and `dev-web`
@@ -95,19 +95,33 @@ sections:
 
     `make check` covers both applications: it includes `make web-check`, which
     checks the format, lint rules and types of `web/` as `pnpm check` does.
-    `make ci` adds the tests and, with `make web-build`, the static build in
-    `web/.output/public`. Fix the format with `pnpm format` in `web/`.
+    `make ci` adds the tests, the static build in `web/.output/public` with
+    `make web-build`, and both production images. Fix the format with
+    `pnpm format` in `web/`.
 
     A generated pipeline first installs the Node.js, pnpm and Chromium versions
     that `web/` pins, then runs these same commands. When the browser tests
     fail, the job keeps `web/test-results` as an artifact. To read a trace, run
     `pnpm exec playwright show-trace <trace.zip>` in `web/`.
 
-    `web/README.md` explains how to install pnpm, configure the application, add
-    components and deploy the static build. When you deploy it, set
-    `WEB_APP_URL` and `CORS_ORIGINS` of the API to its origin.
-
     `web/package.json` and `web/pnpm-lock.yaml` pin every dependency, and
     nothing upgrades them for you. To upgrade, change a version, run
     `pnpm install`, then `make check` and `make web-build` in the project root,
     and commit both files.
+
+    ### Deployment
+
+    `make web-image` builds a production image of the web application
+    (override the tag with `WEB_IMAGE=`): nginx with the static files on port
+    8080, without Node.js and as a non-root user. The files keep the address
+    of the API they were built with, so give it to the build:
+
+    ```sh
+    make web-image NUXT_PUBLIC_API_BASE_URL=https://api.example.com
+    docker run -d -p 8080:8080 WEB_IMAGE
+    ```
+
+    A static host works as well. Either way, set `WEB_APP_URL` and
+    `CORS_ORIGINS` of the API to the origin of the web application.
+    `web/README.md` covers both ways to deploy, and explains how to install
+    pnpm, configure the application and add components.

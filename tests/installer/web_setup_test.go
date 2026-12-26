@@ -136,7 +136,7 @@ func TestFullstackSetup(t *testing.T) {
 					t.Errorf("empty %s", name)
 				}
 			}
-			if !maps.Equal(snapshot(t, filepath.Join(dir, "web")), snapshot(t, webSource)) {
+			if !maps.Equal(webPackage(t, filepath.Join(dir, "web")), webPackage(t, webSource)) {
 				t.Error("setup changed the web package or its lockfile")
 			}
 			for _, step := range []string{"docker compose up -d --wait", "make db-migrate", "make db-seed", "make dev"} {
@@ -226,7 +226,7 @@ func TestWebSetupIsSelected(t *testing.T) {
 					t.Errorf("next steps lack %q: %s", want, out)
 				}
 			}
-			if !maps.Equal(snapshot(t, filepath.Join(dir, "web")), snapshot(t, webSource)) {
+			if !maps.Equal(webPackage(t, filepath.Join(dir, "web")), webPackage(t, webSource)) {
 				t.Error("the web package or its lockfile is incomplete")
 			}
 		})

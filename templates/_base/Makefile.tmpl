@@ -1,6 +1,9 @@
 BUF := go run github.com/bufbuild/buf/cmd/buf@v1.76.0
 YQ := go run github.com/mikefarah/yq/v4@v4.55.1
 IMAGE ?= {{.Name}}:latest
+{{- if .Fullstack}}
+WEB_IMAGE ?= {{.Name}}-web:latest
+{{- end}}
 AGAINST ?= .git\#branch=main
 {{- if eq .ORM "sqlc"}}
 # sqlc links its PostgreSQL parser through cgo whatever the database:
@@ -22,9 +25,9 @@ generate: proto{{if eq .ORM "sqlc"}} sqlc{{end}}
 	@sh scripts/web-types.sh generate
 {{- end}}
 
-# The pipeline runs check, cover, build{{if .Fullstack}}, web-build{{end}} and image; `make ci` runs them here.
+# The pipeline runs check, cover, build{{if .Fullstack}}, web-build, image and web-image{{else}} and image{{end}}; `make ci` runs them here.
 .PHONY: ci check fmt fmt-check tests-check imports imports-check lint vet vuln
-ci: check cover build{{if .Fullstack}} web-build{{end}} image
+ci: check cover build{{if .Fullstack}} web-build{{end}} image{{if .Fullstack}} web-image{{end}}
 
 check: fmt-check tests-check imports-check vet lint vuln generate-check{{if .Fullstack}} web-check{{end}}
 
@@ -121,6 +124,15 @@ build:
 .PHONY: image
 image:
 	docker build -t "$(IMAGE)" .
+{{- if .Fullstack}}
+
+# Build the production image of the web application: nginx with the static
+# files. They keep the address of the API that NUXT_PUBLIC_API_BASE_URL gives,
+# or without one the default in web/Dockerfile.
+.PHONY: web-image
+web-image:
+	docker build -t "$(WEB_IMAGE)" --build-arg NUXT_PUBLIC_API_BASE_URL web
+{{- end}}
 
 proto:
 	$(BUF) generate --path api --path internal/conf $(if $(OUT),--output "$(OUT)")

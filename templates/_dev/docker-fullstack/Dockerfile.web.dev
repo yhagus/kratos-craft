@@ -1,9 +1,0 @@
-# Development container of the web application: the Node.js and pnpm versions
-# web/ pins, with web/ mounted by compose.override.yaml. Never use it for
-# production. When web/.nvmrc changes, change the version below too:
-# scripts/web-container.sh refuses to start with another one.
-FROM node:26.15.1-slim
-COPY package.json /tmp/web/
-RUN npm install --global "pnpm@$(node -p 'require("/tmp/web/package.json").engines.pnpm')"
-ENV HOME=/home/node
-CMD ["sh", "/app/scripts/web-container.sh"]

@@ -102,7 +102,7 @@ func TestContainerFullstack(t *testing.T) {
 	const types = "web/app/generated/api.ts"
 	committed := projectFile(t, dir, types)
 	write(types, "export {};\n")
-	s.compose(t, "exec", "-T", "web", "sh", "/app/scripts/web-container.sh", "pnpm", "generate:api")
+	s.compose(t, "exec", "-T", "web", "sh", "scripts/container.sh", "pnpm", "generate:api")
 	if projectFile(t, dir, types) != committed {
 		t.Error("the container generates other API types than the committed ones")
 	}
@@ -153,7 +153,7 @@ func TestContainerFullstack(t *testing.T) {
 	// The image has another Node.js version than web/ pins.
 	node := projectFile(t, dir, "web/.nvmrc")
 	write("web/.nvmrc", "99.0.0\n")
-	fails("Dockerfile.web.dev")
+	fails("web/Dockerfile")
 	write("web/.nvmrc", node)
 
 	after := snapshot(t, filepath.Join(dir, "web"))
@@ -238,15 +238,14 @@ func TestContainerFileOwnership(t *testing.T) {
 	s := newCompose(t, dir)
 	s.publish(t, nil)
 	s.compose(t, "build", "web")
-	image, checkout, modules := s.project+"-web", s.project+"-checkout", s.project+"-modules"
+	image, checkout, modules := s.webImage(), s.project+"-checkout", s.project+"-modules"
 	t.Cleanup(func() { exec.Command("docker", "volume", "rm", "-f", checkout, modules).Run() })
 	docker(t, dir, "run", "--rm", "-v", checkout+":/checkout", "-v", filepath.Join(dir, "web")+":/web:ro", image,
-		"sh", "-c", "cp /web/.nvmrc /web/package.json /checkout && chown -R 1234:4321 /checkout")
+		"sh", "-c", "cp -R /web/.nvmrc /web/package.json /web/scripts /checkout && chown -R 1234:4321 /checkout")
 	// The second run finds the volume and the directory of the first one.
 	for range 2 {
-		docker(t, dir, "run", "--rm", "-v", checkout+":/app/web", "-v", modules+":/app/web/node_modules", "-v", checkout+":/mnt/web",
-			"-v", filepath.Join(dir, "scripts")+":/app/scripts:ro", image,
-			"sh", "/app/scripts/web-container.sh", "sh", "-c", `touch file node_modules/file "$HOME/file"`)
+		docker(t, dir, "run", "--rm", "-v", checkout+":/app/web", "-v", modules+":/app/web/node_modules", "-v", checkout+":/mnt/web", image,
+			"sh", "scripts/container.sh", "sh", "-c", `touch file node_modules/file "$HOME/file"`)
 	}
 	owners := docker(t, dir, "run", "--rm", "-v", checkout+":/checkout", "-v", modules+":/modules", image,
 		"find", "/checkout", "/modules", "-printf", "%p %U:%G\n")

@@ -1,1 +1,90 @@
-{{compose .Services -}}
+{{if eq .DevEnv "docker" -}}
+{{if .Fullstack}}# The development environment: the API, its dependencies and the web application.
+{{else}}# The development environment: the application and its dependencies.
+{{end}}# For production, build the image that `make image`{{if .Fullstack}} or `make web-image`{{end}} makes.
+{{end -}}
+services:
+{{- if eq .DevEnv "docker"}}
+    # The {{if .Fullstack}}API{{else}}application{{end}} with Air. The sources are mounted, so an edit rebuilds it.
+    app:
+        build:
+            context: .
+            target: dev
+        volumes:
+            - .:/app
+            - go-mod:/go/pkg/mod
+            - go-build:/root/.cache/go-build
+        environment:
+{{- range $key, $value := .Container}}
+            {{$key}}: "{{$value}}"
+{{- end}}
+        ports:
+            - "127.0.0.1:8000:8000"
+{{- if eq .Transport "both"}}
+            - "127.0.0.1:9000:9000"
+{{- end}}
+        healthcheck:
+            test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/readyz"]
+            interval: 5s
+            timeout: 2s
+            retries: 3
+            # The first start downloads modules and compiles the server.
+            start_period: 10m
+            start_interval: 2s
+{{- if .Fullstack}}
+        # So that make dev-api, which names this service alone, starts them too.
+        depends_on: [{{.DB}}, redis, mailpit]
+    # The web application. It and the API neither wait for each other nor stop
+    # together. The browser calls the API from outside Compose, at its address
+    # on the host. When you change that port, set NUXT_PUBLIC_API_BASE_URL in
+    # web/.env.
+    web:
+        build:
+            context: ./web
+            target: dev
+        # By default Compose gives it the name that `make web-image` gives the
+        # production image, and would start whichever was built last. No registry
+        # has it, so Compose builds it without asking one.
+        image: ${COMPOSE_PROJECT_NAME}-web:dev
+        pull_policy: never
+        init: true
+        volumes:
+            - ./web:/app/web
+            # Covers any node_modules of the host, which can hold binaries for
+            # another platform. The script installs into it from the lockfile.
+            - web-modules:/app/web/node_modules
+            # The same checkout without that volume, so the script can correct
+            # the owner of the directory Docker creates there for it.
+            - ./web:/mnt/web
+            # `pnpm generate:api` reads the OpenAPI document.
+            - ./internal/server:/app/internal/server:ro
+        environment:
+            NUXT_HOST: "0.0.0.0"
+            # Bind mounts do not always deliver file events, so poll for changes.
+            CHOKIDAR_USEPOLLING: "true"
+            # Beside the installed packages, so that they are linked, not copied.
+            pnpm_config_store_dir: /app/web/node_modules/.pnpm-store
+            # Replace packages of another version or platform without asking.
+            pnpm_config_confirm_modules_purge: "false"
+        ports:
+            - "127.0.0.1:3000:3000"
+        healthcheck:
+            test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+            interval: 5s
+            timeout: 4s
+            retries: 3
+            # The first start downloads the dependencies.
+            start_period: 10m
+            start_interval: 2s
+{{- end}}
+    # The dependencies{{if .Fullstack}} of the API{{end}}.
+{{- end}}
+{{services .Services -}}
+{{if eq .DevEnv "docker" -}}
+volumes:
+    go-mod:
+    go-build:
+{{- if .Fullstack}}
+    web-modules:
+{{- end}}
+{{end -}}

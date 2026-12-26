@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+
+# The Node.js and pnpm versions that this directory pins. When .nvmrc changes,
+# change the version here too.
+FROM node:26.15.1-slim AS base
+WORKDIR /app/web
+COPY package.json ./
+RUN npm install --global "pnpm@$(node -p 'require("./package.json").engines.pnpm')"
+{{- if eq .DevEnv "docker"}}
+
+# Development container, with this directory mounted at /app/web by
+# compose.yaml in the project root. Never use it for production.
+FROM base AS dev
+ENV HOME=/home/node
+CMD ["sh", "scripts/container.sh"]
+{{- end}}
+
+FROM base AS build
+# Downloads the packages, again only when the lockfile changes.
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+COPY . .
+RUN pnpm install --frozen-lockfile --offline
+# The address of the API, without a trailing slash. The static files keep it, so
+# each address needs an image of its own.
+ARG NUXT_PUBLIC_API_BASE_URL=http://localhost:8000
+RUN pnpm build
+
+# Production image: nginx with the static files, without Node.js. Build it with
+# `make web-image` in the project root.
+FROM nginx:1.30.9-alpine-slim
+COPY nginx.conf /etc/nginx/nginx.conf
+COPY --from=build /app/web/.output/public /srv
+EXPOSE 8080
+# The user nginx, as a number so that Kubernetes can tell it is not root.
+USER 101:101

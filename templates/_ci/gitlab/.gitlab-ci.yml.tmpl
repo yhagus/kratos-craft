@@ -91,3 +91,6 @@ production-image:
     - apk add --no-cache make
   script:
     - make image IMAGE="$CI_PROJECT_NAME:$CI_COMMIT_SHORT_SHA"
+{{- if .Fullstack}}
+    - make web-image WEB_IMAGE="$CI_PROJECT_NAME-web:$CI_COMMIT_SHORT_SHA"
+{{- end}}

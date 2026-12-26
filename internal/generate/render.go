@@ -65,9 +65,11 @@ func Render(opts options.Project) (map[string][]byte, error) {
 			body, err = moduleFile(body, opts.Module, plan.Manifest)
 		case strings.HasSuffix(path, ".tmpl"):
 			t, e := template.New(path).Funcs(template.FuncMap{
-				"compose": func(services map[string]map[string]any) (string, error) {
+				// services writes the entries that belong below the
+				// services key of a Compose file.
+				"services": func(services map[string]map[string]any) (string, error) {
 					b, err := yaml.Marshal(map[string]any{"services": services})
-					return string(b), err
+					return strings.TrimPrefix(string(b), "services:\n"), err
 				},
 			}).Option("missingkey=error").Parse(string(body))
 			if e != nil {

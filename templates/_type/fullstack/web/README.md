@@ -108,7 +108,7 @@ The API emails links to `/verify-email?token=...` and `/reset-password?token=...
 - `definePageMeta({ middleware: "emailed-token" })` moves it out of the address before the page loads. The page gets it once from `takeEmailedToken()` and keeps it in memory. Never store or log it.
 - A reload therefore loses the token. The page then asks the user to open the email again, where the link still works until it is used.
 - `nuxt.config.ts` sets a referrer policy that keeps the address of a page out of every request.
-- The first request for the page does carry the token, so it can appear in the access log of the static host.
+- The first request for the page does carry the token, so it can appear in the access log of the static host. `nginx.conf` keeps query strings and referrers out of the access log of the [production image](#production-image). A proxy in front of it has a log of its own.
 
 `/verify-email` sends the token only when the visitor presses its button. Mail scanners open links too, and one that verified on load could use up the link or confirm an address that somebody else registered with.
 
@@ -161,6 +161,18 @@ This can add dependencies. Commit `package.json` and `pnpm-lock.yaml` with the n
 ## Deployment
 
 Deploy the web application and the API on the same site, for example `https://app.example.com` and `https://api.example.com`. The refresh cookie is `SameSite=Strict`, so the browser withholds it from an API on an unrelated domain. Build with `NUXT_PUBLIC_API_BASE_URL` set to the API's address, and set `WEB_APP_URL` and `CORS_ORIGINS` in the API to the exact origin of the web application. Requests from any other origin fail, and the pages then say that the server could not be reached.
+
+### Production image
+
+`Dockerfile` builds the application with the Node.js version in `.nvmrc` and the pinned pnpm, then packs the static files with nginx. The image needs no Node.js, runs as a non-root user and listens on port 8080. In the project root:
+
+```sh
+make web-image WEB_IMAGE=registry.example.com/web:1.0.0 NUXT_PUBLIC_API_BASE_URL=https://api.example.com
+```
+
+The address of the API is part of the static files, so setting it on the container has no effect: build an image for each address. The build ignores `.env` here. `nginx.conf` holds the rules that the next section describes, and lets browsers keep the files whose name changes with their content.
+
+### Static host
 
 Upload the contents of `.output/public` to any static host. Configure the host to answer every path that is not a file with `200.html` and status 200, without a redirect, so that links into the application open directly and keep their query string. For nginx:
 

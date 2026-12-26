@@ -71,7 +71,7 @@ jobs:
 {{- end}}
 
   build:
-    name: Binaries and production image
+    name: Binaries and production image{{if .Fullstack}}s{{end}}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -80,3 +80,6 @@ jobs:
           go-version: "1.26.x"
       - run: make build
       - run: make image
+{{- if .Fullstack}}
+      - run: make web-image
+{{- end}}

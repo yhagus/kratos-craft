@@ -83,7 +83,7 @@ func TestPipelinesRunMakeCI(t *testing.T) {
 	installer := support.BuildInstaller(t)
 	for projectType, want := range map[string][]string{
 		"api":       {"build", "check", "cover", "image"},
-		"fullstack": {"build", "check", "cover", "image", "web-build"},
+		"fullstack": {"build", "check", "cover", "image", "web-build", "web-image"},
 	} {
 		for _, ci := range []string{"github", "gitlab", "none"} {
 			t.Run(projectType+"/"+ci, func(t *testing.T) {
