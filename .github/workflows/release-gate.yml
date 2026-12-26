@@ -1,16 +1,18 @@
-# Gates a release: every one of the 40 application combos generates, builds
-# with an empty cache, regenerates its bindings unchanged and passes its
-# feature suites, which must reach all 27 operations over each selected
-# transport; all 240 renders pass; the web application passes its checks and
-# its browser journeys against the real API; projects that combine the
-# optional choices pass make ci; and production images and development
-# environments start. A test that cannot run on its job fails there.
+# Gates a release: every one of the 40 application combos generates, builds,
+# regenerates its bindings unchanged and passes its feature suites, which must
+# reach all 27 operations over each selected transport; all 240 renders pass;
+# the web application passes its checks and its browser journeys against the
+# real API; projects that combine the optional choices pass make ci; and
+# production images and development environments start. A test that cannot run
+# on its job fails there.
 #
 # The jobs are independent and together run every test, which
-# TestReleaseGateRunsEveryTest checks. A release workflow runs this one with
-# `uses: ./.github/workflows/release-gate.yml` and publishes only when it
-# succeeds. Reproduce a failing job locally with the command in its last
-# step; a failed combo names the installer flags that reproduce it.
+# TestReleaseGateRunsEveryTest checks. Run it by hand on the commit to
+# release, then tag that commit: release.yml publishes a commit that passed
+# and runs this workflow first for any other. Keep the jobs, with those of
+# ci.yml on main, near the 20 that GitHub runs at once on a free plan.
+# Reproduce a failing job locally with the command in its last step; a failed
+# combo names the installer flags that reproduce it.
 name: Release gate
 
 on:
@@ -31,9 +33,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/warm-go
       - run: make matrix MATRIX=full SHARD=${{ matrix.shard }}/10
 
   installer:
@@ -42,12 +42,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/warm-go
       - run: make test-gate
       - if: github.event_name != 'push' || github.ref_type != 'tag'
         run: make test-archives
+
+  projects:
+    name: Commands of generated projects
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/warm-go
+      - run: make test-projects
 
   web:
     name: Web package and generated types
@@ -67,9 +74,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/warm-go
       - uses: ./.github/actions/web-tools
         with:
           browser-libraries: true
@@ -85,26 +90,24 @@ jobs:
         shard: [0, 1]
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/warm-go
       - uses: ./.github/actions/web-tools
         with:
           browser-libraries: true
       - run: make test-options SHARD=${{ matrix.shard }}/2
 
   smoke:
-    name: Images and development environments (${{ matrix.test }})
+    name: Images and development environments (${{ matrix.tests }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        test: [TestProductionImage, TestContainerDevelopment, TestContainerFullstack, TestLocalDevelopment]
+        tests: [TestProductionImage|TestLocalDevelopment, TestContainerDevelopment|TestContainerFullstack]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - uses: ./.github/actions/web-tools
-      - run: make test-smoke SMOKE=${{ matrix.test }}
+      - run: make test-smoke SMOKE='${{ matrix.tests }}'

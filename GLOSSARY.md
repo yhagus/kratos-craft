@@ -41,6 +41,10 @@ The behavior HTTP clients can rely on across all combos and compatible create-ne
 **Feature test**:
 A scenario that exercises the installer or a generated project through a public entry point and checks an observable outcome against an independently defined expectation.
 
+**Release gate**:
+The full verification that one exact commit must pass before it is released. A pass belongs to that commit alone, so any later change needs its own, even one that only touches the release notes.
+_Avoid_: Release CI, pre-release checks
+
 **Pattern**:
 The way a generated project organizes business operations. Standard groups operations into use cases, while CQRS separates commands that change state from queries that read it.
 

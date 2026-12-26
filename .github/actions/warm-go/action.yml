@@ -1,0 +1,41 @@
+# The cache of actions/setup-go only holds what the installer itself needs.
+# This one holds what scripts/warm-cache.sh compiles for generated projects.
+# The CI workflow saves it on main, where every branch and tag can read it.
+# Without it a job compiles everything itself, which is slower but no different.
+name: Go with a warm cache
+description: Installs Go and restores the modules and builds that generated projects share
+inputs:
+  allow-stale:
+    description: Set to false to restore only a cache made from the current dependencies
+    default: "true"
+outputs:
+  cache-hit:
+    description: true when the cache was made from the current dependencies
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The key to save the cache under
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  paths:
+    description: The directories to save
+    value: ${{ steps.go.outputs.paths }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache: false
+    - id: go
+      shell: bash
+      run: |
+        {
+          echo "paths<<END"
+          go env GOMODCACHE GOCACHE
+          echo END
+        } >>"$GITHUB_OUTPUT"
+    - id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.go.outputs.paths }}
+        key: warm-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'templates/_base/go.mod.tmpl', 'templates/_base/go.sum', 'templates/_base/Makefile.tmpl', 'templates/_base/buf.gen.yaml.tmpl', 'scripts/warm-cache.sh') }}
+        restore-keys: ${{ inputs.allow-stale == 'true' && format('warm-go-{0}-{1}-', runner.os, runner.arch) || '' }}
