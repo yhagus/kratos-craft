@@ -5,6 +5,7 @@
 package support
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -24,7 +25,11 @@ import (
 	"example.com/starter/internal/data"
 )
 
-const password = "test-mongodb-secret"
+const (
+	password = "test-mongodb-secret"
+	// startAttempts limits the containers tried for one database.
+	startAttempts = 3
+)
 
 // Database is an empty database server that lives as long as one test.
 type Database struct {
@@ -39,14 +44,22 @@ type Database struct {
 func StartDatabase(t *testing.T) Database {
 	t.Helper()
 	ctx := t.Context()
-	db, err := mongodb.Run(ctx, "mongo:8.0",
-		mongodb.WithUsername("starter"),
-		mongodb.WithPassword(password),
-		mongodb.WithReplicaSet("rs0"),
-	)
-	tc.CleanupContainer(t, db)
-	if err != nil {
-		t.Fatal(err)
+	var db *mongodb.MongoDBContainer
+	for attempt := 1; ; attempt++ {
+		var err error
+		db, err = mongodb.Run(ctx, "mongo:8.0",
+			mongodb.WithUsername("starter"),
+			mongodb.WithPassword(password),
+			mongodb.WithReplicaSet("rs0"),
+		)
+		tc.CleanupContainer(t, db)
+		if err == nil {
+			break
+		}
+		if attempt == startAttempts || !portTaken(ctx, db) {
+			t.Fatal(err)
+		}
+		t.Logf("MongoDB found its port taken, starting another container: %v", err)
 	}
 	addr, err := db.PortEndpoint(ctx, "27017/tcp", "")
 	if err != nil {
@@ -55,6 +68,18 @@ func StartDatabase(t *testing.T) Database {
 	return Database{Container: db, Env: map[string]string{
 		"DB_ADDR": addr, "DB_PASSWORD": password, "DB_NAME": "starter", "DB_USER": "starter", "DB_SSLMODE": "disable",
 	}}
+}
+
+// portTaken reports whether MongoDB exited because it could not listen. The
+// image starts it once to create the user and then again to serve, and the
+// second start occasionally finds the port of the first still in use.
+func portTaken(ctx context.Context, db *mongodb.MongoDBContainer) bool {
+	const cannotListen = 48 // exit code of mongod
+	if db == nil {
+		return false
+	}
+	state, err := db.State(ctx)
+	return err == nil && !state.Running && state.ExitCode == cannotListen
 }
 
 // LatestMigration returns the newest migration as `make db-status` names
