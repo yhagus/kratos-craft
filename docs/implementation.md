@@ -52,7 +52,7 @@ Follow [feature testing](adr/0017-test-through-public-entry-points.md) and [matr
 
 Generated projects expose `make test`, `make test-feature` and, with `--unit-tests`, `make test-unit`. They group feature scenarios under `tests/` with helpers in `tests/support`. Share scenarios across transports. Run the selected database, Redis and Mailpit through Testcontainers for Go. Use a single-node MongoDB replica set locally and in tests for transaction support.
 
-Exercise email verification and CSRF as runtime settings. Smoke-test production images and containerized development for each of the five persistence pairings.
+Exercise email verification and CSRF as runtime settings. Smoke-test production images and containerized development for each of the five persistence pairings, and the production image of the web application.
 
 Pull requests and pushes to main run two checks without Docker (`.github/workflows/ci.yml`):
 
@@ -71,7 +71,7 @@ Before a release, `.github/workflows/release-gate.yml` runs every test of the in
 | `make test-web` | The web package and its generated types |
 | `make test-browser` | The browser journeys of a generated project, and that a broken journey fails its feature suite |
 | `make test-options SHARD=0/2` | `make ci` or the pipeline's commands in projects with Fullstack, unit tests and Project Guide together, on two contrasting backends |
-| `make test-smoke SMOKE=TestProductionImage` | Production images for each persistence pairing; also `TestContainerDevelopment`, `TestContainerFullstack` and `TestLocalDevelopment` for starting both development modes |
+| `make test-smoke SMOKE=TestProductionImage` | Production images for each persistence pairing; also `TestWebImage` for the web application, and `TestContainerDevelopment`, `TestContainerFullstack` and `TestLocalDevelopment` for starting both development modes |
 | `make test-archives` | The release archives and the shell installer |
 
 These targets set `KRATOS_CRAFT_GATE`. A test that would be skipped because Node.js, pnpm or a free port is missing then fails, so a release never passes without it. `TestReleaseGateRunsEveryTest` fails when no job selects a test. A new test runs in `make test-gate` unless the Makefile gives it another target.
