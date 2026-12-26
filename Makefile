@@ -34,7 +34,7 @@ test-short:
 # With KRATOS_CRAFT_GATE a test fails when this machine lacks a tool or port
 # that it needs, where it would otherwise be skipped.
 GATE_TEST := KRATOS_CRAFT_GATE=1 go test -count=1
-SMOKE := TestProductionImage|TestContainerDevelopment|TestContainerFullstack|TestLocalDevelopment
+SMOKE := TestProductionImage|TestWebImage|TestContainerDevelopment|TestContainerFullstack|TestLocalDevelopment
 WEB := TestWebPackageBuilds|TestGeneratedWebTypes
 # The slowest tests without a target of their own, about half of that time.
 PROJECTS := TestPlayground|TestSuiteCommands|TestSQLCBindings|TestGeneratedBindings|TestTransportContract

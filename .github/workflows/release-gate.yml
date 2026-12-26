@@ -103,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: [TestProductionImage|TestLocalDevelopment, TestContainerDevelopment|TestContainerFullstack]
+        tests: [TestProductionImage|TestLocalDevelopment, TestContainerDevelopment|TestContainerFullstack|TestWebImage]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
