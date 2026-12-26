@@ -21,7 +21,9 @@ it survives any refactoring that keeps the behavior.
 {{- end}}
 
 `tests/support` starts the database and gives access to stored state. Its `State` prepares fixtures
-and reads what was stored; the behavior under test always goes through a public entry point.
+and reads what was stored; the behavior under test always goes through a public entry point. Start
+servers with `support.AnyPort` and read their addresses with `ServerLog.Addr`: a port picked
+beforehand can be taken before the server listens on it.
 
 ## Write the scenario
 

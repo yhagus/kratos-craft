@@ -1,7 +1,6 @@
 package observability_test
 
 import (
-	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -376,7 +375,7 @@ func attr(s *tracev1.Span, key string) string {
 
 type process struct {
 	cmd     *exec.Cmd
-	out     *syncBuffer
+	out     *support.ServerLog
 	addr    string
 	rpcAddr string
 	exited  chan error
@@ -388,9 +387,9 @@ type process struct {
 // it is live.
 func start(t *testing.T, binary string, env ...string) *process {
 	t.Helper()
-	p := &process{out: &syncBuffer{}, exited: make(chan error, 1), done: make(chan struct{}), addr: freeAddr(t), rpcAddr: freeAddr(t)}
+	p := &process{out: &support.ServerLog{}, exited: make(chan error, 1), done: make(chan struct{})}
 	p.cmd = exec.Command(binary)
-	p.cmd.Env = append(p.cmd.Environ(), "HTTP_ADDR="+p.addr, "GRPC_ADDR="+p.rpcAddr)
+	p.cmd.Env = append(p.cmd.Environ(), support.AnyPort...)
 	p.cmd.Env = append(p.cmd.Env, env...)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	if err := p.cmd.Start(); err != nil {
@@ -411,6 +410,10 @@ func start(t *testing.T, binary string, env ...string) *process {
 		}
 	})
 	waitFor(t, "liveness", func() bool {
+		p.addr, p.rpcAddr = p.out.Addr("HTTP"), p.out.Addr("gRPC")
+		if rpcEnabled && p.rpcAddr == "" {
+			return false
+		}
 		res, err := http.Get("http://" + p.addr + "/livez")
 		if err != nil {
 			return false
@@ -544,16 +547,6 @@ func waitFor(t *testing.T, what string, done func() bool) {
 	}
 }
 
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().String()
-}
-
 // deadAddr returns a local address where nothing answers: it hangs up on every
 // connection until the test ends. Holding the port matters. Another program
 // can take a port that is merely free, and a client then waits for its reply.
@@ -574,21 +567,4 @@ func deadAddr(t *testing.T) string {
 		}
 	}()
 	return l.Addr().String()
-}
-
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
 }
