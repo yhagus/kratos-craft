@@ -19,9 +19,9 @@ type Source struct {
 	Dir string
 	// Package renames the package of a relocated Go file.
 	Package string
-	// Verbatim marks a file of an isolated directory, which is copied
-	// without rendering or rewriting it.
-	Verbatim bool
+	// Isolated marks a file of an isolated directory. A template is rendered
+	// there too, but no file is moved or rewritten for the layout.
+	Isolated bool
 }
 
 type Plan struct {
@@ -66,13 +66,9 @@ func Resolve(s options.Settings) (Plan, error) {
 			if source == root+"/manifest.yaml" {
 				return nil
 			}
-			name := strings.TrimPrefix(source, root+"/")
-			verbatim := p.isolates(name)
-			if !verbatim {
-				name = strings.TrimSuffix(name, ".tmpl")
-			}
-			file := Source{Path: source, Dir: path.Dir(name), Verbatim: verbatim}
-			if dir, rule := p.Relocate.MoveFile(file.Dir, path.Base(name)); !verbatim && (dir != file.Dir || rule != nil) {
+			name := strings.TrimSuffix(strings.TrimPrefix(source, root+"/"), ".tmpl")
+			file := Source{Path: source, Dir: path.Dir(name), Isolated: p.isolates(name)}
+			if dir, rule := p.Relocate.MoveFile(file.Dir, path.Base(name)); !file.Isolated && (dir != file.Dir || rule != nil) {
 				if !fs.ValidPath(dir) || strings.ContainsAny(dir, "\\:") || rule != nil && !validRule(*rule) {
 					return fmt.Errorf("invalid relocation of %s", name)
 				}

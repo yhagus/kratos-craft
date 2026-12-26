@@ -81,8 +81,9 @@ service adds its address there.
 
 `isolated` lists top-level directories that hold a package of their own in
 another language, as `_type/fullstack` does with `isolated: [web]`. Their
-files are copied byte for byte: no templates, no `.tmpl` suffix, no
-relocation. The directory also becomes an `ignore` line in go.mod, and
+files are copied byte for byte, without relocation, except that a file with
+the `.tmpl` suffix is rendered as elsewhere. Keep that for files that depend on
+a choice, such as `web/Dockerfile.tmpl`. The directory also becomes an `ignore` line in go.mod, and
 templates read `.Isolated` to keep other backend tools out of it (the
 Makefile's `GO_FILES`, `buf.yaml`, `.air.toml` and `.dockerignore`). A new
 tool that walks the project needs the same exclusion, since an installed

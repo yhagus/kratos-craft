@@ -96,7 +96,7 @@ type Manifest struct {
 	Targets   map[string]string
 	Sections  map[string]string
 	// Isolated lists top-level directories that hold a package of their own
-	// in another language, such as web. Their files are copied as they are,
+	// in another language, such as web. The layout changes nothing in them,
 	// and the backend's tools stay out of them.
 	Isolated []string
 }

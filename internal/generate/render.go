@@ -32,7 +32,7 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	var sources []*goSource
 	for name, source := range plan.Files {
-		if source.Verbatim || !strings.HasSuffix(name, ".go") {
+		if source.Isolated || !strings.HasSuffix(name, ".go") {
 			continue
 		}
 		body, err := templates.Files.ReadFile(source.Path)
@@ -53,16 +53,12 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	for name, source := range plan.Files {
 		path := source.Path
-		if !source.Verbatim && strings.HasSuffix(name, ".go") {
+		if !source.Isolated && strings.HasSuffix(name, ".go") {
 			continue
 		}
 		body, err := templates.Files.ReadFile(path)
 		if err != nil {
 			return nil, err
-		}
-		if source.Verbatim {
-			files[name] = body
-			continue
 		}
 		switch {
 		case name == "go.mod":
@@ -87,7 +83,7 @@ func Render(opts options.Project) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name != "go.mod" && name != "go.sum" && len(plan.Relocate) > 0 && utf8.Valid(body) {
+		if !source.Isolated && name != "go.mod" && name != "go.sum" && len(plan.Relocate) > 0 && utf8.Valid(body) {
 			body = []byte(relocate.text(string(body), nil, nil, nil))
 		}
 		files[name] = body

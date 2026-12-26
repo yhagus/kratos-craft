@@ -794,7 +794,8 @@ func withoutSection(t *testing.T, doc, title string) string {
 }
 
 // Text in an isolated directory can look like a template or like Go code of the
-// API, yet it reaches the project as written.
+// API, yet it reaches the project as written. Only a file named as a template is
+// rendered, and the layout of the API changes nothing in it either.
 func TestIsolatedDirectoryIsCopied(t *testing.T) {
 	const page = "<p>{{ data.User }}</p> from internal/data and example.com/starter\n"
 	installer := fixtureInstaller(t, map[string]string{
@@ -802,12 +803,12 @@ func TestIsolatedDirectoryIsCopied(t *testing.T) {
 		"_base/notes.md.tmpl":           "{{.Name}} keeps data.User in internal/data\n",
 		"_type/fullstack/manifest.yaml": "isolated: [client]",
 		"_type/fullstack/client/a.vue":  page,
-		"_type/fullstack/client/b.tmpl": page,
+		"_type/fullstack/client/b.tmpl": "{{.Name}} reads data.User from internal/data and example.com/starter\n",
 	})
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, installer, dir, "--type", "fullstack", "--layout", "feature")
 	for name, want := range map[string]string{
-		"client/a.vue": page, "client/b.tmpl": page,
+		"client/a.vue": page, "client/b": "shop reads data.User from internal/data and example.com/starter\n",
 		"notes.md": "shop keeps data.User in internal/platform/data\n",
 	} {
 		if got := projectFile(t, dir, name); got != want {
