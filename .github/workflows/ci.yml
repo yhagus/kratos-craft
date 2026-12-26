@@ -42,3 +42,25 @@ jobs:
           go-version-file: go.mod
       - uses: ./.github/actions/web-tools
       - run: make test-web
+
+  # The release gate compiles the same dependencies and tools in most of its
+  # jobs. main keeps a cache of them, because a tag can only read caches of its
+  # own and of main. GitHub drops one that nothing restores for a week.
+  warm:
+    name: Go cache for the release gate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - id: go
+        uses: ./.github/actions/warm-go
+        with:
+          allow-stale: false
+      - if: steps.go.outputs.cache-hit != 'true'
+        run: scripts/warm-cache.sh
+      - if: steps.go.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}

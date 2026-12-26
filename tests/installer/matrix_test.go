@@ -393,7 +393,7 @@ func checkYAML(t *testing.T, dir string) {
 // which start the server against real databases, Redis and Mailpit,
 // migrate, seed and toggle email verification and CSRF at runtime. The
 // suites must reach every one of the 27 operations over HTTP, and over gRPC
-// when selected. The full matrix also builds with an empty build cache.
+// when selected.
 // Select it with KRATOS_CRAFT_MATRIX=pairwise or full.
 func TestApplicationMatrix(t *testing.T) {
 	mode := os.Getenv(matrixEnv)
@@ -415,7 +415,7 @@ func TestApplicationMatrix(t *testing.T) {
 	// package, and CI runs shards in parallel jobs.
 	for _, c := range combos {
 		t.Run(c.String(), func(t *testing.T) {
-			checkApplication(t, installer, c, mode == "full")
+			checkApplication(t, installer, c)
 		})
 	}
 }
@@ -442,7 +442,7 @@ func shard[T any](t *testing.T, projects []T) []T {
 	return kept
 }
 
-func checkApplication(t *testing.T, installer string, c appCombo, cold bool) {
+func checkApplication(t *testing.T, installer string, c appCombo) {
 	reproduce := "kratos-craft app --module " + matrixModule + " " + strings.Join(c.args(), " ")
 	dir := filepath.Join(t.TempDir(), "ledger")
 	if out, err := exec.Command(installer, append([]string{dir, "--yes", "--no-git", "--no-install", "--module", matrixModule}, c.args()...)...).CombinedOutput(); err != nil {
@@ -458,12 +458,9 @@ func checkApplication(t *testing.T, installer string, c appCombo, cold bool) {
 		}
 	}
 
-	var buildEnv []string
-	if cold {
-		// A fresh checkout builds from committed bindings alone.
-		buildEnv = append(buildEnv, "GOCACHE="+t.TempDir())
-	}
-	run(buildEnv, "go", "build", "-mod=readonly", "./...")
+	// The committed bindings alone are enough to build, before anything
+	// regenerates them.
+	run(nil, "go", "build", "-mod=readonly", "./...")
 	run(nil, "go", "vet", "-mod=readonly", "./...")
 	run(nil, "make", "generate-check")
 

@@ -8,7 +8,7 @@ NAME ?= app
 # command line, so environment variables such as CI=true are ignored.
 answer = $(if $(filter command line,$(origin $(2))),--$(1)=$($(2)))
 
-.PHONY: check tests-check test test-short test-gate test-web test-browser test-options test-smoke test-archives vet matrix playground
+.PHONY: check tests-check test test-short test-gate test-projects test-web test-browser test-options test-smoke test-archives vet matrix playground
 check:
 	@files=$$(gofmt -l .) && { test -z "$$files" || { echo "$$files"; exit 1; }; }
 	$(MAKE) tests-check
@@ -36,10 +36,16 @@ test-short:
 GATE_TEST := KRATOS_CRAFT_GATE=1 go test -count=1
 SMOKE := TestProductionImage|TestContainerDevelopment|TestContainerFullstack|TestLocalDevelopment
 WEB := TestWebPackageBuilds|TestGeneratedWebTypes
+# The slowest tests without a target of their own, about half of that time.
+PROJECTS := TestPlayground|TestSuiteCommands|TestSQLCBindings|TestGeneratedBindings|TestTransportContract
 
 # Every test that no other target runs, so a new test always has a job.
 test-gate:
-	$(GATE_TEST) -timeout 40m -skip '^($(SMOKE)|$(WEB)|TestBrowserSuite|TestOptionalProjects|TestRelease|TestApplicationMatrix)$$' ./...
+	$(GATE_TEST) -timeout 40m -skip '^($(SMOKE)|$(WEB)|$(PROJECTS)|TestBrowserSuite|TestOptionalProjects|TestRelease|TestApplicationMatrix)$$' ./...
+
+# The commands and generated bindings of projects, run for real.
+test-projects:
+	$(GATE_TEST) -timeout 25m -run '^($(PROJECTS))$$' ./tests/installer
 
 # The web package: install, checks, static build and generated types. Needs
 # the Node.js and pnpm versions that it pins, but no Docker.
