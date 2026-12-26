@@ -56,12 +56,15 @@ const smokeModule = "example.org/smoke"
 func TestProductionImage(t *testing.T) {
 	requireDocker(t)
 	installer := support.BuildInstaller(t)
-	for _, p := range persistence {
-		t.Run(p.db+"-"+p.orm, func(t *testing.T) {
+	for i, p := range persistence {
+		// The Dockerfile of Docker development has a development stage too.
+		devEnv := devEnvs[i%len(devEnvs)]
+		t.Run(p.db+"-"+p.orm+"/"+devEnv, func(t *testing.T) {
 			t.Parallel()
-			dir := generateSmokeProject(t, installer, "local", p.db, p.orm)
+			dir := generateSmokeProject(t, installer, devEnv, p.db, p.orm)
 			setProjectEnv(t, dir, "SEED_ADMIN_EMAIL", deploymentAdmin)
-			s := startCompose(t, dir, map[string]string{"mailpit": "8025"})
+			// Only the dependencies: the image takes the place of the application.
+			s := startCompose(t, dir, map[string]string{"mailpit": "8025"}, p.db, "redis", "mailpit")
 			image := "kratos-craft-smoke:" + s.project
 			docker(t, dir, "build", "-q", "-t", image, ".")
 			t.Cleanup(func() { exec.Command("docker", "rmi", "-f", image).Run() })
@@ -176,19 +179,21 @@ func generateSmokeProject(t *testing.T, installer, devEnv, db, orm string) strin
 // composeStack is one isolated Compose project of a generated project.
 type composeStack struct {
 	dir, project string
-	files        []string
+	// files are the Compose files: the project's own, then the one of publish.
+	files []string
 	// ports maps each published service to its host address.
 	ports map[string]string
 }
 
-// startCompose starts the project's Compose services under a unique project
-// name. It publishes only the given service ports, on ephemeral host ports,
-// so runs never collide with each other or with a developer's stack.
-func startCompose(t *testing.T, dir string, publish map[string]string) *composeStack {
+// startCompose starts the given Compose services of the project, or all of them,
+// under a unique project name. It publishes only the given service ports, on
+// ephemeral host ports, so runs never collide with each other or with a
+// developer's stack.
+func startCompose(t *testing.T, dir string, publish map[string]string, services ...string) *composeStack {
 	t.Helper()
 	s := newCompose(t, dir)
 	s.publish(t, publish)
-	s.compose(t, "up", "-d", "--build", "--wait", "--wait-timeout", "900")
+	s.compose(t, append([]string{"up", "-d", "--build", "--wait", "--wait-timeout", "900"}, services...)...)
 	for service, port := range publish {
 		s.ports[service] = s.address(t, service, port)
 	}
@@ -202,17 +207,16 @@ func newCompose(t *testing.T, dir string) *composeStack {
 	t.Helper()
 	suffix := make([]byte, 4)
 	rand.Read(suffix)
-	s := &composeStack{dir: dir, project: "kcsmoke" + hex.EncodeToString(suffix), ports: map[string]string{}}
-	for _, name := range []string{"compose.yaml", "compose.override.yaml"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			s.files = append(s.files, name)
-		}
+	s := &composeStack{
+		dir: dir, project: "kcsmoke" + hex.EncodeToString(suffix), ports: map[string]string{},
+		files: []string{"compose.yaml", filepath.Join(t.TempDir(), "isolate.yaml")},
 	}
-	s.files = append(s.files, filepath.Join(t.TempDir(), "isolate.yaml"))
 	t.Cleanup(func() {
 		down := exec.Command("docker", append(s.args(), "down", "-v", "--rmi", "local", "--remove-orphans")...)
 		down.Dir = dir
 		down.Run()
+		// Compose keeps an image that the project names itself.
+		exec.Command("docker", "rmi", "-f", s.webImage()).Run()
 	})
 	return s
 }
@@ -239,6 +243,9 @@ func (s *composeStack) publish(t *testing.T, ports map[string]string) {
 		t.Fatal(err)
 	}
 }
+
+// webImage is the development image of the web application.
+func (s *composeStack) webImage() string { return s.project + "-web:dev" }
 
 // address returns the host address that reaches port of a running service.
 func (s *composeStack) address(t *testing.T, service, port string) string {

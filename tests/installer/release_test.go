@@ -240,14 +240,15 @@ func TestRelease(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sources := strings.Fields(string(listed))
+		// The Dockerfile is a template, whose result other tests check.
+		sources := strings.Fields(strings.Replace(string(listed), "Dockerfile.tmpl\n", "Dockerfile\n", 1))
 		slices.Sort(sources)
 		web := snapshot(t, filepath.Join(shop, "web"))
 		if got := slices.Sorted(maps.Keys(web)); !slices.Equal(got, sources) {
 			t.Errorf("the archive holds the web files %q, want %q", got, sources)
 		}
 		for _, name := range sources {
-			if web[name] != projectFile(t, webSource, name) {
+			if name != "Dockerfile" && web[name] != projectFile(t, webSource, name) {
 				t.Errorf("the archive changes web/%s", name)
 			}
 		}

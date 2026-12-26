@@ -43,7 +43,7 @@ func TestOptionalRenders(t *testing.T) {
 // A project with every option passes its own verification from a fresh
 // checkout, with the commands of its pipeline or, without one, make ci. That
 // covers formatting, lint, vulnerabilities, regeneration, the web checks and
-// build, both kinds of tests, the browser journeys and the image. It leaves
+// build, both kinds of tests, the browser journeys and the images. It leaves
 // nothing in the checkout that Git does not ignore.
 func TestOptionalProjects(t *testing.T) {
 	if testing.Short() {
@@ -74,18 +74,19 @@ func TestOptionalProjects(t *testing.T) {
 			run("pnpm", "--dir", "web", "exec", "playwright", "install", "--only-shell", "chromium")
 
 			image := "kratos-craft-options:" + strings.ToLower(filepath.Base(filepath.Dir(dir))) + "-" + r.pairing.db
-			t.Cleanup(func() { exec.Command("docker", "rmi", "-f", image).Run() })
+			webImage := image + "-web"
+			t.Cleanup(func() { exec.Command("docker", "rmi", "-f", image, webImage).Run() })
 			targets := []string{"ci"}
 			if r.ci != "none" {
 				// The jobs of a pipeline do not depend on each other.
-				targets = []string{"check", "web-build", "cover", "build", "image"}
+				targets = []string{"check", "web-build", "cover", "build", "image", "web-image"}
 				if got := pipelineTargets(t, projectFile(t, dir, pipelines[r.ci])); len(got) != len(targets) || slices.ContainsFunc(targets, func(target string) bool { return !got[target] }) {
 					t.Errorf("%s runs %v, want %q", pipelines[r.ci], got, targets)
 				}
 			}
 			var output strings.Builder
 			for _, target := range targets {
-				output.WriteString(run("make", target, "IMAGE="+image))
+				output.WriteString(run("make", target, "IMAGE="+image, "WEB_IMAGE="+webImage))
 			}
 			units := "internal/biz"
 			if r.layout == "feature" {
@@ -96,7 +97,7 @@ func TestOptionalProjects(t *testing.T) {
 					t.Errorf("no passed tests in %s:\n%s", suite, failureExcerpt([]byte(output.String())))
 				}
 			}
-			run("docker", "image", "inspect", image)
+			run("docker", "image", "inspect", image, webImage)
 			if changed := run("git", "diff", "--stat") + run("git", "ls-files", "--others", "--exclude-standard"); changed != "" {
 				t.Errorf("verification changed the checkout:\n%s", changed)
 			}

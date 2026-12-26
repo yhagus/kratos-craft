@@ -102,6 +102,8 @@ Support the same commands from the project root in local and Docker development.
 | `make dev-api` | Start the backend on port 8000. |
 | `make dev-web` | Start the web application on port 3000. |
 
+In Docker development one `compose.yaml` runs both applications, each from the development stage of its own Dockerfile. [ADR 0024](adr/0024-one-dockerfile-per-application.md) records why.
+
 API-only projects retain their existing `make dev` workflow and require no JavaScript tooling. Starting either application never runs migrations or seeds.
 
 ## Tests

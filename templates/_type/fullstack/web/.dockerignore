@@ -1,0 +1,24 @@
+# Dependencies and build output: the image installs and builds its own
+node_modules/
+.pnpm-store/
+.nuxt/
+.output/
+.data/
+dist
+
+# Tests and their output
+tests/
+test-results/
+playwright-report/
+
+# Local settings. The build would keep their values in the image.
+.env
+.env.*
+
+# Files that no build reads
+Dockerfile
+.dockerignore
+.gitignore
+README.md
+*.log
+.DS_Store

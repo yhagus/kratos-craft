@@ -81,8 +81,9 @@ service adds its address there.
 
 `isolated` lists top-level directories that hold a package of their own in
 another language, as `_type/fullstack` does with `isolated: [web]`. Their
-files are copied byte for byte: no templates, no `.tmpl` suffix, no
-relocation. The directory also becomes an `ignore` line in go.mod, and
+files are copied byte for byte, without relocation, except that a file with
+the `.tmpl` suffix is rendered as elsewhere. Keep that for files that depend on
+a choice, such as `web/Dockerfile.tmpl`. The directory also becomes an `ignore` line in go.mod, and
 templates read `.Isolated` to keep other backend tools out of it (the
 Makefile's `GO_FILES`, `buf.yaml`, `.air.toml` and `.dockerignore`). A new
 tool that walks the project needs the same exclusion, since an installed
@@ -136,9 +137,9 @@ API only adds no layer. `_type/fullstack` supplies the web package, its
 README section, the feature package `tests/browser`, the tautology rule for
 its specs and `scripts/web-types.sh`, the last step of `make generate` and
 `make generate-check`. `make web-check` and `make web-build` run the package's
-own checks and build. Everything that needs the tools of `web/` calls
-`scripts/web-tools.sh` first, the one place that checks them and says how to
-install them. `.Fullstack` tells
+own checks and build, and `make web-image` builds its `Dockerfile`. Everything
+that needs the tools of `web/` calls `scripts/web-tools.sh` first, the one
+place that checks them and says how to install them. `.Fullstack` tells
 templates that the layer is there. Both types
 must ship the same backend: list any other difference, with its reason, in
 `TestProjectTypesShareTheBackend`.
@@ -151,7 +152,7 @@ versions in `package.json` (and `.nvmrc` with `engines.node`), run
 `pnpm install`, `pnpm check` and `pnpm build` there, then copy back
 `package.json` and `pnpm-lock.yaml`. A new pnpm version also goes into the
 setup section of `web/README.md`, which names it twice, and a new Node.js
-version into `_dev/docker-fullstack/Dockerfile.web.dev`. `TestDevelopmentModes`
+version into its `Dockerfile.tmpl`. `TestDevelopmentModes`
 fails when either file names another version than `web/` pins.
 
 ## Transports
@@ -239,16 +240,20 @@ environment, and `_dev/<environment>-<type>` what one type adds:
 `_dev/local-api` runs Air as `make dev`, while `_dev/local-fullstack` runs it
 as `make dev-api` beside `make dev-web`, and starts both from `make dev`
 through `scripts/dev.sh`. Keep Air on one version in both manifests and in
-`_dev/docker/Dockerfile.dev`.
+`_base/Dockerfile.tmpl`.
 
-`_dev/docker` ships `Dockerfile.dev` and `compose.override.yaml`, which runs
-the application with Air using the `container` addresses. For Fullstack it adds
-the `web` service, and `_dev/docker-fullstack` the image and start script of
-that service with the three targets. The script installs from the lockfile into
-a volume that covers `web/node_modules`, and runs every command as the owner of
-the checkout. It refuses to start when the image has other versions than `web/`
-pins. pnpm's comes from `web/package.json`, but `Dockerfile.web.dev` repeats
-the Node.js version, so change it with `web/.nvmrc`.
+Docker development adds to files that every project has.
+`_base/Dockerfile.tmpl` and `_type/fullstack/web/Dockerfile.tmpl` get a stage
+named `dev`, which no production stage may use. `_base/compose.yaml.tmpl`
+writes the services of the manifests, preceded by `app`, which runs Air with
+the `container` addresses, and in a Fullstack project by `web`.
+
+`_dev/docker-fullstack` ships the start script of `web` with the three targets.
+The script installs from the lockfile into a volume that covers
+`web/node_modules`, and runs every command as the owner of the checkout. It
+refuses to start when the image has other versions than `web/` pins. pnpm's
+comes from `web/package.json`, but the Dockerfile repeats the Node.js version,
+so change it with `web/.nvmrc`.
 `TestContainerFullstack` covers this environment.
 
 `project.Steps` in `internal/project/setup.go` lists the dependency steps the
@@ -258,8 +263,12 @@ Node.js and pnpm versions from the published `web/package.json`. Keep
 `README.md.tmpl` and `quickStart` in `internal/cli/root.go` in step for every
 mode.
 
-Every project gets the production `Dockerfile`, which builds all of `cmd/` and
-copies `configs/` and `migrations/` when present, without Air.
+A `Dockerfile` without a target builds the production image, so its stage stays
+last. The one in the root builds all of `cmd/` and copies `configs/` and
+`migrations/` when present, without Air. The one in `web/` serves the static
+build with nginx: `web/nginx.conf` follows the same rules as
+`web/scripts/serve-static.ts`, so change both. `TestWebImage` checks it. Pin the
+latest stable patch release of the official nginx image.
 When a persistence pairing becomes selectable, add it to `persistence` in
 `tests/installer/image_test.go` to smoke-test its image and container
 development.

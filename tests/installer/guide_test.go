@@ -52,12 +52,12 @@ var guideCombos = []struct {
 		[]string{"--db", "mongodb", "--pattern", "cqrs", "--layout", "feature", "--transport", "http", "--dev-env", "docker", "--ci", "none", "--unit-tests", "--type", "fullstack"},
 		map[string][]string{
 			"AGENTS.md": {"MongoDB", "CQRS", "`role.CreateRoleHandler`", "`role.Reader`", "`make test-unit`", "`docker compose exec app make db-migrate`",
-				"`make dev-api`", "`make dev-web`", "`docker compose exec web sh /app/scripts/web-container.sh`", "`pnpm check`", "`$api`", "`web/app/composables/useProfile.ts`", "Run `make ci` before pushing"},
+				"`make dev-api`", "`make dev-web`", "`docker compose exec web sh scripts/container.sh`", "`pnpm check`", "`$api`", "`web/app/composables/useProfile.ts`", "Run `make ci` before pushing"},
 			".claude/agents/go-implementer.md":           {"`web/` is out of bounds"},
 			".claude/skills/add-feature/SKILL.md":        {"`internal/role/role_command.go`", "`internal/<name>`", "web client's types"},
 			".claude/skills/database-migration/SKILL.md": {"`migrations/registry.go`", "`errUpNotImplemented`", "`return nil`", "\ndocker compose exec app make db-rollback\n", "`docker compose exec app make db-seed`"},
 			".claude/skills/feature-testing/SKILL.md":    {"`internal/role/role_test.go`", "`web/tests`"},
-			".claude/skills/regenerate-code/SKILL.md":    {"`web/app/generated/api.ts`", "`pnpm check`", "web-container.sh pnpm generate:api`"},
+			".claude/skills/regenerate-code/SKILL.md":    {"`web/app/generated/api.ts`", "`pnpm check`", "`docker compose exec web sh scripts/container.sh pnpm generate:api`"},
 		},
 		`\bSQL\b|Goose|goose|GORM|sqlc|MySQL|PostgreSQL|gRPC|rpcEnabled|internal/biz|Usecase\b.*owns|\.github|gitlab`},
 	{"MySQL with sqlc, feature-first, GitLab, unit tests",
@@ -234,13 +234,17 @@ func checkReferences(t *testing.T, dir string, files map[string]string, text str
 			}
 			continue
 		}
+		root := dir
+		if strings.HasPrefix(code, "docker compose exec web ") {
+			root = filepath.Join(dir, "web") // where that container runs commands
+		}
 		for _, field := range strings.Fields(code) {
 			name := placeholder.ReplaceAllString(strings.TrimPrefix(field, "./"), "*")
 			if !pathToken.MatchString(name) || !strings.Contains(name, "/") && !fileName.MatchString(name) {
 				continue
 			}
 			checked++
-			pattern := filepath.Join(dir, filepath.FromSlash(name))
+			pattern := filepath.Join(root, filepath.FromSlash(name))
 			if strings.HasPrefix(name, "*.") {
 				pattern = filepath.Join(dir, "api", "*", "*", name)
 			}

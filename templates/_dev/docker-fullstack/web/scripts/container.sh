@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs a command in web/ inside the development container. Without one, it
 # installs the dependencies from the lockfile and starts the application.
-# Example: docker compose exec web sh /app/scripts/web-container.sh pnpm check
+# Example: docker compose exec web sh scripts/container.sh pnpm check
 set -eu
 cd /app/web
 
@@ -9,7 +9,7 @@ wanted="Node.js $(cat .nvmrc) and pnpm $(node -p 'require("./package.json").engi
 found="Node.js $(node -p process.versions.node) and pnpm $(cd / && pnpm --version)"
 if [ "$found" != "$wanted" ]; then
     echo "This container has $found, but web/ requires $wanted." >&2
-    echo "Set the Node.js version in Dockerfile.web.dev, then run: docker compose up -d --build web" >&2
+    echo "Set the Node.js version in web/Dockerfile, then run: docker compose up -d --build web" >&2
     exit 1
 fi
 

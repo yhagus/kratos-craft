@@ -37,15 +37,26 @@ func create(t *testing.T, installer, dir string, args ...string) string {
 	return string(out)
 }
 
+// webPackage returns the files of the web package in dir, a project's or the
+// maintained one. Its Dockerfile depends on the development environment, so the
+// two differ there, and checkStages covers it.
+func webPackage(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := snapshot(t, dir)
+	delete(files, "Dockerfile")
+	delete(files, "Dockerfile.tmpl")
+	return files
+}
+
 // Fullstack adds the maintained web package unchanged in every layout, even
 // without installing dependencies, and its dependencies are pinned.
 func TestFullstackWebPackage(t *testing.T) {
 	installer := support.BuildInstaller(t)
-	want := snapshot(t, webSource)
+	want := webPackage(t, webSource)
 	for _, layout := range []string{"layer", "feature"} {
 		dir := filepath.Join(t.TempDir(), "shop")
 		out := create(t, installer, dir, "--type", "fullstack", "--layout", layout, "--module", "example.org/team/shop")
-		got := snapshot(t, filepath.Join(dir, "web"))
+		got := webPackage(t, filepath.Join(dir, "web"))
 		for name := range want {
 			if got[name] != want[name] {
 				t.Errorf("%s layout: web/%s differs from the maintained package", layout, name)
@@ -153,8 +164,18 @@ func TestProjectTypesShareTheBackend(t *testing.T) {
 		"go.mod": {{"", "\nignore ./web\n"}},
 		"Makefile": {
 			{"-o -path ./tmp \\)", "-o -path ./tmp -o -path ./web \\)"},
-			{"\n\n# The pipeline runs check, cover, build and image;", "\n\t@sh scripts/web-types.sh generate\n\n# The pipeline runs check, cover, build, web-build and image;"},
-			{"\nci: check cover build image\n", "\nci: check cover build web-build image\n"},
+			{"IMAGE ?= ledger:latest\n", "IMAGE ?= ledger:latest\nWEB_IMAGE ?= ledger-web:latest\n"},
+			{"\n\n# The pipeline runs check, cover, build and image;", "\n\t@sh scripts/web-types.sh generate\n\n# The pipeline runs check, cover, build, web-build, image and web-image;"},
+			{"\nci: check cover build image\n", "\nci: check cover build web-build image web-image\n"},
+			{"\tdocker build -t \"$(IMAGE)\" .\n", `	docker build -t "$(IMAGE)" .
+
+# Build the production image of the web application: nginx with the static
+# files. They keep the address of the API that NUXT_PUBLIC_API_BASE_URL gives,
+# or without one the default in web/Dockerfile.
+.PHONY: web-image
+web-image:
+	docker build -t "$(WEB_IMAGE)" --build-arg NUXT_PUBLIC_API_BASE_URL web
+`},
 			{" vuln generate-check\n", " vuln generate-check web-check\n"},
 			{"GO_TESTS := .\n", "GO_TESTS := .\nWEB_TESTS := web/tests\n"},
 			{"\tgo run scripts/check-tests.go $(GO_TESTS)\n", `	go run scripts/check-tests.go $(GO_TESTS)
@@ -193,6 +214,8 @@ web-build:
           path: web/test-results
           if-no-files-found: ignore
 `},
+			{"name: Binaries and production image\n", "name: Binaries and production images\n"},
+			{"      - run: make image\n", "      - run: make image\n      - run: make web-image\n"},
 		},
 		".gitlab-ci.yml": {
 			{"files: [go.sum]", "files: [go.sum, web/pnpm-lock.yaml]"},
@@ -224,6 +247,8 @@ check:
     when: always
     paths: [coverage.out, web/test-results/]
 `},
+			{"\n    - make image IMAGE=\"$CI_PROJECT_NAME:$CI_COMMIT_SHORT_SHA\"\n",
+				"\n    - make image IMAGE=\"$CI_PROJECT_NAME:$CI_COMMIT_SHORT_SHA\"\n    - make web-image WEB_IMAGE=\"$CI_PROJECT_NAME-web:$CI_COMMIT_SHORT_SHA\"\n"},
 		},
 		"buf.yaml":      {{"excludes: [third_party]", "excludes: [third_party, web]"}},
 		".air.toml":     {{`"migrations"]`, `"migrations", "web"]`}},
@@ -234,6 +259,8 @@ check:
 			{"| `make build` | Build every command into `bin/` |\n", "| `make build` | Build every command into `bin/` |\n" +
 				"| `make web-check` | Check the format, lint rules and types of the web application |\n" +
 				"| `make web-build` | Build the web application into `web/.output/public` |\n"},
+			{"| `make image` | Build the production image |\n", "| `make image` | Build the production image of the API |\n" +
+				"| `make web-image` | Build the production image of the web application |\n"},
 			{"vulnerability and generation checks", "vulnerability, generation and web checks"},
 			{"Mailpit containers for the tests.\n", "Mailpit containers for the tests.\nThe browser tests also need the tools that [Browser tests](#browser-tests) lists.\n"},
 		},
@@ -253,7 +280,7 @@ check:
 				{"API types, which takes Node.js and pnpm; see [Web application](#web-application).\n",
 					"API types, which takes Node.js and pnpm; see [Web application](#web-application).\n" +
 						"Without them on the host, refresh the specification and then the types in\nthe containers:\n\n```sh\n" +
-						"docker compose exec app make proto\ndocker compose exec web sh /app/scripts/web-container.sh pnpm generate:api\n```\n"},
+						"docker compose exec app make proto\ndocker compose exec web sh scripts/container.sh pnpm generate:api\n```\n"},
 			},
 		},
 		"local": {
@@ -295,22 +322,20 @@ check:
 			if c.pairing.orm == "sqlc" {
 				lastCheck = "\t@sh scripts/check-sqlc.sh '$(SQLC)'\n"
 			}
-			for name, env := range map[string]string{"scripts/dev.sh": "local", "scripts/web-container.sh": "docker", "Dockerfile.web.dev": "docker"} {
-				if _, ok := full[name]; ok != (devEnv == env) {
-					t.Errorf("ships %s: %t", name, ok)
-				}
-				delete(full, name)
+			if _, ok := full["scripts/dev.sh"]; ok != (devEnv == "local") {
+				t.Errorf("ships scripts/dev.sh: %t", ok)
 			}
+			delete(full, "scripts/dev.sh")
 			if devEnv == "docker" {
 				// These sections describe one application or both.
 				full["README.md"] = withoutSection(t, full["README.md"], "Development in Docker")
 				api["README.md"] = withoutSection(t, api["README.md"], "Development in Docker")
-				const override = "compose.override.yaml"
-				if got, want := withoutWebService(t, full[override], c.pairing.db), composeFile(t, api[override]); !reflect.DeepEqual(got, want) {
-					t.Errorf("Fullstack changes the API container: %v, want %v", got, want)
+				const compose = "compose.yaml"
+				if got, want := withoutWebService(t, full[compose], c.pairing.db), composeFile(t, api[compose]); !reflect.DeepEqual(got, want) {
+					t.Errorf("Fullstack changes the API container or its dependencies: %v, want %v", got, want)
 				}
-				delete(full, override)
-				delete(api, override)
+				delete(full, compose)
+				delete(api, compose)
 			}
 			for name, body := range full {
 				if strings.HasPrefix(name, "web/") || strings.HasPrefix(name, "tests/browser/") || slices.Contains(webScripts, name) {
@@ -681,10 +706,10 @@ func TestWebPackageBuilds(t *testing.T) {
 		t.Skip("downloads the web dependencies")
 	}
 	requireWebTools(t)
-	pins := snapshot(t, webSource)
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, support.BuildInstaller(t), dir, "--type", "fullstack")
 	web := filepath.Join(dir, "web")
+	created := snapshot(t, web)
 	run := commandsIn(t, dir, "CI=true", "NUXT_TELEMETRY_DISABLED=1")
 	run(true, "pnpm", "--dir", "web", "install", "--frozen-lockfile")
 	run(true, "make", "tests-check", "web-check", "web-build")
@@ -692,7 +717,7 @@ func TestWebPackageBuilds(t *testing.T) {
 	if page := projectFile(t, web, ".output/public/200.html"); !strings.Contains(page, "/_nuxt/") {
 		t.Errorf("200.html loads no application: %s", page)
 	}
-	for name, want := range pins {
+	for name, want := range created {
 		if projectFile(t, web, name) != want {
 			t.Errorf("installing, checking and building changed web/%s", name)
 		}
@@ -794,7 +819,8 @@ func withoutSection(t *testing.T, doc, title string) string {
 }
 
 // Text in an isolated directory can look like a template or like Go code of the
-// API, yet it reaches the project as written.
+// API, yet it reaches the project as written. Only a file named as a template is
+// rendered, and the layout of the API changes nothing in it either.
 func TestIsolatedDirectoryIsCopied(t *testing.T) {
 	const page = "<p>{{ data.User }}</p> from internal/data and example.com/starter\n"
 	installer := fixtureInstaller(t, map[string]string{
@@ -802,12 +828,12 @@ func TestIsolatedDirectoryIsCopied(t *testing.T) {
 		"_base/notes.md.tmpl":           "{{.Name}} keeps data.User in internal/data\n",
 		"_type/fullstack/manifest.yaml": "isolated: [client]",
 		"_type/fullstack/client/a.vue":  page,
-		"_type/fullstack/client/b.tmpl": page,
+		"_type/fullstack/client/b.tmpl": "{{.Name}} reads data.User from internal/data and example.com/starter\n",
 	})
 	dir := filepath.Join(t.TempDir(), "shop")
 	create(t, installer, dir, "--type", "fullstack", "--layout", "feature")
 	for name, want := range map[string]string{
-		"client/a.vue": page, "client/b.tmpl": page,
+		"client/a.vue": page, "client/b": "shop reads data.User from internal/data and example.com/starter\n",
 		"notes.md": "shop keeps data.User in internal/platform/data\n",
 	} {
 		if got := projectFile(t, dir, name); got != want {

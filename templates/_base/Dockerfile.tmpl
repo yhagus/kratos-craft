@@ -1,4 +1,16 @@
 # syntax=docker/dockerfile:1
+{{- if eq .DevEnv "docker"}}
+
+# Development container: the Go toolchain and Air, with the project mounted
+# at /app by compose.yaml. Never use it for production.
+FROM golang:1.26.12-alpine AS dev
+RUN apk add --no-cache make && go install github.com/air-verse/air@v1.67.6
+# The mounted checkout has .git but the image has no git binary.
+ENV GOFLAGS=-buildvcs=false
+WORKDIR /app
+# Bind mounts do not always deliver file events, so poll for changes.
+CMD ["air", "--build.poll", "true", "--build.poll_interval", "500"]
+{{- end}}
 
 # Production image: static binaries on a distroless base, without Air or the
 # Go toolchain. Build with `make image`.

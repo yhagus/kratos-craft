@@ -32,7 +32,7 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	var sources []*goSource
 	for name, source := range plan.Files {
-		if source.Verbatim || !strings.HasSuffix(name, ".go") {
+		if source.Isolated || !strings.HasSuffix(name, ".go") {
 			continue
 		}
 		body, err := templates.Files.ReadFile(source.Path)
@@ -53,25 +53,23 @@ func Render(opts options.Project) (map[string][]byte, error) {
 	}
 	for name, source := range plan.Files {
 		path := source.Path
-		if !source.Verbatim && strings.HasSuffix(name, ".go") {
+		if !source.Isolated && strings.HasSuffix(name, ".go") {
 			continue
 		}
 		body, err := templates.Files.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		if source.Verbatim {
-			files[name] = body
-			continue
-		}
 		switch {
 		case name == "go.mod":
 			body, err = moduleFile(body, opts.Module, plan.Manifest)
 		case strings.HasSuffix(path, ".tmpl"):
 			t, e := template.New(path).Funcs(template.FuncMap{
-				"compose": func(services map[string]map[string]any) (string, error) {
+				// services writes the entries that belong below the
+				// services key of a Compose file.
+				"services": func(services map[string]map[string]any) (string, error) {
 					b, err := yaml.Marshal(map[string]any{"services": services})
-					return string(b), err
+					return strings.TrimPrefix(string(b), "services:\n"), err
 				},
 			}).Option("missingkey=error").Parse(string(body))
 			if e != nil {
@@ -87,7 +85,7 @@ func Render(opts options.Project) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name != "go.mod" && name != "go.sum" && len(plan.Relocate) > 0 && utf8.Valid(body) {
+		if !source.Isolated && name != "go.mod" && name != "go.sum" && len(plan.Relocate) > 0 && utf8.Valid(body) {
 			body = []byte(relocate.text(string(body), nil, nil, nil))
 		}
 		files[name] = body

@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -282,8 +284,8 @@ func checkRender(t *testing.T, installer string, r rendering) string {
 	}
 
 	for name, want := range map[string]bool{
-		"Dockerfile.dev": r.devEnv == "docker", "compose.override.yaml": r.devEnv == "docker",
 		"web/pnpm-lock.yaml": r.projectType == "fullstack", "CLAUDE.md": r.guide == "claude-code",
+		"web/scripts/container.sh": r.projectType == "fullstack" && r.devEnv == "docker",
 	} {
 		_, err := os.Stat(filepath.Join(dir, name))
 		if exists := err == nil; exists != want {
@@ -316,6 +318,7 @@ func checkRender(t *testing.T, installer string, r rendering) string {
 	checkStructure(t, dir, r.appCombo)
 	// The README names the types of the selected pattern and layout.
 	files := snapshot(t, dir)
+	checkContainers(t, files, r)
 	if checkGoNames(t, files, files["README.md"]) == 0 {
 		t.Error("README.md names no Go types: the pattern misses them")
 	}
@@ -329,6 +332,41 @@ func checkRender(t *testing.T, installer string, r rendering) string {
 	}
 	checkYAML(t, dir)
 	return dir
+}
+
+// checkContainers checks that each application has one Dockerfile, in its own
+// directory, and that the project has one Compose file. That file runs the
+// applications only in Docker development, from their development stages.
+func checkContainers(t *testing.T, files map[string]string, r rendering) {
+	t.Helper()
+	want, built := []string{"Dockerfile", "compose.yaml"}, map[string]any{}
+	if r.projectType == "fullstack" {
+		want = append(want, "web/Dockerfile")
+	}
+	if r.devEnv == "docker" {
+		built["app"] = map[string]any{"context": ".", "target": "dev"}
+		if r.projectType == "fullstack" {
+			built["web"] = map[string]any{"context": "./web", "target": "dev"}
+		}
+	}
+	var got []string
+	for name := range files {
+		if base := path.Base(name); strings.Contains(base, "Dockerfile") || strings.Contains(base, "compose") {
+			got = append(got, name)
+		}
+	}
+	if slices.Sort(got); !slices.Equal(got, want) {
+		t.Errorf("the project has the container files %q, want %q", got, want)
+	}
+	builds := map[string]any{}
+	for name, service := range composeFile(t, files["compose.yaml"])["services"] {
+		if build, ok := service.(map[string]any)["build"]; ok {
+			builds[name] = build
+		}
+	}
+	if !reflect.DeepEqual(builds, built) {
+		t.Errorf("compose.yaml builds %v, want %v", builds, built)
+	}
 }
 
 func vetProject(t *testing.T, dir string) {
