@@ -1,10 +1,8 @@
 package migration_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -182,16 +180,15 @@ func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func()
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	addr, rpcAddr = freeAddr(t), freeAddr(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, binary)
 	// Stopping with SIGTERM lets a coverage-instrumented server write its
 	// counters; a server that ignores it is killed after the delay.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
-	cmd.Env = append(os.Environ(), "HTTP_ADDR="+addr, "GRPC_ADDR="+rpcAddr)
+	cmd.Env = append(os.Environ(), support.AnyPort...)
 	cmd.Env = append(cmd.Env, env...)
-	var logs bytes.Buffer
+	var logs support.ServerLog
 	cmd.Stdout, cmd.Stderr = &logs, &logs
 	if err := cmd.Start(); err != nil {
 		cancel()
@@ -207,10 +204,11 @@ func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func()
 	}
 	t.Cleanup(func() { stop() })
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		addr, rpcAddr = logs.Addr("HTTP"), logs.Addr("gRPC")
 		res, err := http.Get("http://" + addr + "/livez")
 		if err == nil {
 			res.Body.Close()
-			if res.StatusCode == http.StatusOK {
+			if res.StatusCode == http.StatusOK && (rpcAddr != "" || !rpcEnabled) {
 				return addr, rpcAddr, stop
 			}
 		}
@@ -218,14 +216,4 @@ func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func()
 			t.Fatalf("server did not start: %v\n%s", err, stop())
 		}
 	}
-}
-
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	return listener.Addr().String()
 }

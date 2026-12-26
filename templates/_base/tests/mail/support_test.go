@@ -412,8 +412,9 @@ func (m mailpit) call(t *testing.T, method, path string, body, out any) {
 }
 
 type process struct {
-	cmd    *exec.Cmd
-	out    *syncBuffer
+	cmd *exec.Cmd
+	out *support.ServerLog
+	// addr is where the API answers, known once waitHealthy returns.
 	addr   string
 	exited chan error
 	// done closes once the process has exited.
@@ -428,10 +429,9 @@ func start(t *testing.T, binary, mode string, env ...string) *process {
 	if mode != "" {
 		args = append(args, mode)
 	}
-	p := &process{out: &syncBuffer{}, exited: make(chan error, 1), done: make(chan struct{})}
+	p := &process{out: &support.ServerLog{}, exited: make(chan error, 1), done: make(chan struct{})}
 	p.cmd = exec.Command(binary, args...)
-	p.addr = freeAddr(t)
-	p.cmd.Env = append(p.cmd.Environ(), "HTTP_ADDR="+p.addr, "GRPC_ADDR="+freeAddr(t))
+	p.cmd.Env = append(p.cmd.Environ(), support.AnyPort...)
 	p.cmd.Env = append(p.cmd.Env, env...)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	if err := p.cmd.Start(); err != nil {
@@ -502,6 +502,7 @@ func (p *process) waitHealthy(t *testing.T) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
+		p.addr = p.out.Addr("HTTP")
 		res, err := http.Get("http://" + p.addr + "/health")
 		if err == nil {
 			res.Body.Close()
@@ -558,31 +559,4 @@ func requireRedacted(t *testing.T, logs string, sensitive ...string) {
 			t.Errorf("logs contain %q\n%s", value, logs)
 		}
 	}
-}
-
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().String()
-}
-
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
 }

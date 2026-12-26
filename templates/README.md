@@ -351,6 +351,9 @@ The feature suite under `_base/tests` is shared by every pairing. Each
 `LatestMigration` and `OpenState`, whose `State` reads and adjusts stored
 records the suite cannot reach through public interfaces. For PostgreSQL and
 MySQL, `_sql` holds `State` itself and the methods they share.
+`_base/tests/support/server.go` serves every pairing: start a server with
+`AnyPort` and read its addresses with `ServerLog.Addr`, because a port picked
+beforehand can be taken before the server listens on it.
 Keep SQL and driver calls out of the shared tests; add a `State` method for
 every database instead, in `_sql` when both dialects accept its SQL. Scenarios exercise behavior through Make targets,
 the built server, HTTP and gRPC, never through business, store or server
