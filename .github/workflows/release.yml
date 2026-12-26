@@ -1,4 +1,5 @@
-# Validate the tag before launching the gate. Verify the exact archives before publication.
+# Validate the tag, then launch the gate unless this exact commit already
+# passed it. Verify the exact archives before publication.
 name: Release
 
 on:
@@ -13,18 +14,35 @@ jobs:
     name: Version and release notes
     timeout-minutes: 5
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      gate-passed: ${{ steps.gate.outputs.passed }}
     steps:
       - uses: actions/checkout@v6
       - run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" >/dev/null
+      - name: Look for a release gate that this commit passed
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/gate-passed.sh "$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
   gate:
     needs: notes
+    if: needs.notes.outputs.gate-passed != 'true'
     name: Release gate
     uses: ./.github/workflows/release-gate.yml
 
   publish:
     name: Build and publish
-    needs: gate
+    needs: [notes, gate]
+    # A skipped gate would skip this job too, so the condition is spelled out:
+    # the gate passed just now, or it was skipped because it passed before.
+    if: >-
+      !cancelled() && needs.notes.result == 'success' &&
+      (needs.gate.result == 'success' ||
+      (needs.gate.result == 'skipped' && needs.notes.outputs.gate-passed == 'true'))
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:

@@ -25,12 +25,13 @@ type workflowJob struct {
 	Needs    any
 	Uses     string
 	If       string
+	Outputs  map[string]string
 	Strategy struct{ Matrix map[string][]string }
 	Steps    []workflowStep
 }
 
 type workflowStep struct {
-	If, Uses, Run string
+	ID, If, Uses, Run string
 }
 
 func readWorkflow(t *testing.T, name string) workflow {
@@ -198,16 +199,24 @@ func TestReleaseGateRunsEveryTest(t *testing.T) {
 	}
 }
 
-// Publishing waits for the whole gate, and nothing turns a failed job into a
-// passed one.
+// Publishing waits for the whole gate, unless gate-passed.sh reports that the
+// commit passed it before, and nothing turns a failed job into a passed one.
 func TestFailedGateBlocksRelease(t *testing.T) {
 	gate, release := readWorkflow(t, "release-gate.yml"), readWorkflow(t, "release.yml")
-	publish, caller := release.Jobs["publish"], release.Jobs["gate"]
-	if publish.Needs != "gate" || publish.If != "" {
-		t.Errorf("publish needs %v if %q, want the gate unconditionally", publish.Needs, publish.If)
+	notes, caller, publish := release.Jobs["notes"], release.Jobs["gate"], release.Jobs["publish"]
+	lookup := slices.IndexFunc(notes.Steps, func(s workflowStep) bool { return s.ID == "gate" })
+	if lookup < 0 || notes.Steps[lookup].If != "" || !strings.HasPrefix(notes.Steps[lookup].Run, "scripts/gate-passed.sh \"$(git rev-parse HEAD)\" ") {
+		t.Errorf("no step of the notes job looks up the gate of the tagged commit: %+v", notes.Steps)
 	}
-	if caller.Uses != "./.github/workflows/release-gate.yml" || caller.If != "" {
+	if got := notes.Outputs["gate-passed"]; got != "${{ steps.gate.outputs.passed }}" {
+		t.Errorf("the notes job reports the gate as %q", got)
+	}
+	if caller.Uses != "./.github/workflows/release-gate.yml" || caller.If != "needs.notes.outputs.gate-passed != 'true'" {
 		t.Errorf("the gate job runs %q if %q", caller.Uses, caller.If)
+	}
+	const passed = "!cancelled() && needs.notes.result == 'success' && (needs.gate.result == 'success' || (needs.gate.result == 'skipped' && needs.notes.outputs.gate-passed == 'true'))"
+	if needs, got := fmt.Sprint(publish.Needs), strings.Join(strings.Fields(publish.If), " "); needs != "[notes gate]" || got != passed {
+		t.Errorf("publish needs %s if %q, want a gate that passed", needs, got)
 	}
 	for id, job := range gate.Jobs {
 		if job.If != "" {
@@ -223,6 +232,39 @@ func TestFailedGateBlocksRelease(t *testing.T) {
 				t.Errorf("job %s of the gate runs %q, want one make command", id, step.Run)
 			}
 		}
+	}
+}
+
+// A release skips the gate only when the latest one for its exact commit
+// passed. Any other answer, or none, makes the release run the gate.
+func TestGatePassedForCommit(t *testing.T) {
+	const commit, other = "64d66b473809e31d4c5e029f5f32e6188ac09bd1", "48f9aac000000000000000000000000000000000"
+	for name, tc := range map[string]struct {
+		// gh answers the lookup with the commit and result of the latest gate.
+		gh   string
+		want string
+	}{
+		"passed":                    {"echo " + commit + " success", "passed=true\n"},
+		"failed":                    {"echo " + commit + " failure", "passed=false\n"},
+		"cancelled":                 {"echo " + commit + " cancelled", "passed=false\n"},
+		"still running":             {"echo " + commit + " null", "passed=false\n"},
+		"never started":             {"echo null null", "passed=false\n"},
+		"passed for another commit": {"echo " + other + " success", "passed=false\n"},
+		"no answer":                 {":", "passed=false\n"},
+		"lookup failed":             {"echo " + commit + " success; exit 1", "passed=false\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin := standIns(t, map[string]string{"gh": `case "$*" in *"head_sha=` + commit + `"*) ;; *) exit 1 ;; esac
+` + tc.gh})
+			cmd := exec.Command("sh", filepath.Join(repoRoot(t), "scripts", "gate-passed.sh"), commit)
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+			if out, err := cmd.Output(); err != nil || string(out) != tc.want {
+				t.Errorf("gate-passed.sh = %q, %v, want %q", out, err, tc.want)
+			}
+		})
+	}
+	if out, err := exec.Command("sh", filepath.Join(repoRoot(t), "scripts", "gate-passed.sh"), "").Output(); err == nil {
+		t.Errorf("gate-passed.sh without a commit = %q, want an error", out)
 	}
 }
 
