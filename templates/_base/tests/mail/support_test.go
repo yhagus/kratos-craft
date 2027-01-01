@@ -254,6 +254,20 @@ func (s *suite) waitMail(t *testing.T, id string, want int) []message {
 	}
 }
 
+// checkNoMail runs after a request that must not queue a message. These
+// cases are serial, so only the request can add an event. A fresh delivery
+// proves the worker and inbox are active before we check the recipient.
+func (s *suite) checkNoMail(t *testing.T, api *process, before int64, addr string, want int) {
+	t.Helper()
+	if after := s.state.OutboxCount(t); after != before {
+		t.Fatalf("unexpected outbox change for %s: %d events before, %d after", addr, before, after)
+	}
+	id := s.register(t, api, newAddress(), "Delivery probe")
+	s.waitDelivered(t, id)
+	s.waitMail(t, id, 1)
+	s.waitMailTo(t, addr, want)
+}
+
 // waitMailTo waits until Mailpit captured want messages for the address, and
 // fails on more.
 func (s *suite) waitMailTo(t *testing.T, addr string, want int) []message {

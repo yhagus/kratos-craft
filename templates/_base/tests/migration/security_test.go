@@ -73,7 +73,7 @@ func rpcAuth(t *testing.T, rpcAddr string) v1.AuthServiceClient {
 	return v1.NewAuthServiceClient(conn)
 }
 
-func testSecurity(t *testing.T, redis tc.Container) {
+func testSecurity(t *testing.T, binary string, redis tc.Container) {
 	flush := func(t *testing.T) {
 		t.Helper()
 		if code, _, err := redis.Exec(t.Context(), []string{"redis-cli", "FLUSHDB"}); err != nil || code != 0 {
@@ -83,7 +83,7 @@ func testSecurity(t *testing.T, redis tc.Container) {
 
 	t.Run("browser requests", func(t *testing.T) {
 		flush(t)
-		addr, rpcAddr, _ := startServer(t, "CORS_ORIGINS="+trustedOrigin)
+		addr, rpcAddr, _ := startServer(t, binary, "CORS_ORIGINS="+trustedOrigin)
 		base := "http://" + addr
 
 		res, _ := send(t, "GET", base+"/livez", "")
@@ -138,14 +138,14 @@ func testSecurity(t *testing.T, redis tc.Container) {
 
 	t.Run("CSRF disabled at runtime", func(t *testing.T) {
 		flush(t)
-		addr, _, _ := startServer(t, "CORS_ORIGINS="+trustedOrigin, "CSRF_ENABLED=false")
+		addr, _, _ := startServer(t, binary, "CORS_ORIGINS="+trustedOrigin, "CSRF_ENABLED=false")
 		res, body := send(t, "POST", "http://"+addr+"/api/v1/auth/login", adminLogin, "Origin", hostileOrigin, "Sec-Fetch-Site", "cross-site")
 		expect(t, res, body, 200, "")
 	})
 
 	t.Run("default login limit ignores spoofed proxy headers", func(t *testing.T) {
 		flush(t)
-		addr, rpcAddr, _ := startServer(t)
+		addr, rpcAddr, _ := startServer(t, binary)
 		base := "http://" + addr
 		for i := range 10 {
 			res, body := send(t, "POST", base+"/api/v1/auth/login", wrongLogin, "X-Forwarded-For", "203.0.113."+strconv.Itoa(i+1))
@@ -165,7 +165,7 @@ func testSecurity(t *testing.T, redis tc.Container) {
 
 	t.Run("default registration and resend limits", func(t *testing.T) {
 		flush(t)
-		addr, rpcAddr, _ := startServer(t)
+		addr, rpcAddr, _ := startServer(t, binary)
 		base := "http://" + addr + "/api/v1/auth"
 		register := func(n int) string {
 			return `{"email":"throttled` + strconv.Itoa(n) + `@example.test","password":"test-user-secret","name":"Throttled"}`
@@ -232,7 +232,7 @@ func testSecurity(t *testing.T, redis tc.Container) {
 
 	t.Run("default password recovery limits", func(t *testing.T) {
 		flush(t)
-		addr, rpcAddr, _ := startServer(t)
+		addr, rpcAddr, _ := startServer(t, binary)
 		base := "http://" + addr + "/api/v1/auth"
 		forgot := func(email string) {
 			t.Helper()
@@ -298,7 +298,7 @@ func testSecurity(t *testing.T, redis tc.Container) {
 
 	t.Run("global limit", func(t *testing.T) {
 		flush(t)
-		addr, _, _ := startServer(t, "THROTTLE_LIMIT=3", "THROTTLE_TTL=1m")
+		addr, _, _ := startServer(t, binary, "THROTTLE_LIMIT=3", "THROTTLE_TTL=1m")
 		base := "http://" + addr
 		for range 3 {
 			res, body := send(t, "POST", base+"/api/v1/auth/refresh", badRefresh)
@@ -312,7 +312,7 @@ func testSecurity(t *testing.T, redis tc.Container) {
 
 	t.Run("trusted proxy", func(t *testing.T) {
 		flush(t)
-		addr, _, _ := startServer(t, "TRUST_PROXY=true", "AUTH_THROTTLE_LOGIN=1/1m")
+		addr, _, _ := startServer(t, binary, "TRUST_PROXY=true", "AUTH_THROTTLE_LOGIN=1/1m")
 		base := "http://" + addr
 		res, body := send(t, "POST", base+"/api/v1/auth/login", wrongLogin, "X-Forwarded-For", "203.0.113.10, 10.0.0.1")
 		expect(t, res, body, 401, "AUTH_INVALID_CREDENTIALS")
@@ -333,16 +333,24 @@ func testSecurity(t *testing.T, redis tc.Container) {
 		if err := json.Unmarshal(body, &sessions); err != nil {
 			t.Fatal(err)
 		}
+		current := 0
 		for _, s := range sessions {
-			if s.Current && s.IP != "203.0.113.20" {
+			if !s.Current {
+				continue
+			}
+			current++
+			if s.IP != "203.0.113.20" {
 				t.Errorf("session ip = %q, want forwarded client 203.0.113.20", s.IP)
 			}
+		}
+		if current != 1 {
+			t.Errorf("got %d current sessions, want exactly one", current)
 		}
 	})
 
 	t.Run("redis outage", func(t *testing.T) {
 		flush(t)
-		addr, _, _ := startServer(t)
+		addr, _, _ := startServer(t, binary)
 		base := "http://" + addr
 		docker, err := tc.NewDockerClientWithOpts(t.Context())
 		if err != nil {

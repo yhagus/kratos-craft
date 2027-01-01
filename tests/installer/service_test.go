@@ -18,8 +18,27 @@ import (
 	"testing"
 	"time"
 
+	generated "github.com/yhagus/kratos-craft/templates/_base/tests/support"
 	"github.com/yhagus/kratos-craft/tests/support"
 )
+
+// Let the server bind its own ports. Read them with the same synchronized
+// log reader that the generated feature suites use.
+type serverLog struct{ generated.ServerLog }
+
+func (l *serverLog) waitAddr(t *testing.T, ctx context.Context, transport string) string {
+	t.Helper()
+	for {
+		if addr := l.Addr(transport); addr != "" {
+			return addr
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("waiting for %s listener: %v\n%s", transport, ctx.Err(), l.String())
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
 
 func TestStandaloneService(t *testing.T) {
 	parent := t.TempDir()
@@ -100,35 +119,23 @@ func TestStandaloneService(t *testing.T) {
 	}
 	for _, mode := range []string{"development", "test", "production"} {
 		t.Run(mode, func(t *testing.T) {
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			addr := listener.Addr().String()
-			rpc, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			grpcAddr := rpc.Addr().String()
-			rpc.Close()
-			listener.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			run := exec.CommandContext(ctx, binary)
 			run.Dir = dir
-			run.Env = []string{"APP_ENV=" + mode, "DB_ADDR=127.0.0.1:0", "GRPC_ADDR=" + grpcAddr}
+			run.Env = []string{"APP_ENV=" + mode, "DB_ADDR=127.0.0.1:0", "GRPC_ADDR=127.0.0.1:0"}
 			if mode == "development" {
-				if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("HTTP_ADDR="+addr+"\nGRPC_ADDR=invalid\nLOG_LEVEL=debug\n"), 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("HTTP_ADDR=127.0.0.1:0\nGRPC_ADDR=invalid\nLOG_LEVEL=debug\n"), 0600); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				run.Env = append(run.Env, "HTTP_ADDR="+addr)
+				run.Env = append(run.Env, "HTTP_ADDR=127.0.0.1:0")
 				run.Env = append(run.Env, credentials...)
 			}
 			if mode == "production" {
 				run.Env = append(run.Env, deployment...)
 			}
-			var logs bytes.Buffer
+			var logs serverLog
 			run.Stderr = &logs
 			run.Stdout = &logs
 			if err := run.Start(); err != nil {
@@ -140,6 +147,8 @@ func TestStandaloneService(t *testing.T) {
 					run.Wait()
 				}
 			}()
+			addr := logs.waitAddr(t, ctx, "HTTP")
+			grpcAddr := logs.waitAddr(t, ctx, "gRPC")
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/health", nil)
 			if err != nil {
 				t.Fatal(err)

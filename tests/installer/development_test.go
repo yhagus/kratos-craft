@@ -226,9 +226,15 @@ func TestLocalDevelopment(t *testing.T) {
 	}
 
 	t.Run("schema", func(t *testing.T) {
-		addr := freeAddr(t)
-		d := startDev(t, dir, "dev", standIns(t, map[string]string{"pnpm": longRunning("pnpm")}), append(env, "HTTP_ADDR="+addr)...)
+		d := startDev(t, dir, "dev", standIns(t, map[string]string{"pnpm": longRunning("pnpm")}), append(env, "HTTP_ADDR=127.0.0.1:0")...)
 		d.started(t, "pnpm")
+		var addr string
+		waitWithin(t, 3*time.Minute, "the HTTP listener", func() bool {
+			var logs serverLog
+			logs.Write([]byte(projectFile(t, d.run, "output")))
+			addr = logs.Addr("HTTP")
+			return addr != ""
+		})
 		waitStatus(t, "http://"+addr+"/readyz", http.StatusOK, 3*time.Minute)
 		if got := pending(); got != len(files) {
 			t.Errorf("%d migrations are pending while make dev runs, want %d", got, len(files))

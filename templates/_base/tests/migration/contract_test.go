@@ -156,7 +156,7 @@ var operations = map[string]operation{
 
 // testContract compares the running API and its published description with
 // operations, each on its own, so the two cannot agree on the same mistake.
-func testContract(t *testing.T) {
+func testContract(t *testing.T, binary string) {
 	mailpit, err := tc.Run(t.Context(), "axllent/mailpit:v1.28", tc.WithExposedPorts("1025/tcp", "8025/tcp"),
 		tc.WithWaitStrategy(wait.ForHTTP("/livez").WithPort("8025/tcp")))
 	tc.CleanupContainer(t, mailpit)
@@ -171,7 +171,7 @@ func testContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr, _, _ := startServer(t, "SMTP_ADDR="+smtp, "EMAIL_VERIFICATION_ENABLED=true", "THROTTLE_LIMIT=100000",
+	addr, _, _ := startServer(t, binary, "SMTP_ADDR="+smtp, "EMAIL_VERIFICATION_ENABLED=true", "THROTTLE_LIMIT=100000",
 		"AUTH_THROTTLE_LOGIN=1000/1m", "AUTH_THROTTLE_REGISTER=1000/1m", "AUTH_THROTTLE_MAIL=1000/1m", "AUTH_THROTTLE_RESET=1000/1m")
 	base := "http://" + addr
 	t.Run("published description", func(t *testing.T) { testDescription(t, base) })

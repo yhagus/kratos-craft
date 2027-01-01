@@ -42,9 +42,9 @@ func testRegistration(t *testing.T, s *suite) {
 		call(t, "POST", auth+"/email/verify", `{"token":"`+token+`"}`, 400, "AUTH_INVALID_TOKEN", nil)
 		call(t, "POST", auth+"/login", login, 200, "", nil)
 
+		before := s.state.OutboxCount(t)
 		call(t, "POST", auth+"/email/resend", `{"email":"grace@example.test"}`, 202, "", nil)
-		time.Sleep(2 * time.Second)
-		s.waitMailTo(t, "grace@example.test", 1)
+		s.checkNoMail(t, api, before, "grace@example.test", 1)
 	})
 
 	t.Run("resend replaces earlier links", func(t *testing.T) {
@@ -60,10 +60,10 @@ func testRegistration(t *testing.T, s *suite) {
 	})
 
 	t.Run("unknown address", func(t *testing.T) {
+		before := s.state.OutboxCount(t)
 		call(t, "POST", auth+"/email/resend", `{"email":"nobody@example.test"}`, 202, "", nil)
 		call(t, "POST", auth+"/email/verify", `{"token":"not-a-real-token"}`, 400, "AUTH_INVALID_TOKEN", nil)
-		time.Sleep(2 * time.Second)
-		s.waitMailTo(t, "nobody@example.test", 0)
+		s.checkNoMail(t, api, before, "nobody@example.test", 0)
 	})
 
 	t.Run("expired link", func(t *testing.T) {
@@ -90,11 +90,11 @@ func testRegistration(t *testing.T, s *suite) {
 		relaxed := start(t, s.binary, "api")
 		relaxed.waitHealthy(t)
 		auth := "http://" + relaxed.addr + "/api/v1/auth"
+		before := s.state.OutboxCount(t)
 		call(t, "POST", auth+"/register", `{"email":"eve@example.test","password":"correct-horse","name":"Eve"}`, 201, "", nil)
 		var login struct{ AccessToken string }
 		call(t, "POST", auth+"/login", `{"email":"eve@example.test","password":"correct-horse"}`, 200, "", &login)
-		time.Sleep(2 * time.Second)
-		s.waitMailTo(t, "eve@example.test", 0)
+		s.checkNoMail(t, api, before, "eve@example.test", 0)
 
 		call(t, "POST", auth+"/email/resend", `{"email":"eve@example.test"}`, 202, "", nil)
 		token := s.verificationToken(t, "eve@example.test", 1)

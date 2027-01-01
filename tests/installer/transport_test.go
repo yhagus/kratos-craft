@@ -50,12 +50,21 @@ func TestHTTPOnlyService(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	addr, rpcAddr := freeAddr(t), freeAddr(t)
+	// Keep the unused RPC address reserved until HTTP is serving. Trying
+	// to bind a gRPC listener must not be necessary for this API to start.
+	reserved, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reserved.Close()
+	rpcAddr := reserved.Addr().String()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	run := exec.CommandContext(ctx, binary, "api")
 	run.Dir = dir
-	run.Env = []string{"APP_ENV=development", "HTTP_ADDR=" + addr, "GRPC_ADDR=" + rpcAddr, "DB_ADDR=127.0.0.1:0"}
+	run.Env = []string{"APP_ENV=development", "HTTP_ADDR=127.0.0.1:0", "GRPC_ADDR=" + rpcAddr, "DB_ADDR=127.0.0.1:0"}
+	var logs serverLog
+	run.Stdout, run.Stderr = &logs, &logs
 	if err := run.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +72,7 @@ func TestHTTPOnlyService(t *testing.T) {
 		cancel()
 		run.Wait()
 	}()
+	addr := logs.waitAddr(t, ctx, "HTTP")
 	for {
 		res, err := http.Get("http://" + addr + "/livez")
 		if err == nil {
@@ -77,18 +87,11 @@ func TestHTTPOnlyService(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	if err := reserved.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if conn, err := net.DialTimeout("tcp", rpcAddr, time.Second); err == nil {
 		conn.Close()
 		t.Errorf("%s accepts connections", rpcAddr)
 	}
-}
-
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	return listener.Addr().String()
 }

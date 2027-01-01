@@ -144,6 +144,8 @@ var needWebTools = []string{"TestBrowserSuite", "TestGeneratedWebTypes", "TestLo
 func TestReleaseGateRunsEveryTest(t *testing.T) {
 	gate, release := readWorkflow(t, "release-gate.yml"), readWorkflow(t, "release.yml")
 	known := map[string][]string{}
+	// The same command reaches the same Make target for both release paths.
+	recorded := map[string][]goTestCall{}
 	all := listTests(t, known, "./...")
 	tagged := maps.Clone(gate.Jobs)
 	tagged["publish"] = release.Jobs["publish"]
@@ -160,7 +162,12 @@ func TestReleaseGateRunsEveryTest(t *testing.T) {
 			for id, job := range jobs.jobs {
 				installsWebTools := slices.ContainsFunc(job.Steps, func(s workflowStep) bool { return s.Uses == "./.github/actions/web-tools" })
 				for _, command := range job.commands(jobs.skip) {
-					for _, call := range recordGoTest(t, command) {
+					calls, ok := recorded[command]
+					if !ok {
+						calls = recordGoTest(t, command)
+						recorded[command] = calls
+					}
+					for _, call := range calls {
 						if call.gate == "" || !slices.Contains(call.args, "-count=1") {
 							t.Errorf("job %s: %q can skip a test or reuse an earlier result: %q", id, command, call.args)
 						}

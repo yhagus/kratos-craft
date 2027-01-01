@@ -53,12 +53,13 @@ func checkOffline(t *testing.T, dir string) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	addr := freeAddr(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	run := exec.CommandContext(ctx, binary, "api")
 	run.Dir = dir
-	run.Env = []string{"APP_ENV=development", "HTTP_ADDR=" + addr, "GRPC_ADDR=" + freeAddr(t), "DB_ADDR=127.0.0.1:0"}
+	run.Env = []string{"APP_ENV=development", "HTTP_ADDR=127.0.0.1:0", "GRPC_ADDR=127.0.0.1:0", "DB_ADDR=127.0.0.1:0"}
+	var logs serverLog
+	run.Stdout, run.Stderr = &logs, &logs
 	if err := run.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +67,7 @@ func checkOffline(t *testing.T, dir string) {
 		cancel()
 		run.Wait()
 	}()
+	addr := logs.waitAddr(t, ctx, "HTTP")
 	for path, want := range map[string]int{"/livez": http.StatusOK, "/readyz": http.StatusServiceUnavailable} {
 		for {
 			res, err := http.Get("http://" + addr + path)

@@ -367,6 +367,16 @@ func (s *State) OutboxEvent(t *testing.T, id string) (OutboxEvent, bool) {
 	return e, true
 }
 
+// OutboxCount includes delivered events, whose payloads the worker erases.
+func (s *State) OutboxCount(t *testing.T) int64 {
+	t.Helper()
+	n, err := s.db.Collection("outbox_events").CountDocuments(t.Context(), bson.D{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 // LatestOutboxEvent returns the ID of the outbox event recorded last. IDs
 // are UUIDv7, so they sort in recording order.
 func (s *State) LatestOutboxEvent(t *testing.T) string {
