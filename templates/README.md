@@ -221,8 +221,9 @@ expected values from the rule rather than the code. No other layer may add a
 `_test.go` outside `tests/`: `TestRenderMatrix` rejects it.
 
 `_base/Makefile.tmpl` lists the enabled suites in `SUITES`.
-`_base/scripts/test-packages.sh` selects a suite's Go packages by location for
-`test-feature` and `test-unit`, and fails when there are none, which also stops
+`_base/scripts/test-packages.sh` selects Go packages by location. Its Go helper
+checks the active test files for a test, fuzz target or runnable example.
+Helper files alone fail `test-feature` and `test-unit`, which also stops
 `test`, `test-race` and `cover`. Those three run `./...`, so start a suite in
 another language from a Go package in `tests/`, as the browser tests do. Then
 every command includes it.

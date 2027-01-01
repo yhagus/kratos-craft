@@ -89,7 +89,7 @@ vuln:
 # tests, then run every Go test of the project, wherever it is.
 SUITES :={{if .UnitTests}} unit{{end}} feature
 
-.PHONY: test test-feature{{if .UnitTests}} test-unit{{end}} suites-check test-race cover build
+.PHONY: test test-feature{{if .UnitTests}} test-unit{{end}} suites-check suites-check-race test-race cover build
 # Start a suite in another language from a Go package in tests/, so that every
 # one of these commands runs it.
 test: suites-check
@@ -107,13 +107,16 @@ test-unit:
 {{- end}}
 
 suites-check:
-	@for suite in $(SUITES); do sh scripts/test-packages.sh $$suite >/dev/null || exit 1; done
+	@sh scripts/test-packages.sh $(SUITES) >/dev/null
 
-test-race: suites-check
+suites-check-race:
+	@sh scripts/test-packages.sh -race $(SUITES) >/dev/null
+
+test-race: suites-check-race
 	go test -count=1 -race ./...
 
 # Runs the tests once with the race detector and writes coverage.out.
-cover: suites-check
+cover: suites-check-race
 	go test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
 	go tool cover -func=coverage.out | tail -n 1
 

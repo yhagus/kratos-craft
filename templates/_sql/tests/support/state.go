@@ -60,6 +60,16 @@ func (s *State) BreakProfiles(t *testing.T) (repair func()) {
 	}
 }
 
+// OutboxCount includes delivered events, whose payloads the worker erases.
+func (s *State) OutboxCount(t *testing.T) int64 {
+	t.Helper()
+	var n int64
+	if err := s.db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM outbox_events").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 // LatestOutboxEvent returns the ID of the outbox event recorded last. IDs
 // are UUIDv7, so they sort in recording order.
 func (s *State) LatestOutboxEvent(t *testing.T) string {

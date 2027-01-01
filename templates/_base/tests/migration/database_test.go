@@ -39,12 +39,19 @@ func TestDatabase(t *testing.T) {
 		return string(out)
 	}
 	latest := support.LatestMigration(t)
-	status := func(want string) {
+	status := func(want string) string {
 		t.Helper()
 		out := run("db-status")
 		if !strings.Contains(out, want+" "+latest) {
 			t.Fatal(out)
 		}
+		var history strings.Builder
+		for line := range strings.Lines(out) {
+			if strings.HasPrefix(line, "pending ") || strings.HasPrefix(line, "applied ") {
+				history.WriteString(line)
+			}
+		}
+		return history.String()
 	}
 	redis, err := tc.Run(ctx, "redis:7-alpine", tc.WithExposedPorts("6379/tcp"), tc.WithWaitStrategy(wait.ForLog("Ready to accept connections")))
 	if err != nil {
@@ -57,8 +64,18 @@ func TestDatabase(t *testing.T) {
 	}
 	t.Setenv("REDIS_ADDR", redisAddr)
 	t.Setenv("DOCS_ENABLED", "true")
-	checkServer(t, db.Container, redis, false)
-	status("pending")
+	binary := filepath.Join(t.TempDir(), "server.exe")
+	if out, err := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	before := status("pending")
+	if strings.Contains(before, "applied ") {
+		t.Fatalf("expected a new database, got:\n%s", before)
+	}
+	checkServer(t, binary, db.Container, redis, false)
+	if after := status("pending"); after != before {
+		t.Fatalf("startup changed migration history:\nbefore:\n%safter:\n%s", before, after)
+	}
 	run("db-migrate")
 	run("db-migrate")
 	status("applied")
@@ -70,14 +87,14 @@ func TestDatabase(t *testing.T) {
 	t.Setenv("SEED_ADMIN_EMAIL", " Admin@Example.Test ")
 	t.Setenv("SEED_ADMIN_PASSWORD", adminPassword)
 	testSeed(t, run)
-	checkServer(t, db.Container, redis, true)
-	t.Run("browser and abuse controls", func(t *testing.T) { testSecurity(t, redis) })
-	t.Run("HTTP contract", testContract)
+	checkServer(t, binary, db.Container, redis, true)
+	t.Run("browser and abuse controls", func(t *testing.T) { testSecurity(t, binary, redis) })
+	t.Run("HTTP contract", func(t *testing.T) { testContract(t, binary) })
 }
 
-func checkServer(t *testing.T, database, redis tc.Container, seeded bool) {
+func checkServer(t *testing.T, binary string, database, redis tc.Container, seeded bool) {
 	// Generous limits keep the shared scenarios clear of throttling; security_test.go covers the defaults.
-	addr, rpcAddr, stop := startServer(t, "THROTTLE_LIMIT=100000", "AUTH_THROTTLE_LOGIN=100000/1m")
+	addr, rpcAddr, stop := startServer(t, binary, "THROTTLE_LIMIT=100000", "AUTH_THROTTLE_LOGIN=100000/1m")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	var secrets []string
@@ -171,15 +188,11 @@ func loggedOutToken(t *testing.T, base string) string {
 	return login.AccessToken
 }
 
-// startServer builds and runs the server with the test environment plus env,
+// startServer runs the server with the test environment plus env,
 // waits until it is live, and stops it when the test ends. stop ends the
 // process early and returns its combined output.
-func startServer(t *testing.T, env ...string) (addr, rpcAddr string, stop func() string) {
+func startServer(t *testing.T, binary string, env ...string) (addr, rpcAddr string, stop func() string) {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "server.exe")
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, binary)
 	// Stopping with SIGTERM lets a coverage-instrumented server write its

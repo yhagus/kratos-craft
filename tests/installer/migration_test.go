@@ -126,9 +126,14 @@ func testRejectMigration(t *testing.T, dir, ext, body string) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-	binary := filepath.Join(t.TempDir(), "migrate.exe")
-	if out, err := run(nil, "go", "build", "-o", binary, "./cmd/migrate"); err != nil {
-		t.Fatalf("%v: %s", err, out)
+	var binary string
+	if ext == ".go" {
+		binary = support.BuildMongoMigrate(t, dir)
+	} else {
+		binary = filepath.Join(t.TempDir(), "migrate.exe")
+		if out, err := run(nil, "go", "build", "-o", binary, "./cmd/migrate"); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
 	}
 	reject := func(t *testing.T, want string, env []string, name string, args ...string) {
 		t.Helper()
@@ -390,16 +395,8 @@ type mongoDBProject struct{ dir, binary string }
 
 func newMongoDBProject(t *testing.T) mongoDBProject {
 	t.Helper()
-	p := mongoDBProject{
-		dir:    createProject(t, support.BuildInstaller(t), pairing{"mongodb", "mongo-driver"}),
-		binary: filepath.Join(t.TempDir(), "migrate.exe"),
-	}
-	build := exec.Command("go", "build", "-o", p.binary, "./cmd/migrate")
-	build.Dir = p.dir
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	return p
+	dir := createProject(t, support.BuildInstaller(t), pairing{"mongodb", "mongo-driver"})
+	return mongoDBProject{dir: dir, binary: support.BuildMongoMigrate(t, dir)}
 }
 
 func (p mongoDBProject) registry() string {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	healthv1 "example.org/acme/accounts/api/health/v1"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -21,8 +22,21 @@ func main() {
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	result, err := healthv1.NewHealthServiceClient(conn).Check(ctx, &healthv1.CheckRequest{})
-	if status.Code(err) != codes.Unavailable {
-		log.Fatalf("Check: %v %v", result, err)
+	client := healthv1.NewHealthServiceClient(conn)
+	live, err := client.Live(ctx, &healthv1.LiveRequest{})
+	if err != nil || live.GetStatus() != "ok" {
+		log.Fatalf("Live: %v %v", live, err)
 	}
+	// A transport failure can also be Unavailable. Require the application
+	// error that identifies a request served with a missing dependency.
+	_, err = client.Check(ctx, &healthv1.CheckRequest{})
+	if status.Code(err) != codes.Unavailable {
+		log.Fatalf("Check: %v", err)
+	}
+	for _, detail := range status.Convert(err).Details() {
+		if info, ok := detail.(*errdetails.ErrorInfo); ok && info.Reason == "SERVICE_UNAVAILABLE" {
+			return
+		}
+	}
+	log.Fatalf("Check lacks SERVICE_UNAVAILABLE: %v", err)
 }

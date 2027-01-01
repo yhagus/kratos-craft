@@ -96,6 +96,7 @@ func TestSuiteCommands(t *testing.T) {
 		{"feature tests alone", "internal/biz", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := filepath.Join(t.TempDir(), "ledger")
 			args := append([]string{dir, "--yes", "--no-install", "--no-git"}, tc.args...)
 			commands, unitRuns := []string{"test", "test-feature"}, 0
@@ -145,6 +146,30 @@ func TestSuiteCommands(t *testing.T) {
 			}
 			expect("no feature tests", "No feature tests found", "test-unit")
 
+			// A remaining helper package and an excluded test file must not
+			// stand in for a runnable suite.
+			const helper = "tests/helpers/helper_test.go"
+			write(helper, `package helpers_test
+import "testing"
+func Testhelper() {}
+func TestMain(m *testing.M) { m.Run() }
+`)
+			write("tests/helpers/ignored_test.go", "//go:build ignore\n\npackage helpers_test\nimport \"testing\"\nfunc TestIgnored(t *testing.T) {}\n")
+			expect("feature helpers only", "No feature tests found", "test-unit")
+
+			if !tc.unitTests {
+				// With *testing.T the same name is a test, except in builds
+				// where the file is excluded.
+				write(helper, `//go:build !race
+
+package helpers_test
+import "testing"
+func TestMain(t *testing.T) {}
+`)
+				expect("ordinary TestMain", "No feature tests found", "test", "test-feature")
+				write(helper, "package helpers_test\n\nfunc helper() {}\n")
+			}
+
 			const scenario = "tests/signin/signin_test.go"
 			write(scenario, "package signin_test\n\nimport \"testing\"\n\nfunc TestSignIn(t *testing.T) { t.Error(\"regression\") }\n")
 			expect("broken feature", "--- FAIL: TestSignIn", "test-unit")
@@ -170,6 +195,8 @@ func TestSuiteCommands(t *testing.T) {
 				}
 			}
 			expect("no unit tests", "No unit tests found", "test-feature")
+			write(tc.codeDir+"/helper_test.go", "package "+filepath.Base(tc.codeDir)+"\n\nfunc helper() {}\n")
+			expect("unit helpers only", "No unit tests found", "test-feature")
 		})
 	}
 }

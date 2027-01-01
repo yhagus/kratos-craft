@@ -121,6 +121,7 @@ func customized(t *testing.T, answers map[string]response) []response {
 // Project Guide alone, and creates what the same choices given as flags or in
 // a preset create.
 func TestWizardRecommended(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	for _, tc := range []struct {
 		db, keys, orm string
@@ -195,6 +196,7 @@ func TestWizardRecommended(t *testing.T) {
 // a preset, and flags that override the opposite preset, false included. The
 // previews agree as well.
 func TestEveryOptionResolvesAlike(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	root := t.TempDir()
 	const backend = "module: example.org/team/shop\ntransport: http\ndb: mysql\norm: sqlc\npattern: cqrs\nlayout: feature\ndev-env: docker\nci: gitlab\nno-install: true\nno-git: true\n"
@@ -267,6 +269,7 @@ func TestEveryOptionResolvesAlike(t *testing.T) {
 // Scripts can rely on the exit code: 0 when the installer did what was asked,
 // 1 when it was cancelled, refused or could not finish the setup.
 func TestExitCodes(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	code := func(err error) int {
 		if err == nil {
@@ -320,6 +323,7 @@ func TestExitCodes(t *testing.T) {
 }
 
 func TestWizardAccept(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	out, err := dialogue(t, dir, []string{support.BuildInstaller(t), "billing", "--no-git", "--no-install", "--no-csrf=false", "--no-email-verification=false"},
 		slices.Concat([]response{{"Module path", "\r"}}, customized(t, switchesByFlag), []response{{"Create project?", "y"}})...)
@@ -335,6 +339,7 @@ func TestWizardAccept(t *testing.T) {
 // A database or access option given alone narrows what the wizard offers to
 // compatible choices, and answers the question when one remains.
 func TestWizardCompletesPairing(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	for name, tc := range map[string]struct {
 		args            []string
@@ -367,6 +372,7 @@ func TestWizardCompletesPairing(t *testing.T) {
 
 // Incompatible answers end the wizard before its first question.
 func TestWizardRejectsInvalidInputs(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "team.yaml"), []byte("orm: sqlc\n"), 0600); err != nil {
@@ -386,6 +392,7 @@ func TestWizardRejectsInvalidInputs(t *testing.T) {
 // Declining the plan or interrupting a question leaves the directory's
 // environment, unrelated files and Git history as they were.
 func TestWizardCancelPreservesProject(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	for name, steps := range map[string][]response{
 		"decline":   {recommended, fullstack, {"MongoDB", "\r"}, claudeCode, {"Create project?", "n"}},
@@ -406,6 +413,7 @@ func TestWizardCancelPreservesProject(t *testing.T) {
 }
 
 func TestWizardCorrectModuleAndOptions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "billing"}, {"-C", "billing", "remote", "add", "origin", "git@gitlab.com:acme/accounts.git"}} {
 		cmd := exec.Command("git", args...)
@@ -436,6 +444,7 @@ func TestWizardCorrectModuleAndOptions(t *testing.T) {
 }
 
 func TestWizardShellPipe(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "settings.yml"), []byte("module: example.org/team/shop\nno-csrf: false\nno-email-verification: true\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -452,6 +461,7 @@ func TestWizardShellPipe(t *testing.T) {
 }
 
 func TestWizardOverwrite(t *testing.T) {
+	t.Parallel()
 	installer := support.BuildInstaller(t)
 	for _, answer := range []string{"n", "y"} {
 		t.Run(answer, func(t *testing.T) {
@@ -479,6 +489,7 @@ func TestWizardOverwrite(t *testing.T) {
 }
 
 func TestFailedMergeRollsBack(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permissions")
 	}

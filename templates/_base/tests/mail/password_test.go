@@ -63,9 +63,9 @@ func testPasswordRecovery(t *testing.T, s *suite) {
 	})
 
 	t.Run("unknown address", func(t *testing.T) {
+		before := s.state.OutboxCount(t)
 		call(t, "POST", auth+"/password/forgot", `{"email":"nobody@example.test"}`, 202, "", nil)
-		time.Sleep(2 * time.Second)
-		s.waitMailTo(t, "nobody@example.test", 0)
+		s.checkNoMail(t, api, before, "nobody@example.test", 0)
 	})
 
 	t.Run("expired link", func(t *testing.T) {

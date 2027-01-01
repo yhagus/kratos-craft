@@ -1,10 +1,8 @@
 package contract_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +19,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "example.com/contract/api/probe/v1"
+	"example.com/contract/tests/support"
 )
 
 const id = "0190c69b-5145-77ac-a247-708f931ce9b1"
@@ -221,11 +220,10 @@ func startServer(t *testing.T) (base, rpcAddr string) {
 	if out, err := exec.Command("go", "build", "-mod=readonly", "-o", binary, "./cmd/server").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	addr, rpcAddr := freeAddr(t), freeAddr(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	run := exec.CommandContext(ctx, binary, "api")
-	run.Env = []string{"APP_ENV=development", "HTTP_ADDR=" + addr, "GRPC_ADDR=" + rpcAddr, "DB_ADDR=127.0.0.1:0", "REDIS_ADDR=127.0.0.1:0"}
-	var logs bytes.Buffer
+	run.Env = append([]string{"APP_ENV=development", "DB_ADDR=127.0.0.1:0", "REDIS_ADDR=127.0.0.1:0"}, support.AnyPort...)
+	var logs support.ServerLog
 	run.Stdout, run.Stderr = &logs, &logs
 	if err := run.Start(); err != nil {
 		cancel()
@@ -238,8 +236,16 @@ func startServer(t *testing.T) (base, rpcAddr string) {
 			t.Logf("server logs:\n%s", logs.String())
 		}
 	})
-	base = "http://" + addr
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		addr := logs.Addr("HTTP")
+		rpcAddr = logs.Addr("gRPC")
+		if time.Now().After(deadline) {
+			t.Fatalf("server did not start: %s", logs.String())
+		}
+		if addr == "" || rpcAddr == "" {
+			continue
+		}
+		base = "http://" + addr
 		res, err := http.Get(base + "/livez")
 		if err == nil {
 			res.Body.Close()
@@ -247,18 +253,5 @@ func startServer(t *testing.T) (base, rpcAddr string) {
 				return base, rpcAddr
 			}
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("server did not start: %v", err)
-		}
 	}
-}
-
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	return listener.Addr().String()
 }

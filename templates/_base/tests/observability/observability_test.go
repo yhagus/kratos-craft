@@ -188,14 +188,22 @@ func TestObservability(t *testing.T) {
 		}
 	})
 
-	// The last scenarios run without a database: this one stops it.
+	// Either outage scenario can run alone. Stop the shared database once.
+	stopDatabase := sync.OnceValue(func() error { return s.db.Container.Stop(t.Context(), nil) })
+	requireOutage := func(t *testing.T, p *process) {
+		t.Helper()
+		if err := stopDatabase(); err != nil {
+			t.Fatal(err)
+		}
+		if got := p.get(t, "/readyz").StatusCode; got != http.StatusServiceUnavailable {
+			t.Fatalf("readiness during database outage = %d, want 503", got)
+		}
+	}
 	t.Run("internal errors are logged, not returned", func(t *testing.T) {
 		p := start(t, binary)
 		// Without its database the server cannot register anyone, a failure
 		// no client can act on, so only the logs may explain it.
-		if err := s.db.Container.Stop(t.Context(), nil); err != nil {
-			t.Fatal(err)
-		}
+		requireOutage(t, p)
 		status, body := p.post(t, "/api/v1/auth/register", `{"email":"late@example.test","password":"correct-horse","name":"Late"}`,
 			"X-Request-ID", "req-broken-1")
 		var got map[string]any
@@ -222,7 +230,7 @@ func TestObservability(t *testing.T) {
 	// so a slower stop means the server waited for one.
 	t.Run("stops while the database is down", func(t *testing.T) {
 		p := start(t, binary)
-		time.Sleep(time.Second) // lets the first dispatch reach for the database
+		requireOutage(t, p)
 		begin := time.Now()
 		p.shutdown(t)
 		if elapsed := time.Since(begin); elapsed > 5*time.Second {
